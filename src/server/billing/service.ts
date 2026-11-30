@@ -289,6 +289,7 @@ export function createBillingService(deps: BillingServiceDeps) {
           });
         } catch (err) {
           await store.markCreateFailed(row.id, user.id).catch(() => undefined);
+          if (err instanceof RazorpayError) logger.warn('billing_create_rejected', { offerAttached: wantOffer, kind: err.kind, httpStatus: err.httpStatus, upstreamCode: err.upstreamCode });
           // Razorpay refused the offer (not applicable, not found, expired): stop and let the customer choose. Never retry at full price on our own.
           if (wantOffer && err instanceof RazorpayError && err.kind === 'rejected') return await choice('offer_rejected');
           throw err;
