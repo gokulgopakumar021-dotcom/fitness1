@@ -53,3 +53,28 @@ export function logClientWarn(scope: string, ...err: [unknown?]): void {
 export function logClientError(scope: string, ...err: [unknown?]): void {
   emit('error', scope, err[0], err.length > 0);
 }
+
+export type DebugFieldValue = number | boolean | string;
+
+/**
+ * Development-only diagnostics for flows that are hard to debug on a real device (camera, scanner pipelines).
+ * A no-op unless `import.meta.env.DEV` is true, so nothing is ever written in a production build.
+ * Fields are limited to numbers, booleans and short safe tokens: any other string is replaced with `[redacted]`, so a
+ * scanned barcode, product name, URL or token cannot be logged by accident. Log counts, sizes, formats and stage names.
+ */
+export function logClientDebug(scope: string, fields?: Record<string, DebugFieldValue>): void {
+  if (!import.meta.env.DEV) return;
+  const tag = `[ironlog] ${scope}`;
+  if (!fields) {
+    console.debug(tag);
+    return;
+  }
+  const safe: Record<string, DebugFieldValue> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (typeof value === 'number') safe[key] = Number.isFinite(value) ? value : -1;
+    else if (typeof value === 'boolean') safe[key] = value;
+    // Long digit runs look like barcodes/IDs/phone numbers, so they are never printed even though they are "token" shaped.
+    else safe[key] = SAFE_TOKEN.test(value) && !/\d{6,}/.test(value) ? value : '[redacted]';
+  }
+  console.debug(tag, safe);
+}

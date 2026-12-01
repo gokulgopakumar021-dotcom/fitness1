@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { logClientError, logClientWarn, summarizeError } from './clientLog';
+import { logClientDebug, logClientError, logClientWarn, summarizeError } from './clientLog';
 
 const SENSITIVE = [
   'Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig',
@@ -113,5 +113,43 @@ describe('guard: no raw console.* under src/', () => {
       .filter((f) => /\bconsole\s*(\.|\[)/.test(stripComments(readFileSync(f, 'utf8'))))
       .map((f) => relative(root, f));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('logClientDebug (development-only diagnostics)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('writes nothing in a production build', () => {
+    vi.stubEnv('DEV', false);
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    logClientDebug('barcode: detected', { format: 'ean_13', length: 13 });
+    expect(debug).not.toHaveBeenCalled();
+  });
+
+  it('logs stage names, numbers and booleans in development', () => {
+    vi.stubEnv('DEV', true);
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    logClientDebug('barcode: video ready', { width: 1920, height: 1080, ok: true });
+    expect(printed(debug)).toContain('barcode: video ready');
+    expect(printed(debug)).toContain('1920');
+  });
+
+  it('redacts any string that is not a short safe token, so a barcode, URL or email cannot be logged by accident', () => {
+    vi.stubEnv('DEV', true);
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    logClientDebug('barcode: detected', {
+      format: 'ean_13',
+      leaked1: SENSITIVE[1],
+      leaked2: SENSITIVE[3],
+      leaked3: SENSITIVE[5],
+      leaked4: 'Bearer abc.def.ghi',
+      leaked5: '5901234123457'
+    });
+    const out = printed(debug);
+    expect(out).toContain('ean_13');
+    expect(out).toContain('[redacted]');
+    for (const secret of [SENSITIVE[1], SENSITIVE[3], SENSITIVE[5], 'abc.def.ghi', '5901234123457']) expect(out).not.toContain(secret);
   });
 });

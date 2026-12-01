@@ -10,9 +10,9 @@ import {
   Flame,
   Edit2
 } from 'lucide-react';
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { MealCategory, ScannedFoodProduct } from '../../types';
-import { logClientError, logClientWarn } from '../../lib/clientLog';
+import { logClientDebug, logClientError } from '../../lib/clientLog';
+import { BarcodeCameraScanner, type ScannerError } from '../../lib/barcodeCameraScanner';
 import {
   lookupProductByBarcode,
   calculatePortionNutrients,
@@ -65,7 +65,11 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
 
   // Scanning & lookup states
   const [isScanning, setIsScanning] = useState<boolean>(false);
+  const [isCameraStarting, setIsCameraStarting] = useState<boolean>(false);
+  const [showNoDetectHint, setShowNoDetectHint] = useState<boolean>(false);
   const [scannerError, setScannerError] = useState<string | null>(null);
+  // Bumped by "Try again" so the camera effect restarts even though no other dependency changed.
+  const [scanSession, setScanSession] = useState<number>(0);
   const [isLookingUp, setIsLookingUp] = useState<boolean>(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [scannedBarcode, setScannedBarcode] = useState<string | null>(null);
@@ -78,8 +82,9 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
   const [customGramAmount, setCustomGramAmount] = useState<number>(100);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Scanner HTML5 instance ref & audio feedback
-  const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
+  // Camera scanner instance, its <video> element & audio feedback
+  const scannerRef = useRef<BarcodeCameraScanner | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const scanLockRef = useRef<boolean>(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
@@ -109,102 +114,67 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
     }
   };
 
-  // Safe camera teardown
-  const stopScanner = async () => {
-    if (html5QrCodeRef.current) {
-      try {
-        if (html5QrCodeRef.current.isScanning) {
-          await html5QrCodeRef.current.stop();
-        }
-        await html5QrCodeRef.current.clear();
-      } catch (err) {
-        logClientWarn('barcode scanner stop failed', err);
-      }
-      html5QrCodeRef.current = null;
-    }
+  // Safe camera teardown: stops the loop and every media track. Idempotent.
+  const stopScanner = () => {
+    scannerRef.current?.stop();
+    scannerRef.current = null;
     setIsScanning(false);
+    setIsCameraStarting(false);
   };
 
-  // Initialize camera scanner when modal opens in camera mode
-  useEffect(() => {
-    if (!isOpen || activeMode !== 'camera' || scannedProduct) {
-      stopScanner();
-      return;
-    }
+  // The camera runs only while the viewfinder is actually on screen: not during a lookup (the viewfinder unmounts),
+  // not while a lookup error is showing (otherwise an unknown product would be re-scanned and re-looked-up in a loop),
+  // and not once a product is shown. "Scan Again" / "Try again" / switching tabs clear those conditions.
+  const shouldRunCamera =
+    isOpen && activeMode === 'camera' && !scannedProduct && !isLookingUp && !lookupError && !scannerError;
 
-    let isMounted = true;
+  useEffect(() => {
+    if (!shouldRunCamera) return;
+    const video = videoRef.current;
+    if (!video) return;
+
     scanLockRef.current = false;
+    setShowNoDetectHint(false);
+    setIsCameraStarting(true);
 
-    const startScanner = async () => {
-      setScannerError(null);
-      setIsScanning(true);
-
-      // Wait a tick for the container DOM element to mount
-      await new Promise((r) => setTimeout(r, 100));
-      if (!isMounted) return;
-
-      const element = document.getElementById('barcode-scanner-viewfinder');
-      if (!element) return;
-
-      try {
-        const scanner = new Html5Qrcode('barcode-scanner-viewfinder', {
-          formatsToSupport: [
-            Html5QrcodeSupportedFormats.EAN_13,
-            Html5QrcodeSupportedFormats.EAN_8,
-            Html5QrcodeSupportedFormats.UPC_A,
-            Html5QrcodeSupportedFormats.UPC_E,
-            Html5QrcodeSupportedFormats.CODE_128,
-            Html5QrcodeSupportedFormats.CODE_39
-          ],
-          verbose: false
-        });
-
-        html5QrCodeRef.current = scanner;
-
-        await scanner.start(
-          { facingMode: 'environment' },
-          {
-            fps: 15,
-            qrbox: { width: 260, height: 160 },
-            aspectRatio: 1.333
-          },
-          (decodedText) => {
-            if (scanLockRef.current) return;
-            scanLockRef.current = true;
-            playBeep();
-            stopScanner();
-            handleProcessBarcode(decodedText);
-          },
-          () => {
-            // Quiet frame pass
-          }
-        );
-      } catch (err: any) {
-        if (isMounted) {
-          logClientError('barcode scanner camera start failed', err);
-          setScannerError(
-            err?.message ||
-              'Unable to access camera. Please ensure camera permissions are allowed, or enter the barcode manually.'
-          );
-          setIsScanning(false);
+    const scanner = new BarcodeCameraScanner({
+      video,
+      onStage: (stage) => {
+        if (stage === 'detection_started') {
+          setIsCameraStarting(false);
+          setIsScanning(true);
         }
+      },
+      onNoDetectionHint: () => setShowNoDetectHint(true),
+      onError: (error: ScannerError) => {
+        logClientError('barcode scanner camera start failed', error);
+        setIsCameraStarting(false);
+        setIsScanning(false);
+        setScannerError(error.message);
+      },
+      onDetected: (result) => {
+        if (scanLockRef.current) return;
+        scanLockRef.current = true;
+        scannerRef.current = null; // the scanner has already stopped itself and released the camera
+        setIsScanning(false);
+        playBeep();
+        void handleProcessBarcode(result.value);
       }
-    };
-
-    startScanner();
+    });
+    scannerRef.current = scanner;
+    void scanner.start();
 
     return () => {
-      isMounted = false;
-      stopScanner();
+      // Runs on close, mode switch, lookup start, StrictMode re-mount and unmount. A stop() that lands while start()
+      // is still waiting for the camera releases the stream the moment it arrives.
+      scanner.stop();
+      if (scannerRef.current === scanner) scannerRef.current = null;
+      setIsScanning(false);
+      setIsCameraStarting(false);
     };
-  }, [isOpen, activeMode, scannedProduct]);
-
-  // Teardown when component unmounts
-  useEffect(() => {
-    return () => {
-      stopScanner();
-    };
-  }, []);
+    // handleProcessBarcode/playBeep are stable enough for a session; re-running on them would restart the camera.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shouldRunCamera, scanSession]);
 
   const handleProcessBarcode = async (barcodeString: string) => {
     const clean = sanitizeBarcode(barcodeString);
@@ -217,26 +187,37 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
     setIsLookingUp(true);
     setLookupError(null);
 
-    const result = await lookupProductByBarcode(clean);
-    setIsLookingUp(false);
+    try {
+      logClientDebug('barcode: nutrition lookup request initiated', { length: clean.length });
+      const result = await lookupProductByBarcode(clean);
 
-    if (result.success && result.found && result.product) {
-      setScannedProduct(result.product);
-      setPortionMode(result.product.hasServingData ? 'serving' : '100g');
-      setPortionMultiplier(1);
-      if (result.product.servingQuantity) {
-        setCustomGramAmount(result.product.servingQuantity);
+      if (result.success && result.found && result.product) {
+        logClientDebug('barcode: product found');
+        setScannedProduct(result.product);
+        setPortionMode(result.product.hasServingData ? 'serving' : '100g');
+        setPortionMultiplier(1);
+        if (result.product.servingQuantity) {
+          setCustomGramAmount(result.product.servingQuantity);
+        }
+        if (onScanSuccess) {
+          onScanSuccess(clean, result.product);
+        }
+      } else {
+        logClientDebug('barcode: product not found', { lookupSucceeded: result.success });
+        setLookupError(
+          result.error || `Product not found for barcode ${clean}. You can log it as a custom food.`
+        );
+        if (onScanSuccess) {
+          onScanSuccess(clean, null);
+        }
       }
-      if (onScanSuccess) {
-        onScanSuccess(clean, result.product);
-      }
-    } else {
-      setLookupError(
-        result.error || `Product not found for barcode ${clean}. You can log it as a custom food.`
-      );
-      if (onScanSuccess) {
-        onScanSuccess(clean, null);
-      }
+    } catch (err) {
+      // lookupProductByBarcode handles its own network errors; this guards callbacks and normalisation so the
+      // spinner can never be left running.
+      logClientError('barcode lookup handling failed', err);
+      setLookupError('Something went wrong while looking up this barcode. Please try again or enter it manually.');
+    } finally {
+      setIsLookingUp(false);
     }
   };
 
@@ -253,6 +234,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
     setScannerError(null);
     scanLockRef.current = false;
     setActiveMode('camera');
+    setScanSession((n) => n + 1);
   };
 
   const handleConfirmAddToMeal = () => {
@@ -376,12 +358,25 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
               {activeMode === 'camera' && (
                 <div className="space-y-3">
                   <div className="relative rounded-2xl overflow-hidden bg-black aspect-[4/3] border border-line shadow-inner flex items-center justify-center">
-                    <div id="barcode-scanner-viewfinder" className="w-full h-full" />
+                    <video
+                      ref={videoRef}
+                      className="w-full h-full object-cover"
+                      playsInline
+                      muted
+                      autoPlay
+                      aria-label="Camera preview for barcode scanning"
+                    />
 
-                    {/* Viewfinder Target Reticle */}
+                    {isCameraStarting && !scannerError && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-[11px] font-mono font-bold tracking-wide text-white/80">
+                        Starting camera...
+                      </div>
+                    )}
+
+                    {/* Viewfinder Target Reticle: matches the centre band that is actually decoded */}
                     {isScanning && (
                       <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center">
-                        <div className="relative w-64 h-36 border-2 border-white/30 rounded-xl">
+                        <div className="relative w-[90%] h-[45%] border-2 border-white/30 rounded-xl">
                           <div className="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-accent -translate-x-0.5 -translate-y-0.5" />
                           <div className="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-accent translate-x-0.5 -translate-y-0.5" />
                           <div className="absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 border-accent -translate-x-0.5 translate-y-0.5" />
@@ -399,19 +394,50 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                         <AlertCircle className="w-8 h-8 text-amber-400" />
                         <div className="text-xs font-bold text-white">Camera Unavailable</div>
                         <p className="text-[11px] text-zinc-400 max-w-xs">{scannerError}</p>
-                        <button
-                          onClick={() => setActiveMode('manual')}
-                          className="px-4 py-2 bg-accent text-accent-ink font-bold text-xs rounded-xl transition-transform hover:scale-105 mt-1"
-                        >
-                          Enter Barcode Manually
-                        </button>
+                        <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
+                          <button
+                            onClick={() => {
+                              setScannerError(null);
+                              setScanSession((n) => n + 1);
+                            }}
+                            className="px-4 py-2 bg-surface-3 hover:bg-zinc-700 text-white font-bold text-xs rounded-xl transition-colors"
+                          >
+                            Try again
+                          </button>
+                          <button
+                            onClick={() => setActiveMode('manual')}
+                            className="px-4 py-2 bg-accent text-accent-ink font-bold text-xs rounded-xl transition-transform hover:scale-105"
+                          >
+                            Enter Barcode Manually
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
 
-                  <p className="text-[11px] text-zinc-400 text-center">
-                    Hold packaging steady. Scans standard retail UPC-A, EAN-13, and EAN-8 barcodes.
-                  </p>
+                  {showNoDetectHint && isScanning ? (
+                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 text-center space-y-1">
+                      <p>
+                        Still can&apos;t read it. Hold the phone about 15&ndash;20 cm from the barcode, keep the label flat
+                        and well lit, and avoid glare.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          stopScanner();
+                          setActiveMode('manual');
+                        }}
+                        className="font-bold underline underline-offset-2 text-amber-300"
+                      >
+                        Type the barcode instead
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-zinc-400 text-center">
+                      Hold packaging steady, about 15&ndash;20 cm away. Scans EAN-13, EAN-8, UPC-A, UPC-E and Code 128
+                      barcodes.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -490,6 +516,19 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
                     <span>{lookupError}</span>
                   </div>
+                  {activeMode === 'camera' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLookupError(null);
+                        setScanSession((n) => n + 1);
+                      }}
+                      className="w-full py-2 bg-surface-3 hover:bg-zinc-700 text-white font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Scan Again</span>
+                    </button>
+                  )}
                   {onOpenManualCustomFood && scannedBarcode && (
                     <button
                       onClick={() => {
