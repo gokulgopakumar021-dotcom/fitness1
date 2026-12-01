@@ -502,16 +502,41 @@ describe('BillingPanel: creator discount already attached (for example from sign
 
   it('shows the discount before payment and sends no code: the server applies it', async () => {
     api.fetchBillingStatus.mockResolvedValue(attributed());
-    api.createSubscription.mockResolvedValue(created({ referralDiscount: { applied: true, firstChargePaise: 31920, renewalPaise: 39900 } }));
+    api.createSubscription.mockResolvedValue(created({ trialEligible: false, firstChargeAt: null, authorization: { amountPaise: 31920, refundable: false }, referralDiscount: { applied: true, firstChargePaise: 31920, renewalPaise: 39900 } }));
     checkout.openSubscriptionCheckout.mockResolvedValue({ kind: 'dismissed' });
     await mount();
     expect(text()).toContain('Creator discount applied');
-    expect(text()).toContain('₹319.20');
+    expect(text()).toContain('₹319.20 today');
     expect(text()).toContain('then ₹399 per month');
-    expect(text()).toMatch(/₹5 verification payment is not discounted/);
+    expect(text()).toMatch(/cannot be combined with the free trial/);
+    expect(text()).not.toMatch(/Start 3-day trial/);
+    expect(byText('button', /^Subscribe, ₹319.20 today/)).toBeTruthy();
     await agree();
     await click(startButton());
     expect(api.createSubscription).toHaveBeenCalledWith('monthly', {});
+    expect(checkout.openSubscriptionCheckout).toHaveBeenCalledTimes(1);
+  });
+
+  it('the customer can choose the free trial instead: the discount line goes, the trial shows, and skipDiscount is sent', async () => {
+    api.fetchBillingStatus.mockResolvedValue(attributed());
+    api.createSubscription.mockResolvedValue(created());
+    checkout.openSubscriptionCheckout.mockResolvedValue({ kind: 'dismissed' });
+    await mount();
+    await click(byText('button', /Start the 3-day free trial instead/));
+    expect(text()).not.toContain('Creator discount applied');
+    expect(byText('button', /^Start 3-day trial/)).toBeTruthy();
+    await agree();
+    await click(startButton());
+    expect(api.createSubscription).toHaveBeenCalledWith('monthly', { skipDiscount: true });
+  });
+
+  it('if the server returns terms that differ from what was shown, checkout does not open', async () => {
+    api.fetchBillingStatus.mockResolvedValue(attributed());
+    api.createSubscription.mockResolvedValue(created()); // a trial, although the screen promised the discount with no trial
+    await mount();
+    await agree();
+    await click(startButton());
+    expect(checkout.openSubscriptionCheckout).not.toHaveBeenCalled();
   });
 
   it('shows nothing when the account has no attribution, or the offer is off', async () => {
@@ -532,10 +557,11 @@ describe('BillingPanel: creator discount already attached (for example from sign
     expect(text()).not.toContain('Creator discount applied');
   });
 
-  it('no discount line when the trial is not available (the server will stop and ask)', async () => {
+  it('the discount still shows when the trial has been used: it needs no trial', async () => {
     api.fetchBillingStatus.mockResolvedValue(attributed({ trial: { eligible: false, days: 3, firstChargePreviewAt: null, verificationDebit: { amountPaise: 500, refundedAutomatically: true } } }));
     await mount();
-    expect(text()).not.toContain('Creator discount applied');
+    expect(text()).toContain('Creator discount applied');
+    expect(byText('button', /Start the 3-day free trial instead/)).toBeUndefined();
   });
 
   it('the code box stays as a fallback, and a typed code is sent and replaces the automatic line', async () => {
@@ -555,7 +581,7 @@ describe('BillingPanel: creator discount already attached (for example from sign
     expect(api.createSubscription).toHaveBeenCalledWith('monthly', { referralCode: 'CREATOR20' });
   });
 
-  it('if the server cannot apply the discount it stops and offers the choice; full price is only sent with the one-time token', async () => {
+  it('if the server cannot apply the discount it stops and offers the choice; full price is chosen explicitly and the terms are re-confirmed', async () => {
     api.fetchBillingStatus.mockResolvedValue(attributed());
     api.createSubscription.mockResolvedValueOnce(choice());
     await mount();
@@ -565,9 +591,14 @@ describe('BillingPanel: creator discount already attached (for example from sign
     expect(text()).toContain('Nothing has been charged');
     expect(byText('button', /Try again with the discount/)).toBeTruthy();
 
+    // Continuing at the full price switches the screen to the plain terms and asks for confirmation again before anything is created.
+    await click(byText('button', /Continue at ₹399/));
+    expect(api.createSubscription).toHaveBeenCalledTimes(1);
+    expect(text()).not.toContain('Creator discount applied');
     api.createSubscription.mockResolvedValueOnce(created());
     checkout.openSubscriptionCheckout.mockResolvedValue({ kind: 'dismissed' });
-    await click(byText('button', /Continue at ₹399/));
-    expect(api.createSubscription).toHaveBeenLastCalledWith('monthly', { fullPriceToken: 'tok.sig' });
+    await agree();
+    await click(startButton());
+    expect(api.createSubscription).toHaveBeenLastCalledWith('monthly', { skipDiscount: true });
   });
 });

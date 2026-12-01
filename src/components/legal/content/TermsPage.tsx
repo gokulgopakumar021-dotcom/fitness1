@@ -91,7 +91,7 @@ export const termsSections: LegalSectionDef[] = [
         <SubHeading>Prices and billing</SubHeading>
         <UL>
           <li>Monthly plan: ₹399 per month. Annual plan: ₹1,499 per year.</li>
-          <li>A creator code, if valid, gives 20% off the first monthly charge after the trial only. The ₹5 verification payment is not discounted, and renewals are ₹399 per month.</li>
+          <li>A creator code, if valid, gives 20% off the first monthly charge (₹319.20). The creator discount cannot be combined with the free trial: a discounted subscription starts without a trial, and the discounted amount is charged when you authorise payment. You can instead choose the free trial at the full price. Renewals are ₹399 per month.</li>
           <li>The amount shown in the app before you authorise payment is the amount that applies to you. At the time of this draft, checkout charges those amounts with no separate tax amount added. We do not state any tax registration or tax collection in this draft.</li>
           <li>Subscriptions are processed by Razorpay and renew automatically every month or year at the plan price until you cancel.</li>
         </UL>

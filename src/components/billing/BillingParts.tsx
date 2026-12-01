@@ -163,8 +163,9 @@ export const Disclosure: React.FC<{
   agreed: boolean;
   onAgree: (v: boolean) => void;
   correctedDate?: boolean;
-}> = ({ plan, trialEligible, trialDays, verificationDebitPaise, firstChargeAt, agreed, onAgree, correctedDate }) => {
-  const lines = buildDisclosure({ plan, trialEligible, trialDays, verificationDebitPaise, firstChargeAt });
+  discountedFirstChargePaise?: number;
+}> = ({ plan, trialEligible, trialDays, verificationDebitPaise, firstChargeAt, agreed, onAgree, correctedDate, discountedFirstChargePaise }) => {
+  const lines = buildDisclosure({ plan, trialEligible, trialDays, verificationDebitPaise, firstChargeAt, discountedFirstChargePaise });
   return (
     <Card tone="raised" className="space-y-3" aria-label="Billing details">
       <div className="flex items-center gap-2">
@@ -281,7 +282,7 @@ export const PaymentHistory: React.FC<{ payments: BillingPayment[] | null; error
 
 /** ------------------------------------------------------------------------------------------------ onboarding extras */
 /** The plan that Checkout will be opened for, restated next to the button. Display only: the server sets the real amount. */
-export const SelectedPlanSummary: React.FC<{ plan: BillingPlan; trialEligible: boolean; trialDays: number }> = ({ plan, trialEligible, trialDays }) => (
+export const SelectedPlanSummary: React.FC<{ plan: BillingPlan; trialEligible: boolean; trialDays: number; discountedFirstChargePaise?: number }> = ({ plan, trialEligible, trialDays, discountedFirstChargePaise }) => (
   <div className="flex items-center justify-between gap-3 rounded-control border border-line bg-surface-2 px-3 py-2.5" data-testid="selected-plan">
     <div className="min-w-0">
       <p className="text-label text-zinc-500">Selected plan</p>
@@ -289,7 +290,7 @@ export const SelectedPlanSummary: React.FC<{ plan: BillingPlan; trialEligible: b
         {planName(plan.key)}, {formatInr(plan.amountPaise)} per {intervalWord(plan)}
       </p>
     </div>
-    <span className="text-label text-zinc-400 text-right shrink-0">{trialEligible ? `${trialDays}-day trial first` : 'Charged on authorising'}</span>
+    <span className="text-label text-zinc-400 text-right shrink-0">{trialEligible ? `${trialDays}-day trial first` : discountedFirstChargePaise !== undefined ? `${formatInr(discountedFirstChargePaise)} today, no trial` : 'Charged on authorising'}</span>
   </div>
 );
 

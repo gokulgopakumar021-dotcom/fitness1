@@ -85,7 +85,7 @@ export interface CreateSubscriptionResult {
   authorizationExpiresAt: string | null;
   authorization: { amountPaise: number; refundable: boolean };
   reused: boolean;
-  /** Present only when the creator-code discount is linked: first monthly charge after the trial, then the normal price. */
+  /** Present only when the creator-code discount is linked. There is no trial then: the discounted first monthly charge is taken at authorization, then the normal price. */
   referralDiscount?: { applied: true; firstChargePaise: number; renewalPaise: number };
 }
 
@@ -181,11 +181,12 @@ const post = <T>(path: string, payload: unknown = {}) =>
 export const fetchBillingStatus = () => call<BillingStatus & { success: true }>('/api/billing/status');
 export const fetchBillingPayments = async (): Promise<BillingPayment[]> => (await call<{ payments: BillingPayment[] }>('/api/billing/payments')).payments;
 /** Body is the plan KEY only. The server owns amounts, plan ids and identity. */
-export const createSubscription = (planKey: PlanKey, opts: { referralCode?: string; fullPriceToken?: string } = {}) =>
+export const createSubscription = (planKey: PlanKey, opts: { referralCode?: string; fullPriceToken?: string; skipDiscount?: boolean } = {}) =>
   post<(CreateSubscriptionResult | DiscountChoice) & { success: true }>('/api/billing/subscriptions', {
     planKey,
     ...(opts.referralCode ? { referralCode: opts.referralCode } : {}),
-    ...(opts.fullPriceToken ? { fullPriceToken: opts.fullPriceToken } : {})
+    ...(opts.fullPriceToken ? { fullPriceToken: opts.fullPriceToken } : {}),
+    ...(opts.skipDiscount ? { skipDiscount: true } : {})
   });
 /** Sign-up creator code. The answer is always the same plain success: it never says whether the code was accepted. */
 export const attributeReferral = (code: string) => post<{ success: true }>('/api/billing/referral/attribute', { code });

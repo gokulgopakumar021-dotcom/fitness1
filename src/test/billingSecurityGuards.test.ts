@@ -24,9 +24,9 @@ const strip = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(
 const source = [...walk(join(ROOT, 'src')), ...walk(join(ROOT, 'scripts'))].filter((f) => /\.(ts|tsx|mjs|js)$/.test(f) && !isTest(f));
 
 describe('service-role and payment-secret confinement (server)', () => {
-  it('SUPABASE_SERVICE_ROLE_KEY is read only by the billing config and the video-library ingestion scripts', () => {
+  it('SUPABASE_SERVICE_ROLE_KEY is read only by the billing config, the video-library ingestion scripts and the owner-run creator-code admin script', () => {
     const users = source.filter((f) => /SUPABASE_SERVICE_ROLE_KEY/.test(strip(read(f))));
-    expect(users.sort()).toEqual(['scripts/video-library/batch.ts', 'scripts/video-library/ingest.ts', 'src/server/billing/config.ts']);
+    expect(users.sort()).toEqual(['scripts/referral-create-partner.ts', 'scripts/video-library/batch.ts', 'scripts/video-library/ingest.ts', 'src/server/billing/config.ts']);
   });
   it('only the billing store builds a service-role Supabase client, and only routes.ts and the reconcile script construct the store', () => {
     expect(source.filter((f) => /serviceRoleKey/.test(strip(read(f)))).sort()).toEqual(['src/server/billing/config.ts', 'src/server/billing/store.ts']);

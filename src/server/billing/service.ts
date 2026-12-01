@@ -128,11 +128,12 @@ export interface CreateResult {
   /** What Razorpay charges at authorization. For a trial: the INR 5 verification debit. Razorpay's docs describe it as auto-refunded, but THIS CODE ISSUES NO REFUND and the behaviour is not verified for this account: `refundable` is a legacy flag and must not be shown to customers as a promise. Otherwise the full plan amount, not refunded. */
   authorization: { amountPaise: number; refundable: boolean };
   reused: boolean;
-  /** Present only when the Razorpay offer is linked to this subscription: first monthly charge after the trial, then the plan price. */
+  /** Present only when the Razorpay offer is linked to this subscription. It never comes with a trial (Razorpay refuses an offer on a delayed start): the discounted first monthly charge is taken when the customer authorises, then the plan price. */
   referralDiscount?: { applied: true; firstChargePaise: number; renewalPaise: number };
 }
 
-export interface CreateOptions { referralCode?: string; fullPriceToken?: string }
+/** `skipDiscount`: the customer chose the standard offer (free trial, full price) instead of the creator discount. Razorpay cannot combine an offer with a trial, so the two are alternatives. */
+export interface CreateOptions { referralCode?: string; fullPriceToken?: string; skipDiscount?: boolean }
 
 /** Returned (HTTP 200, nothing created at Razorpay) when a requested discount cannot be applied. The client must show the choice; full price is only ever charged after the customer returns `fullPriceToken`. */
 export interface DiscountChoiceResult {
@@ -178,7 +179,7 @@ export function createBillingService(deps: BillingServiceDeps) {
     return {
       subscriptionId: rzpId, keyId: config.keyId as string, planKey, amountPaise: plan.amountPaise, currency: 'INR', billingPeriod: plan.period,
       trialEligible, trialDays: trialEligible ? config.trialDays : 0, firstChargeAt: trialEndAt, authorizationExpiresAt: expireBy,
-      authorization: trialEligible ? { amountPaise: VERIFICATION_DEBIT_PAISE, refundable: true } : { amountPaise: plan.amountPaise, refundable: false }, reused,
+      authorization: trialEligible ? { amountPaise: VERIFICATION_DEBIT_PAISE, refundable: true } : { amountPaise: discounted ? discountedFirstChargePaise(plan.amountPaise) : plan.amountPaise, refundable: false }, reused,
       ...(discounted ? { referralDiscount: { applied: true as const, firstChargePaise: discountedFirstChargePaise(plan.amountPaise), renewalPaise: plan.amountPaise } } : {})
     };
   }
@@ -207,7 +208,8 @@ export function createBillingService(deps: BillingServiceDeps) {
     try {
       await assertPlanMatches(planKey);
 
-      // Referral discount. The offer is requested only for a monthly checkout that carries a creator code and has no accepted full-price token.
+      // Referral discount. The offer is requested only for a monthly checkout that carries a creator code (or an active sign-up attribution) and has
+      // no accepted full-price token and no skipDiscount choice. An offer cannot be combined with a trial, so a discounted checkout never has one.
       const code = normaliseReferralCode(opts.referralCode);
       let wantOffer = false;
       if (opts.fullPriceToken) {
@@ -216,24 +218,25 @@ export function createBillingService(deps: BillingServiceDeps) {
         const latest = await store.getLatestForUser(user.id);
         const ok = planKey === 'monthly' && verifyFullPriceToken(secret, opts.fullPriceToken, { userId: user.id, planKey, amountPaise: plan.amountPaise, latestRowId: latest?.id ?? 'none' }, clock());
         if (!ok) throw new ApiError(409, 'full_price_token_invalid', 'That confirmation has expired. Please review the price and try again.');
+      } else if (opts.skipDiscount) {
+        // The customer picked the standard offer (trial at the plan price) over the creator discount. Nothing is hidden: the screen they confirmed shows the trial and the plan price.
       } else if (code) {
         if (planKey !== 'monthly') throw new ApiError(400, 'referral_monthly_only', 'Referral codes apply to the monthly plan only.');
         if (!config.referralOfferId) return await choice('not_configured');
         const eligibility = await store.referralEligibility(user.id, code, emailHash);
         if (eligibility !== 'eligible') return await choice(eligibility);
-        if (!(await store.trialClaimAvailable(user.id, emailHash))) return await choice('trial_unavailable');
         wantOffer = true;
       } else if (planKey === 'monthly' && config.referralOfferId && (await store.activeReferral(user.id))) {
         // Already attributed at sign-up (or at an earlier checkout) and no monthly charge captured yet: the discount applies with no code
         // typed. If it cannot be applied after this point, the same stop-and-choose flow as a typed code takes over. Never a silent full price.
-        if (!(await store.trialClaimAvailable(user.id, emailHash))) return await choice('trial_unavailable');
         wantOffer = true;
       }
 
       for (let attempt = 0; attempt < 2; attempt++) {
         const begin = await store.beginSubscription({
           userId: user.id, emailHash, planKey, razorpayPlanId: plan.razorpayPlanId, billingPeriod: plan.period, amountPaise: plan.amountPaise,
-          trialDays: config.trialDays, authWindowMinutes: config.authWindowMinutes
+          // A discounted checkout has no trial (0 days): the database then neither reserves nor consumes the user's trial claim.
+          trialDays: wantOffer ? 0 : config.trialDays, authWindowMinutes: config.authWindowMinutes
         });
 
         if (begin.outcome === 'existing') {
@@ -273,10 +276,10 @@ export function createBillingService(deps: BillingServiceDeps) {
         const row = await store.getForUser(user.id, begin.subscription_id);
         if (!row) throw new BillingStoreError('new_row');
         const trial = begin.trial_eligible && !!begin.trial_end_at;
-        if (wantOffer && !trial) {
-          // The discount is for the first charge AFTER a trial; without a trial the first payment would be the authorization itself.
+        if (wantOffer && trial) {
+          // Cannot happen (trialDays was 0), and Razorpay would refuse an offer with a delayed start anyway. Stop before calling Razorpay.
           await store.markCreateFailed(row.id, user.id).catch(() => undefined);
-          return await choice('trial_unavailable');
+          return await choice('offer_rejected');
         }
         let rzp: RzpSubscription;
         try {

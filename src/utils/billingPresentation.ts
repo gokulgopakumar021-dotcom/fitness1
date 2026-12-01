@@ -112,6 +112,8 @@ export interface DisclosureInput {
   trialDays: number;
   verificationDebitPaise: number;
   firstChargeAt: string | null;
+  /** Set only for a creator-discounted checkout: the discounted first monthly charge, taken when the customer authorises. There is no trial then. */
+  discountedFirstChargePaise?: number;
 }
 
 /**
@@ -123,6 +125,15 @@ export interface DisclosureInput {
 export function buildDisclosure(i: DisclosureInput): string[] {
   const per = intervalWord(i.plan);
   const price = `${formatInr(i.plan.amountPaise)} per ${per}`;
+  if (!i.trialEligible && i.discountedFirstChargePaise !== undefined) {
+    return [
+      `Plan: ${planName(i.plan.key)}, ${price}.`,
+      `Creator discount: 20% off your first month. There is no free trial with this discount.`,
+      `Charged today: ${formatInr(i.discountedFirstChargePaise)} when you authorise. This is not refunded automatically.`,
+      `After that it renews every ${per} at ${formatInr(i.plan.amountPaise)} until you cancel.`,
+      'You can cancel any time in Settings, then Billing. Access then continues until the end of the period you already paid for.'
+    ];
+  }
   if (!i.trialEligible) {
     return [
       `Plan: ${planName(i.plan.key)}, ${price}.`,

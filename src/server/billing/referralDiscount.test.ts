@@ -38,15 +38,28 @@ describe('creator code at checkout', () => {
   let t: ReturnType<typeof setup>;
   beforeEach(() => { t = setup(); });
 
-  it('a valid code on the monthly plan links the offer, keeps the trial and leaves the 5 rupee authorization alone', async () => {
+  it('a valid code on the monthly plan links the offer with NO trial: Razorpay refuses an offer on a delayed start, so the discounted first charge is taken at authorization', async () => {
     const r = await t.svc.createSubscription(userA, 'monthly', { referralCode: 'creator20' });
     expect(isChoice(r)).toBe(false);
     if (isChoice(r)) return;
     expect(t.gateway.created[0].offer_id).toBe(OFFER);
-    expect(t.gateway.created[0].start_at).toBeTypeOf('number'); // future start = trial
-    expect(r.authorization).toEqual({ amountPaise: 500, refundable: true });
+    expect(t.gateway.created[0].start_at).toBeUndefined(); // no start_at = no trial
+    expect(r.trialEligible).toBe(false);
+    expect(r.firstChargeAt).toBeNull();
+    expect(r.authorization).toEqual({ amountPaise: 31_920, refundable: false });
     expect(r.amountPaise).toBe(39_900);
     expect(r.referralDiscount).toEqual({ applied: true, firstChargePaise: 31_920, renewalPaise: 39_900 });
+    expect(t.store.claims.size).toBe(0); // the user's trial claim is neither reserved nor consumed
+  });
+
+  it('skipDiscount: the customer chose the trial at the plan price, so no offer is linked even with a valid code', async () => {
+    const r = await t.svc.createSubscription(userA, 'monthly', { referralCode: 'CREATOR20', skipDiscount: true });
+    expect(isChoice(r)).toBe(false);
+    if (isChoice(r)) return;
+    expect(t.gateway.created[0].offer_id).toBeUndefined();
+    expect(t.gateway.created[0].start_at).toBeTypeOf('number'); // the normal trial
+    expect(r.trialEligible).toBe(true);
+    expect(r.referralDiscount).toBeUndefined();
   });
 
   it('no code: no offer and no discount field', async () => {
@@ -80,11 +93,13 @@ describe('creator code at checkout', () => {
     expect(off.gateway.created).toHaveLength(0);
   });
 
-  it('a user whose trial is used gets a choice, not an immediate discounted or full charge', async () => {
+  it('a user whose trial is already used still gets the discount: it needs no trial', async () => {
     t.store.claims.set('x', { userId: userA.id, subscriptionId: null, state: 'consumed' });
     const r = await t.svc.createSubscription(userA, 'monthly', { referralCode: 'CREATOR20' });
-    expect(isChoice(r) && r.reason).toBe('trial_unavailable');
-    expect(t.gateway.created).toHaveLength(0);
+    expect(isChoice(r)).toBe(false);
+    expect(t.gateway.created).toHaveLength(1);
+    expect(t.gateway.created[0].offer_id).toBe(OFFER);
+    expect(t.gateway.created[0].start_at).toBeUndefined();
   });
 
   it('if Razorpay rejects the offer, checkout stops with a choice; the failed attempt is retired and no subscription is left behind', async () => {

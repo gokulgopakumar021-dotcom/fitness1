@@ -1374,7 +1374,8 @@ var billingSchemas = {
   createSubscription: object({
     planKey: oneOf(PLAN_KEYS, { required: true }),
     referralCode: optionalPattern(/^[A-Za-z0-9]{4,20}$/, "referral code", 20),
-    fullPriceToken: optionalPattern(/^[A-Za-z0-9_-]{20,400}\.[A-Za-z0-9_-]{20,100}$/, "token", 500)
+    fullPriceToken: optionalPattern(/^[A-Za-z0-9_-]{20,400}\.[A-Za-z0-9_-]{20,100}$/, "token", 500),
+    skipDiscount: optionalBool
   }),
   /** The code is deliberately NOT format-checked here: a malformed code must get the same answer as an unknown one (see attributeReferral). */
   attributeReferral: object({ code: text({ max: 40, required: false }) }),
@@ -1706,7 +1707,7 @@ function createBillingService(deps) {
       trialDays: trialEligible ? config.trialDays : 0,
       firstChargeAt: trialEndAt,
       authorizationExpiresAt: expireBy,
-      authorization: trialEligible ? { amountPaise: VERIFICATION_DEBIT_PAISE, refundable: true } : { amountPaise: plan.amountPaise, refundable: false },
+      authorization: trialEligible ? { amountPaise: VERIFICATION_DEBIT_PAISE, refundable: true } : { amountPaise: discounted ? discountedFirstChargePaise(plan.amountPaise) : plan.amountPaise, refundable: false },
       reused,
       ...discounted ? { referralDiscount: { applied: true, firstChargePaise: discountedFirstChargePaise(plan.amountPaise), renewalPaise: plan.amountPaise } } : {}
     };
@@ -1739,15 +1740,14 @@ function createBillingService(deps) {
         const latest = await store.getLatestForUser(user.id);
         const ok2 = planKey === "monthly" && verifyFullPriceToken(secret, opts.fullPriceToken, { userId: user.id, planKey, amountPaise: plan.amountPaise, latestRowId: latest?.id ?? "none" }, clock());
         if (!ok2) throw new ApiError(409, "full_price_token_invalid", "That confirmation has expired. Please review the price and try again.");
+      } else if (opts.skipDiscount) {
       } else if (code) {
         if (planKey !== "monthly") throw new ApiError(400, "referral_monthly_only", "Referral codes apply to the monthly plan only.");
         if (!config.referralOfferId) return await choice("not_configured");
         const eligibility = await store.referralEligibility(user.id, code, emailHash);
         if (eligibility !== "eligible") return await choice(eligibility);
-        if (!await store.trialClaimAvailable(user.id, emailHash)) return await choice("trial_unavailable");
         wantOffer = true;
       } else if (planKey === "monthly" && config.referralOfferId && await store.activeReferral(user.id)) {
-        if (!await store.trialClaimAvailable(user.id, emailHash)) return await choice("trial_unavailable");
         wantOffer = true;
       }
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -1758,7 +1758,8 @@ function createBillingService(deps) {
           razorpayPlanId: plan.razorpayPlanId,
           billingPeriod: plan.period,
           amountPaise: plan.amountPaise,
-          trialDays: config.trialDays,
+          // A discounted checkout has no trial (0 days): the database then neither reserves nor consumes the user's trial claim.
+          trialDays: wantOffer ? 0 : config.trialDays,
           authWindowMinutes: config.authWindowMinutes
         });
         if (begin.outcome === "existing") {
@@ -1791,9 +1792,9 @@ function createBillingService(deps) {
         const row = await store.getForUser(user.id, begin.subscription_id);
         if (!row) throw new BillingStoreError("new_row");
         const trial = begin.trial_eligible && !!begin.trial_end_at;
-        if (wantOffer && !trial) {
+        if (wantOffer && trial) {
           await store.markCreateFailed(row.id, user.id).catch(() => void 0);
-          return await choice("trial_unavailable");
+          return await choice("offer_rejected");
         }
         let rzp;
         try {
@@ -1808,6 +1809,7 @@ function createBillingService(deps) {
           });
         } catch (err) {
           await store.markCreateFailed(row.id, user.id).catch(() => void 0);
+          if (err instanceof RazorpayError) logger.warn("billing_create_rejected", { offerAttached: wantOffer, kind: err.kind, httpStatus: err.httpStatus, upstreamCode: err.upstreamCode });
           if (wantOffer && err instanceof RazorpayError && err.kind === "rejected") return await choice("offer_rejected");
           throw err;
         }
@@ -2285,7 +2287,7 @@ function registerBillingRoutes(app, deps = {}) {
   const lazy = createLazyBilling(deps);
   app.get("/api/billing/status", handler(async (s, req, res) => res.json({ success: true, ...await s.getStatus(req.user) }), lazy));
   app.get("/api/billing/payments", handler(async (s, req, res) => res.json({ success: true, payments: await s.listPayments(req.user) }), lazy));
-  app.post("/api/billing/subscriptions", handler(async (s, req, res) => res.json({ success: true, ...await s.createSubscription(req.user, req.body.planKey, { referralCode: req.body.referralCode, fullPriceToken: req.body.fullPriceToken }) }), lazy));
+  app.post("/api/billing/subscriptions", handler(async (s, req, res) => res.json({ success: true, ...await s.createSubscription(req.user, req.body.planKey, { referralCode: req.body.referralCode, fullPriceToken: req.body.fullPriceToken, skipDiscount: req.body.skipDiscount === true }) }), lazy));
   app.post("/api/billing/referral/attribute", handler(async (s, req, res) => {
     await s.attributeReferral(req.user, req.body?.code);
     res.json({ success: true });

@@ -59,6 +59,8 @@ export const BillingPanel: React.FC<Props> = ({ verifyDelaysMs = DEFAULT_VERIFY_
   const [referralCode, setReferralCode] = useState('');
   /** Set when the server could not apply the discount: nothing was created and the customer must choose. */
   const [discountChoice, setDiscountChoice] = useState<DiscountChoice | null>(null);
+  /** The customer chose the standard offer (free trial, plan price) over the creator discount. Razorpay cannot combine an offer with a trial, so it is one or the other. */
+  const [declineDiscount, setDeclineDiscount] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -141,7 +143,12 @@ export const BillingPanel: React.FC<Props> = ({ verifyDelaysMs = DEFAULT_VERIFY_
   const canCancel =
     state === 'trialing' || state === 'payment_pending' || state === 'payment_failed' || (state === 'active' && !sub?.cancelAtCycleEnd);
   const busy = flow.phase === 'creating' || flow.phase === 'checkout' || flow.phase === 'verifying';
-  const disclosedTrial = status.trial.eligible;
+  // A creator-discounted checkout has no trial: the discounted first month is charged when the customer authorises. The screen must show
+  // exactly the terms the server will set up, so everything below derives from this one flag.
+  const discountPlanned = plan?.key === 'monthly' && status.referral?.enabled === true && !declineDiscount && (referralCode.trim() !== '' || status.referral.attributed === true);
+  const discountedFirstCharge = plan ? Math.round(plan.amountPaise * 0.8) : 0;
+  const trialShown = status.trial.eligible && !discountPlanned;
+  const disclosedTrial = trialShown;
   const disclosedDate = correctedDate ?? status.trial.firstChargePreviewAt;
 
   const verifyWithRetry = async (cb: CheckoutCallback, mode: 'authorize' | 'recover' = 'authorize') => {
@@ -220,8 +227,8 @@ export const BillingPanel: React.FC<Props> = ({ verifyDelaysMs = DEFAULT_VERIFY_
     setFlow({ phase: 'creating' });
     setDiscountChoice(null);
     try {
-      const code = plan.key === 'monthly' && status?.referral?.enabled !== false ? referralCode.trim() : '';
-      const result = await createSubscription(plan.key, { ...(code ? { referralCode: code } : {}), ...(fullPriceToken ? { fullPriceToken } : {}) });
+      const code = plan.key === 'monthly' && status?.referral?.enabled !== false && !declineDiscount ? referralCode.trim() : '';
+      const result = await createSubscription(plan.key, { ...(code ? { referralCode: code } : {}), ...(fullPriceToken ? { fullPriceToken } : {}), ...(declineDiscount && plan.key === 'monthly' ? { skipDiscount: true } : {}) });
       if (!mounted.current) return;
       if ('discountUnavailable' in result) {
         // Nothing was charged or created. The customer chooses: fix the code and retry, or explicitly continue at the full price.
@@ -234,6 +241,7 @@ export const BillingPanel: React.FC<Props> = ({ verifyDelaysMs = DEFAULT_VERIFY_
       // ask again instead of opening Checkout on terms the person has not seen.
       const moved =
         created.trialEligible !== disclosedTrial ||
+        !!created.referralDiscount !== discountPlanned ||
         created.amountPaise !== plan.amountPaise ||
         (created.trialEligible && !sameLocalDay(created.firstChargeAt, disclosedDate));
       if (moved) {
@@ -369,34 +377,44 @@ export const BillingPanel: React.FC<Props> = ({ verifyDelaysMs = DEFAULT_VERIFY_
       {canSubscribe && plan && (
         <SettingsCard
           title={state === 'trial_expired' || state === 'cancelled' ? 'Subscribe again' : 'Choose a plan'}
-          description={status.trial.eligible ? `Includes a ${status.trial.days}-day trial. Review the billing details before you continue.` : 'Review the billing details before you continue.'}
+          description={trialShown ? `Includes a ${status.trial.days}-day trial. Review the billing details before you continue.` : 'Review the billing details before you continue.'}
         >
-          <PlanPicker plans={status.plans} value={planKey} onChange={(k) => { setPlanKey(k); setAgreed(false); setCorrectedDate(null); setDiscountChoice(null); }} disabled={busy} />
+          <PlanPicker plans={status.plans} value={planKey} onChange={(k) => { setPlanKey(k); setAgreed(false); setCorrectedDate(null); setDiscountChoice(null); setDeclineDiscount(false); }} disabled={busy} />
           {plan.key === 'monthly' && status.referral?.enabled && (
             <div className="space-y-1">
               <label htmlFor="referral-code" className="text-label text-zinc-400">Creator code (optional)</label>
               <input
                 id="referral-code"
                 value={referralCode}
-                onChange={(e) => { setReferralCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20)); setDiscountChoice(null); }}
+                onChange={(e) => { setReferralCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20)); setDiscountChoice(null); setDeclineDiscount(false); setAgreed(false); }}
                 disabled={busy}
                 autoComplete="off"
                 maxLength={20}
                 className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-sm text-zinc-100"
               />
-              {referralCode.trim() !== '' && (
+              {referralCode.trim() !== '' && !declineDiscount && (
                 <p className="text-label text-zinc-400">
-                  With a valid code, 20% off your first monthly charge after the trial ({formatInr(Math.round(plan.amountPaise * 0.8))}), then {formatInr(plan.amountPaise)} per month. The {formatInr(verificationDebit)} verification payment is not discounted.
+                  With a valid code, 20% off your first month: {formatInr(discountedFirstCharge)} today, then {formatInr(plan.amountPaise)} per month. The creator discount cannot be combined with the free trial, so no trial starts.
                 </p>
               )}
             </div>
           )}
-          {plan.key === 'monthly' && status.referral?.enabled && status.referral.attributed === true && status.trial.eligible && referralCode.trim() === '' && (
+          {plan.key === 'monthly' && status.referral?.enabled && status.referral.attributed === true && referralCode.trim() === '' && !declineDiscount && (
             <Card tone="accent" role="status">
               <p className="text-sm text-zinc-100">
-                Creator discount applied: 20% off your first monthly charge after the trial ({formatInr(Math.round(plan.amountPaise * 0.8))}), then {formatInr(plan.amountPaise)} per month. The {formatInr(verificationDebit)} verification payment is not discounted.
+                Creator discount applied: 20% off your first month, {formatInr(discountedFirstCharge)} today, then {formatInr(plan.amountPaise)} per month. The creator discount cannot be combined with the free trial, so no trial starts.
               </p>
             </Card>
+          )}
+          {plan.key === 'monthly' && status.referral?.enabled && status.trial.eligible && (referralCode.trim() !== '' || status.referral.attributed === true) && (
+            <button
+              type="button"
+              className="text-label text-zinc-300 underline underline-offset-2 text-left"
+              disabled={busy}
+              onClick={() => { setDeclineDiscount(!declineDiscount); setDiscountChoice(null); setAgreed(false); }}
+            >
+              {declineDiscount ? 'Use the creator discount instead (no free trial)' : `Start the ${status.trial.days}-day free trial instead, without the discount`}
+            </button>
           )}
           {discountChoice && (
             <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
@@ -405,32 +423,33 @@ export const BillingPanel: React.FC<Props> = ({ verifyDelaysMs = DEFAULT_VERIFY_
                   : discountChoice.reason === 'trial_unavailable' ? 'The creator discount applies to new trials, and a trial is not available for this account.'
                   : discountChoice.reason === 'not_eligible' ? 'This account is not eligible for the creator discount.'
                   : 'The creator discount could not be applied right now.'}{' '}
-                Nothing has been charged. You can try again with the discount, or continue at the full price of {formatInr(discountChoice.fullPricePaise)} per month.
+                Nothing has been charged. You can try again with the discount, or continue at the full price of {formatInr(discountChoice.fullPricePaise)} per month. If you continue, check the billing details again before you confirm.
               </p>
               <div className="flex flex-col sm:flex-row gap-2">
                 <Button variant="secondary" onClick={() => void startCheckout()} disabled={busy}>Try again with the discount</Button>
-                <Button onClick={() => void startCheckout(discountChoice.fullPriceToken)} disabled={busy}>Continue at {formatInr(discountChoice.fullPricePaise)}</Button>
+                <Button onClick={() => { setDeclineDiscount(true); setDiscountChoice(null); setAgreed(false); }} disabled={busy}>Continue at {formatInr(discountChoice.fullPricePaise)}</Button>
               </div>
             </div>
           )}
           <Disclosure
             plan={plan}
-            trialEligible={status.trial.eligible}
+            trialEligible={trialShown}
             trialDays={status.trial.days}
+            discountedFirstChargePaise={discountPlanned ? discountedFirstCharge : undefined}
             verificationDebitPaise={verificationDebit}
             firstChargeAt={disclosedDate}
             agreed={agreed}
             onAgree={setAgreed}
             correctedDate={correctedDate !== null}
           />
-          {onboarding && <SelectedPlanSummary plan={plan} trialEligible={status.trial.eligible} trialDays={status.trial.days} />}
+          {onboarding && <SelectedPlanSummary plan={plan} trialEligible={trialShown} trialDays={status.trial.days} discountedFirstChargePaise={discountPlanned ? discountedFirstCharge : undefined} />}
           <Button
             fullWidth
             onClick={() => void startCheckout()}
             disabled={!agreed || !status.emailVerified || busy}
             loading={flow.phase === 'creating' || flow.phase === 'checkout'}
           >
-            {status.trial.eligible ? `Start ${status.trial.days}-day trial` : `Subscribe, ${formatInr(plan.amountPaise)} per ${intervalWord(plan)}`}
+            {trialShown ? `Start ${status.trial.days}-day trial` : discountPlanned ? `Subscribe, ${formatInr(discountedFirstCharge)} today` : `Subscribe, ${formatInr(plan.amountPaise)} per ${intervalWord(plan)}`}
           </Button>
           <p className="text-label text-zinc-500">Payments are handled by Razorpay. Your card details never reach Iron Log AI.</p>
         </SettingsCard>

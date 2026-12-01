@@ -82,15 +82,16 @@ describe('sign-up attribution (service)', () => {
 });
 
 describe('auto-apply at checkout for an attributed user', () => {
-  it('monthly with no typed code links the offer, keeps the trial and the 5 rupee verification payment is not discounted', async () => {
+  it('monthly with no typed code links the offer with no trial: the discounted first month is charged at authorization', async () => {
     const t = setup();
     await t.svc.attributeReferral(userA, 'CREATOR20');
     const r = await t.svc.createSubscription(userA, 'monthly', {});
     expect(isChoice(r)).toBe(false);
     if (isChoice(r)) return;
     expect(t.gateway.created[0].offer_id).toBe(OFFER);
-    expect(t.gateway.created[0].start_at).toBeTypeOf('number');
-    expect(r.authorization).toEqual({ amountPaise: 500, refundable: true });
+    expect(t.gateway.created[0].start_at).toBeUndefined();
+    expect(r.trialEligible).toBe(false);
+    expect(r.authorization).toEqual({ amountPaise: 31_920, refundable: false });
     expect(r.amountPaise).toBe(39_900);
     expect(r.referralDiscount).toEqual({ applied: true, firstChargePaise: 31_920, renewalPaise: 39_900 });
   });
@@ -148,14 +149,27 @@ describe('auto-apply at checkout for an attributed user', () => {
     expect(t.store.subs.every((s) => s.status === 'expired')).toBe(true);
   });
 
-  it('no trial available: stop and choose, nothing created', async () => {
+  it('a used trial does not matter: the discount needs no trial, so it is still applied', async () => {
     const t = setup();
     await t.svc.attributeReferral(userA, 'CREATOR20');
     t.store.claims.set('someone-else-hash', { userId: 'other', subscriptionId: null, state: 'consumed' });
     t.store.claims.set('x', { userId: 'user-a', subscriptionId: null, state: 'consumed' });
     const r = await t.svc.createSubscription(userA, 'monthly', {});
-    expect(isChoice(r) && r.reason).toBe('trial_unavailable');
-    expect(t.gateway.created).toHaveLength(0);
+    expect(isChoice(r)).toBe(false);
+    expect(t.gateway.created[0].offer_id).toBe(OFFER);
+    expect(t.gateway.created[0].start_at).toBeUndefined();
+  });
+
+  it('skipDiscount: an attributed user can choose the trial at the plan price instead', async () => {
+    const t = setup();
+    await t.svc.attributeReferral(userA, 'CREATOR20');
+    const r = await t.svc.createSubscription(userA, 'monthly', { skipDiscount: true });
+    expect(isChoice(r)).toBe(false);
+    if (isChoice(r)) return;
+    expect(t.gateway.created[0].offer_id).toBeUndefined();
+    expect(t.gateway.created[0].start_at).toBeTypeOf('number');
+    expect(r.trialEligible).toBe(true);
+    expect(r.referralDiscount).toBeUndefined();
   });
 
   it('the one-time full-price token still wins over auto-apply (explicit 399)', async () => {

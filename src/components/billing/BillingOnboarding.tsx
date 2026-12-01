@@ -34,7 +34,7 @@ export const BillingOnboarding: React.FC<Props> = ({ onFinish, verifyDelaysMs, n
     ? trialRunning
       ? 'Your trial is active'
       : 'Your plan is set up'
-    : status?.trial.eligible
+    : status?.trial.eligible && !(status.referral?.enabled && status.referral.attributed)
       ? `Start your ${status.trial.days}-day trial`
       : 'Choose your plan';
 

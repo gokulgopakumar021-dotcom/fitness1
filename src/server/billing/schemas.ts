@@ -34,7 +34,8 @@ export const billingSchemas = {
   createSubscription: object({
     planKey: oneOf(PLAN_KEYS, { required: true }),
     referralCode: optionalPattern(/^[A-Za-z0-9]{4,20}$/, 'referral code', 20),
-    fullPriceToken: optionalPattern(/^[A-Za-z0-9_-]{20,400}\.[A-Za-z0-9_-]{20,100}$/, 'token', 500)
+    fullPriceToken: optionalPattern(/^[A-Za-z0-9_-]{20,400}\.[A-Za-z0-9_-]{20,100}$/, 'token', 500),
+    skipDiscount: optionalBool
   }),
   /** The code is deliberately NOT format-checked here: a malformed code must get the same answer as an unknown one (see attributeReferral). */
   attributeReferral: object({ code: text({ max: 40, required: false }) }),
