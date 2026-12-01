@@ -91,9 +91,9 @@ describe('auto-apply at checkout for an attributed user', () => {
     expect(t.gateway.created[0].offer_id).toBe(OFFER);
     expect(t.gateway.created[0].start_at).toBeUndefined();
     expect(r.trialEligible).toBe(false);
-    expect(r.authorization).toEqual({ amountPaise: 31_920, refundable: false });
-    expect(r.amountPaise).toBe(39_900);
-    expect(r.referralDiscount).toEqual({ applied: true, firstChargePaise: 31_920, renewalPaise: 39_900 });
+    expect(r.authorization).toEqual({ amountPaise: 39_920, refundable: false });
+    expect(r.amountPaise).toBe(49_900);
+    expect(r.referralDiscount).toEqual({ applied: true, firstChargePaise: 39_920, renewalPaise: 49_900 });
   });
 
   it('annual never gets the discount', async () => {
@@ -117,7 +117,7 @@ describe('auto-apply at checkout for an attributed user', () => {
     const first = await t.svc.createSubscription(userA, 'monthly', {});
     if (isChoice(first)) throw new Error('unexpected choice');
     const row = t.store.subs[0];
-    t.store.payments.push({ id: 'p1', userId: 'user-a', subscriptionId: row.id, razorpayPaymentId: 'pay_Charge0001', kind: 'charge', status: 'captured', amountPaise: 31_920, amountRefundedPaise: 0, method: 'card', paidAt: null, refundedAt: null } as never);
+    t.store.payments.push({ id: 'p1', userId: 'user-a', subscriptionId: row.id, razorpayPaymentId: 'pay_Charge0001', kind: 'charge', status: 'captured', amountPaise: 39_920, amountRefundedPaise: 0, method: 'card', paidAt: null, refundedAt: null } as never);
     expect(await t.store.activeReferral('user-a')).toBe(false);
     // the first subscription ends (cancelled and verified stopped), then the customer subscribes again
     row.status = 'cancelled'; row.ended_at = new Date(t.clock.now()).toISOString(); row.billing_stop_verified_at = row.ended_at;
@@ -135,7 +135,7 @@ describe('auto-apply at checkout for an attributed user', () => {
     const row = t.store.subs[0];
     const base = { userId: 'user-a', subscriptionId: row.id, amountRefundedPaise: 0, method: 'card', paidAt: null, refundedAt: null } as const;
     t.store.payments.push({ ...base, id: 'p1', razorpayPaymentId: 'pay_Auth00001', kind: 'authorization', status: 'captured', amountPaise: 500 } as never);
-    t.store.payments.push({ ...base, id: 'p2', razorpayPaymentId: 'pay_Fail00001', kind: 'charge', status: 'failed', amountPaise: 31_920 } as never);
+    t.store.payments.push({ ...base, id: 'p2', razorpayPaymentId: 'pay_Fail00001', kind: 'charge', status: 'failed', amountPaise: 39_920 } as never);
     expect(await t.store.activeReferral('user-a')).toBe(true);
   });
 
@@ -172,10 +172,10 @@ describe('auto-apply at checkout for an attributed user', () => {
     expect(r.referralDiscount).toBeUndefined();
   });
 
-  it('the one-time full-price token still wins over auto-apply (explicit 399)', async () => {
+  it('the one-time full-price token still wins over auto-apply (explicit 499)', async () => {
     const t = setup();
     await t.svc.attributeReferral(userA, 'CREATOR20');
-    const token = issueFullPriceToken(SECRETS.pepper, { userId: 'user-a', planKey: 'monthly', amountPaise: 39_900, latestRowId: 'none' }, t.clock.now());
+    const token = issueFullPriceToken(SECRETS.pepper, { userId: 'user-a', planKey: 'monthly', amountPaise: 49_900, latestRowId: 'none' }, t.clock.now());
     const r = await t.svc.createSubscription(userA, 'monthly', { fullPriceToken: token });
     expect(isChoice(r)).toBe(false);
     expect(t.gateway.created[0].offer_id).toBeUndefined();

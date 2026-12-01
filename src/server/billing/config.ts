@@ -75,8 +75,8 @@ export function loadBillingConfig(env: Env = process.env): BillingConfig {
     return { key, razorpayPlanId, amountPaise, period, interval: 1, totalCount };
   };
   const plans = {
-    monthly: mk('monthly', 'RAZORPAY_PLAN_ID_MONTHLY', 'BILLING_PRICE_MONTHLY_PAISE', 39_900, 'BILLING_TOTAL_COUNT_MONTHLY', 120, 'monthly'),
-    annual: mk('annual', 'RAZORPAY_PLAN_ID_ANNUAL', 'BILLING_PRICE_ANNUAL_PAISE', 149_900, 'BILLING_TOTAL_COUNT_ANNUAL', 10, 'yearly')
+    monthly: mk('monthly', 'RAZORPAY_PLAN_ID_MONTHLY', 'BILLING_PRICE_MONTHLY_PAISE', 49_900, 'BILLING_TOTAL_COUNT_MONTHLY', 120, 'monthly'),
+    annual: mk('annual', 'RAZORPAY_PLAN_ID_ANNUAL', 'BILLING_PRICE_ANNUAL_PAISE', 299_900, 'BILLING_TOTAL_COUNT_ANNUAL', 10, 'yearly')
   };
 
   const referralOfferId = clean(env.RAZORPAY_OFFER_ID_REFERRAL);

@@ -35,13 +35,13 @@ describe('subscription creation', () => {
     expect(new Date(r.firstChargeAt!).getTime()).toBe(sent.start_at! * 1000);
     expect(sent.expire_by).toBeLessThan(sent.start_at!);
     expect(sent.notes.user_id).toBe('user-a');
-    expect(r).toMatchObject({ amountPaise: 39900, trialEligible: true, trialDays: 3, authorization: { amountPaise: 500, refundable: true }, keyId: 'rzp_test_abc123XYZ', reused: false });
+    expect(r).toMatchObject({ amountPaise: 49900, trialEligible: true, trialDays: 3, authorization: { amountPaise: 500, refundable: true }, keyId: 'rzp_test_abc123XYZ', reused: false });
     expect(JSON.stringify(r)).not.toContain(SECRETS.keySecret);
     expect(t.store.subs[0].status).toBe('created');
   });
-  it('annual uses the annual plan, 149900 paise and total_count 10', async () => {
+  it('annual uses the annual plan, 299900 paise and total_count 10', async () => {
     const r = await t.svc.createSubscription(userA, 'annual');
-    expect(r.amountPaise).toBe(149900);
+    expect(r.amountPaise).toBe(299900);
     expect(t.gateway.created[0]).toMatchObject({ plan_id: 'plan_AnnualTest001', total_count: 10 });
   });
   it('refuses an unverified email and a missing email, and never calls Razorpay', async () => {
@@ -50,7 +50,7 @@ describe('subscription creation', () => {
     expect(t.gateway.created).toHaveLength(0);
   });
   it('refuses to start when the Razorpay plan amount differs from configuration', async () => {
-    t.gateway.plans.get('plan_MonthlyTest01')!.item.amount = 49900;
+    t.gateway.plans.get('plan_MonthlyTest01')!.item.amount = 39900; // the OLD price: a plan id still tied to it must never be used for a new INR 499 checkout
     expect(await code(t.svc.createSubscription(userA, 'monthly'))).toBe('plan_mismatch');
     expect(t.gateway.created).toHaveLength(0);
   });
@@ -116,7 +116,7 @@ describe('subscription creation', () => {
     const r = await t.svc.createSubscription(userA, 'monthly');
     expect(r.trialEligible).toBe(false);
     expect(r.firstChargeAt).toBeNull();
-    expect(r.authorization).toEqual({ amountPaise: 39900, refundable: false });
+    expect(r.authorization).toEqual({ amountPaise: 49900, refundable: false });
     expect(t.gateway.created[0].start_at).toBeUndefined();
   });
   it('the same confirmed email on a new account (after deletion) gets no second trial', async () => {
@@ -247,7 +247,7 @@ describe('status and payments', () => {
   it('reports server-configured plans, trial eligibility and the INR 5 disclosure data, with no Razorpay ids', async () => {
     const t = setup();
     const s = await t.svc.getStatus(userA);
-    expect(s.plans.map((p) => [p.key, p.amountPaise])).toEqual([['monthly', 39900], ['annual', 149900]]);
+    expect(s.plans.map((p) => [p.key, p.amountPaise])).toEqual([['monthly', 49900], ['annual', 299900]]);
     expect(s.trial).toMatchObject({ eligible: true, days: 3, verificationDebit: { amountPaise: 500, refundedAutomatically: true } });
     expect(s.entitlement.hasAccess).toBe(false);
     await t.svc.createSubscription(userA, 'monthly');

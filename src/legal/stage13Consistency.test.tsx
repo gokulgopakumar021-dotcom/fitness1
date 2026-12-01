@@ -30,15 +30,15 @@ const text = (route: LegalRouteKey): string => {
 
 describe('Stage 13: policy text equals the code defaults the owner approved', () => {
   const cfg = loadBillingConfig({});
-  it('code defaults are ₹399 / ₹1,499 and a three-day trial', () => {
-    expect(cfg.plans.monthly.amountPaise).toBe(39_900);
-    expect(cfg.plans.annual.amountPaise).toBe(149_900);
+  it('code defaults are ₹499 / ₹2,999 and a three-day trial', () => {
+    expect(cfg.plans.monthly.amountPaise).toBe(49_900);
+    expect(cfg.plans.annual.amountPaise).toBe(299_900);
     expect(cfg.trialDays).toBe(3);
   });
   it('the Terms state the same prices and the three-day trial', () => {
     const t = text('terms');
-    expect(t).toContain('₹399 per month');
-    expect(t).toContain('₹1,499 per year');
+    expect(t).toContain('₹499 per month');
+    expect(t).toContain('₹2,999 per year');
     expect(t).toMatch(/currently three days/);
   });
   it('the Terms add no tax amount and no extra charge', () => {
@@ -113,7 +113,7 @@ describe('Stage 13.1: trial timing wording matches the implemented timing', () =
   const customerFacing = (): string[] => {
     const pages = (['terms', 'privacy', 'refund-policy', 'cancellation-policy', 'contact'] as const).map(text);
     const disclosure = buildDisclosure({
-      plan: { key: 'monthly', amountPaise: 39900, currency: 'INR', interval: 'month', billingPeriod: 'monthly' } as never,
+      plan: { key: 'monthly', amountPaise: 49900, currency: 'INR', interval: 'month', billingPeriod: 'monthly' } as never,
       trialEligible: true, trialDays: 3, verificationDebitPaise: 500, firstChargeAt: '2026-11-13T12:00:00Z'
     }).join('\n');
     const ui = ['BillingParts', 'BillingOnboarding', 'BillingPanel'].map((f) => readFileSync(`src/components/billing/${f}.tsx`, 'utf8')).join('\n');
@@ -137,7 +137,7 @@ describe('Stage 13.1: trial timing wording matches the implemented timing', () =
   });
   it('the pre-checkout disclosure calls the first charge scheduled and says the date is set at checkout', () => {
     const d = buildDisclosure({
-      plan: { key: 'monthly', amountPaise: 39900, currency: 'INR', interval: 'month', billingPeriod: 'monthly' } as never,
+      plan: { key: 'monthly', amountPaise: 49900, currency: 'INR', interval: 'month', billingPeriod: 'monthly' } as never,
       trialEligible: true, trialDays: 3, verificationDebitPaise: 500, firstChargeAt: '2026-11-13T12:00:00Z'
     }).join('\n');
     expect(d).toMatch(/is scheduled for 13 Nov 2026/);
@@ -163,8 +163,8 @@ describe('Stage 13.1: trial timing wording matches the implemented timing', () =
 describe('Stage 13.1: owner decisions are unchanged', () => {
   it('prices, the one-trial rule, the limited refund approach and 18+ wording are all still in place', () => {
     const terms = text('terms');
-    expect(terms).toContain('₹399 per month');
-    expect(terms).toContain('₹1,499 per year');
+    expect(terms).toContain('₹499 per month');
+    expect(terms).toContain('₹2,999 per year');
     expect(terms).toMatch(/One trial is allowed per account and per email address/);
     expect(text('refund-policy')).not.toMatch(/change of mind[^.]*(will|can) be refunded/i);
     expect(terms).toMatch(/18/);

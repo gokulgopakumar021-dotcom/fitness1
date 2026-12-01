@@ -190,11 +190,11 @@ describe('accuracy guards on policy copy', () => {
 
   it('prices in Terms equal the server defaults (drift guard) and no GST claim is made', () => {
     const cfg = loadBillingConfig({});
-    expect(cfg.plans.monthly.amountPaise).toBe(39_900);
-    expect(cfg.plans.annual.amountPaise).toBe(149_900);
+    expect(cfg.plans.monthly.amountPaise).toBe(49_900);
+    expect(cfg.plans.annual.amountPaise).toBe(299_900);
     const terms = text('terms');
-    expect(terms).toContain('₹399 per month');
-    expect(terms).toContain('₹1,499 per year');
+    expect(terms).toContain('₹499 per month');
+    expect(terms).toContain('₹2,999 per year');
     expect(terms).not.toMatch(/GST (registered|number|collected|included)|inclusive of GST/i);
   });
 

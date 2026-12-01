@@ -366,6 +366,19 @@ describe('commission accrual: 20% of successfully collected charges only', () =>
     expect(e).toMatchObject({ basis_amount: '1499.00', rate_bps: 2000, currency: 'INR', amount: '299.80', created_by: null });
   });
 
+  it('current plan prices: accrues INR 99.80 on the INR 499 monthly charge and INR 599.80 on the INR 2,999 yearly charge, once per payment', async () => {
+    const monthly = await makePayment(C1, { amount: 49900 });
+    expect(await sync(monthly)).toMatchObject({ outcome: 'accrued' });
+    expect(await net(monthly)).toBe(99.8);
+    expect(await sync(monthly)).toMatchObject({ outcome: 'unchanged' });
+    const yearly = await makePayment(C1, { amount: 299900 });
+    await sync(yearly);
+    expect(await net(yearly)).toBe(599.8);
+    const e = (await val<{ basis_amount: string; rate_bps: number; amount: string }>(
+      `select basis_amount, rate_bps, amount from public.referral_ledger_entries where payment_id='${monthly}'`))[0];
+    expect(e).toMatchObject({ basis_amount: '499.00', rate_bps: 2000, amount: '99.80' });
+  });
+
   it('never pays commission on trial, authorization-only, authorized-only or failed payments', async () => {
     const auth = await makePayment(C1, { kind: 'authorization', status: 'authorized', amount: 500 });
     const authCaptured = await makePayment(C1, { kind: 'authorization', status: 'captured', amount: 500 });

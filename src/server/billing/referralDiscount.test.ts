@@ -22,10 +22,10 @@ const errCode = async (p: Promise<unknown>) => { try { await p; return 'ok'; } c
 const isChoice = (r: unknown): r is DiscountChoiceResult => !!r && typeof r === 'object' && 'discountUnavailable' in r;
 
 describe('pricing', () => {
-  it('monthly is 399 and annual 1,499; first discounted monthly charge is exactly 319.20', () => {
+  it('monthly is 499 and annual 2,999; first discounted monthly charge is exactly 399.20', () => {
     const c = testBillingConfig();
-    expect([c.plans.monthly.amountPaise, c.plans.annual.amountPaise]).toEqual([39_900, 149_900]);
-    expect(discountedFirstChargePaise(39_900)).toBe(31_920);
+    expect([c.plans.monthly.amountPaise, c.plans.annual.amountPaise]).toEqual([49_900, 299_900]);
+    expect(discountedFirstChargePaise(49_900)).toBe(39_920);
   });
   it('the referral offer id is optional, and a malformed one is a configuration problem', () => {
     expect(testBillingConfig().referralOfferId).toBeUndefined();
@@ -46,9 +46,9 @@ describe('creator code at checkout', () => {
     expect(t.gateway.created[0].start_at).toBeUndefined(); // no start_at = no trial
     expect(r.trialEligible).toBe(false);
     expect(r.firstChargeAt).toBeNull();
-    expect(r.authorization).toEqual({ amountPaise: 31_920, refundable: false });
-    expect(r.amountPaise).toBe(39_900);
-    expect(r.referralDiscount).toEqual({ applied: true, firstChargePaise: 31_920, renewalPaise: 39_900 });
+    expect(r.authorization).toEqual({ amountPaise: 39_920, refundable: false });
+    expect(r.amountPaise).toBe(49_900);
+    expect(r.referralDiscount).toEqual({ applied: true, firstChargePaise: 39_920, renewalPaise: 49_900 });
     expect(t.store.claims.size).toBe(0); // the user's trial claim is neither reserved nor consumed
   });
 
@@ -130,7 +130,7 @@ describe('explicit full-price acceptance', () => {
     return { t, r };
   }
 
-  it('the token creates a normal 399 subscription with no offer, once', async () => {
+  it('the token creates a normal 499 subscription with no offer, once', async () => {
     const { t, r } = await choiceAfterRejection();
     const ok = await t.svc.createSubscription(userA, 'monthly', { fullPriceToken: r.fullPriceToken, referralCode: 'CREATOR20' });
     expect(isChoice(ok)).toBe(false);
@@ -158,7 +158,7 @@ describe('explicit full-price acceptance', () => {
   it('the token expires and a tampered token fails', async () => {
     const { t, r } = await choiceAfterRejection();
     const secret = t.config.trialPepper as string;
-    const b = { userId: userA.id, planKey: 'monthly' as const, amountPaise: 39_900, latestRowId: t.store.subs[t.store.subs.length - 1].id };
+    const b = { userId: userA.id, planKey: 'monthly' as const, amountPaise: 49_900, latestRowId: t.store.subs[t.store.subs.length - 1].id };
     const tok = issueFullPriceToken(secret, b, t.clock.now());
     expect(verifyFullPriceToken(secret, tok, b, t.clock.now() + 5 * 60_000)).toBe(true);
     expect(verifyFullPriceToken(secret, tok, b, t.clock.now() + 11 * 60_000)).toBe(false);
@@ -176,9 +176,9 @@ describe('when the discount counts as used', () => {
     const pay = (id: string, kind: 'authorization' | 'charge', status: 'captured' | 'failed', amountPaise: number) =>
       t.store.recordPayment({ userId: userA.id, subscriptionId: row.id, razorpayPaymentId: id, razorpayInvoiceId: null, kind, status, amountPaise, amountRefundedPaise: 0, method: 'card', errorCode: null, paidAt: null, refundedAt: null });
     await pay('pay_Auth00001', 'authorization', 'captured', 500);
-    await pay('pay_Fail00001', 'charge', 'failed', 31_920);
+    await pay('pay_Fail00001', 'charge', 'failed', 39_920);
     expect(await t.store.referralEligibility(userA.id, 'CREATOR20', 'h')).toBe('eligible');
-    await pay('pay_Chrg00001', 'charge', 'captured', 31_920);
+    await pay('pay_Chrg00001', 'charge', 'captured', 39_920);
     expect(await t.store.referralEligibility(userA.id, 'CREATOR20', 'h')).toBe('not_eligible');
   });
 
@@ -187,7 +187,7 @@ describe('when the discount counts as used', () => {
     const first = await t.svc.createSubscription(userA, 'monthly', { referralCode: 'CREATOR20' });
     if (isChoice(first)) throw new Error('unexpected choice');
     const row = t.store.subs[0];
-    await t.store.recordPayment({ userId: userA.id, subscriptionId: row.id, razorpayPaymentId: 'pay_Chrg00002', razorpayInvoiceId: null, kind: 'charge', status: 'captured', amountPaise: 39_900, amountRefundedPaise: 0, method: 'card', errorCode: null, paidAt: null, refundedAt: null });
+    await t.store.recordPayment({ userId: userA.id, subscriptionId: row.id, razorpayPaymentId: 'pay_Chrg00002', razorpayInvoiceId: null, kind: 'charge', status: 'captured', amountPaise: 49_900, amountRefundedPaise: 0, method: 'card', errorCode: null, paidAt: null, refundedAt: null });
     const again = await t.svc.createSubscription(userA, 'monthly', { referralCode: 'CREATOR20' });
     expect(isChoice(again) && again.reason).toBe('not_eligible');
   });
@@ -197,7 +197,7 @@ describe('existing subscribers keep their stored price', () => {
   it('payment recovery re-uses the same subscription and the amount stored on it, not the new configured price', async () => {
     const t = setup();
     const r = await t.svc.createSubscription(userA, 'monthly');
-    expect(r.amountPaise).toBe(39_900);
+    expect(r.amountPaise).toBe(49_900);
     const row = t.store.subs[0];
     // A subscriber created before the price change: stored 299, authorised, now with a failed renewal.
     Object.assign(row, { amount_paise: 29_900, status: 'pending', auth_verified_at: '2026-10-01T00:00:00.000Z' });

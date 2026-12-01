@@ -66,7 +66,7 @@ describe('A: BILLING_ENFORCEMENT fails closed', () => {
   });
   it('plans, prices and trial length are unchanged', () => {
     const c = loadBillingConfig(TEST_ENV);
-    expect([c.plans.monthly.amountPaise, c.plans.annual.amountPaise, c.trialDays]).toEqual([39900, 149900, 3]);
+    expect([c.plans.monthly.amountPaise, c.plans.annual.amountPaise, c.trialDays]).toEqual([49900, 299900, 3]);
   });
 });
 
@@ -150,7 +150,7 @@ async function seedUser(setup: string | null, opts: { amount?: number; authPayme
   const id = `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
   await pg.exec(`insert into auth.users (id, email) values ('${id}','u${n}@example.com')`);
   if (setup !== null) {
-    const b = await pg.query<{ subscription_id: string }>(`select * from public.billing_begin_subscription($1::uuid,$2,'monthly','plan_monthly','monthly',$3,3,30)`, [id, `hash-user-${n}-0123456789abcdef`, opts.amount ?? 39900]);
+    const b = await pg.query<{ subscription_id: string }>(`select * from public.billing_begin_subscription($1::uuid,$2,'monthly','plan_monthly','monthly',$3,3,30)`, [id, `hash-user-${n}-0123456789abcdef`, opts.amount ?? 49900]);
     const sid = b.rows[0].subscription_id;
     await pg.exec(`update public.billing_subscriptions set razorpay_subscription_id='sub_T${n}', ${setup} where id='${sid}'`);
     if (opts.authPayment) {

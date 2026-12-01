@@ -64,10 +64,10 @@ describe('landing page', () => {
   it('shows the approved prices, and they match the server defaults (drift guard)', () => {
     mount();
     const t = container.textContent ?? '';
-    expect(t).toContain('₹399 per month');
-    expect(t).toContain('₹1,499 per year');
+    expect(t).toContain('₹499 per month');
+    expect(t).toContain('₹2,999 per year');
     const cfg = loadBillingConfig({});
-    expect([cfg.plans.monthly.amountPaise, cfg.plans.annual.amountPaise]).toEqual([39_900, 149_900]);
+    expect([cfg.plans.monthly.amountPaise, cfg.plans.annual.amountPaise]).toEqual([49_900, 299_900]);
   });
 
   it('the privacy section no longer implies everything is tied to the account', () => {
@@ -80,7 +80,7 @@ describe('landing page', () => {
 });
 
 describe('billing disclosure (before Razorpay opens)', () => {
-  const plan = { key: 'monthly', amountPaise: 39_900, period: 'monthly', interval: 1 } as any;
+  const plan = { key: 'monthly', amountPaise: 49_900, period: 'monthly', interval: 1 } as any;
 
   it('links Terms, Refund Policy and Cancellation Policy, in a new tab, next to the unchanged agree checkbox', () => {
     act(() => root.render(<Disclosure plan={plan} trialEligible trialDays={3} verificationDebitPaise={500} firstChargeAt="2026-11-20T00:00:00Z" agreed={false} onAgree={() => {}} />));

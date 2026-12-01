@@ -58,8 +58,8 @@ describe('draft state is protected while the owner and counsel have not finished
 
   it('owner-approved facts that ARE settled stay in place: 18+, prices, support address', () => {
     expect(pages.terms).toMatch(/at least 18 years of age/);
-    expect(pages.terms).toContain('₹399 per month');
-    expect(pages.terms).toContain('₹1,499 per year');
+    expect(pages.terms).toContain('₹499 per month');
+    expect(pages.terms).toContain('₹2,999 per year');
     expect(pages.contact).toContain(LEGAL.supportEmail);
     expect(`${pages.terms} ${pages.privacy}`).not.toMatch(/\b1[3-7]\+|aged 1[3-7]\b|at least 1[3-7] years/);
   });
@@ -105,7 +105,7 @@ describe('the release gate itself', () => {
   });
 
   it('does not flag the owner-approved wording that is allowed to stay', () => {
-    const ok = 'You must be at least 18 years of age. Monthly plan: ₹299 per month. Annual plan: ₹1,499 per year. Contact support@ironlog.app. Nothing here removes rights under applicable Indian consumer law.';
+    const ok = 'You must be at least 18 years of age. Monthly plan: ₹299 per month. Annual plan: ₹2,999 per year. Contact support@ironlog.app. Nothing here removes rights under applicable Indian consumer law.';
     expect(releaseBlockers({ ...clean, pages: { terms: ok } })).toEqual([]);
   });
 
