@@ -33,6 +33,12 @@ describe('Stage 2.0 primitives', () => {
     expect(q('[data-testid="c"]').className).toContain('border-line');
   });
 
+  it('interactive Card keeps a visible border at rest', async () => {
+    await render(<Card interactive data-testid="c">x</Card>);
+    expect(q('[data-testid="c"]').className).toContain('border-line');
+    expect(q('[data-testid="c"]').className).not.toContain('border-transparent');
+  });
+
   it('every Button size opts into the 44px coarse-pointer target', async () => {
     for (const size of ['sm', 'md', 'lg'] as const) {
       await render(<Button size={size}>Go</Button>);

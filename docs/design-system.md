@@ -44,7 +44,7 @@ Source of truth: `src/index.css` (tokens, fonts) and `src/components/ui/` (primi
 
 ## Components (`components/ui`)
 
-- **Card**: `tone` default / outline / raised / accent / ghost, `pad` none/sm/md/lg, `interactive` for tappable rows. **Default is borderless** (surface contrast plus a hairline ring, `shadow-surface`); a transparent border keeps its size identical to `outline`. Use `outline` when a visible edge is needed, for example a card inside a card. Do not nest default cards: use `raised` or plain spacing.
+- **Card**: `tone` default / outline / raised / accent / ghost, `pad` none/sm/md/lg, `interactive` for tappable rows. **Default is borderless** (surface contrast plus a hairline ring, `shadow-surface`); a transparent border keeps its size identical to `outline`. Use `outline` when a visible edge is needed, for example a card inside a card. `interactive` cards are always outlined at rest so tappable rows stay recognisable. Do not nest default cards: use `raised` or plain spacing.
 - **Button**: primary / secondary / ghost / danger. Primary is ink on light and volt on dark. sm is 36px with a mouse; **every size grows to 44px on touch devices** (`touch-target`). `loading`, `icon`; `iconOnly` for square icon buttons (always pass `aria-label`).
 - **Expander**: the one "show more" pattern. 44px trigger, `aria-expanded` / `aria-controls`, content stays in the DOM (hidden) so it keeps state. Controlled (`open`, `onOpenChange`) or uncontrolled (`defaultOpen`). Use it for methodology, fine print and advanced options.
 - **StatNumber**: a headline figure with unit, label and a text delta (`+2.5 kg`), no container. Sizes md / lg / xl; xl uses the display face. Direction is always text, never colour alone.

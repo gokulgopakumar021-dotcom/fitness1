@@ -61,7 +61,7 @@ describe('themes: colours come from theme tokens, never fixed values', () => {
 
   it('every colour utility is one of the app theme tokens', () => {
     const colourClasses = [...src.matchAll(/\b(?:text|bg|border)-(?:\[var\(--[a-z-]+\)\]|[a-z0-9-]+(?:\/\d+)?)/g)].map((m) => m[0]);
-    const sizes = /^text-(?:xs|sm|base|lg|xl|2xl|3xl|4xl|left|right|center|\[11px\])$/;
+    const sizes = /^text-(?:xs|sm|base|lg|xl|2xl|3xl|4xl|left|right|center|label)$/;
     const tokens = /^(?:text-\[var\(--text-(?:primary|secondary)\)\]|bg-surface-2|bg-accent\/10|border-line|border-accent\/30)$/;
     const stray = colourClasses.filter((c) => !sizes.test(c) && !tokens.test(c) && !/^border-(?:t|b|l|r)?$/.test(c));
     expect(stray).toEqual([]);

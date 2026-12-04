@@ -402,13 +402,13 @@ export const HydrationHistoryChart: React.FC<HydrationHistoryChartProps> = ({
               <XAxis
                 dataKey="displayLabel"
                 stroke="var(--chart-axis)"
-                fontSize={11}
+                fontSize={12}
                 tickLine={false}
                 axisLine={{ stroke: 'var(--chart-grid)' }}
               />
               <YAxis
                 stroke="var(--chart-axis)"
-                fontSize={10}
+                fontSize={12}
                 tickLine={false}
                 axisLine={{ stroke: 'var(--chart-grid)' }}
                 domain={[0, yAxisMax]}
@@ -435,7 +435,7 @@ export const HydrationHistoryChart: React.FC<HydrationHistoryChartProps> = ({
                   value: `🎯 Target: ${activeGoal} ${unit} (Profile Goal)`,
                   position: 'insideTopRight',
                   fill: 'var(--success)',
-                  fontSize: 10,
+                  fontSize: 12,
                   fontWeight: 700,
                   offset: 8
                 }}

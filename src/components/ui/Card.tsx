@@ -23,7 +23,7 @@ interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   tone?: CardTone;
   pad?: CardPad;
   as?: 'div' | 'section' | 'article';
-  /** Tappable surface (e.g. a workout or exercise row): hover border + press feedback. */
+  /** Tappable surface (e.g. a workout or exercise row): keeps a visible edge at rest (outline), hover border + press feedback. */
   interactive?: boolean;
 }
 
@@ -37,7 +37,7 @@ export const Card: React.FC<CardProps> = ({
   children,
   ...rest
 }) => (
-  <Tag className={cn('rounded-card min-w-0', TONES[tone], PADS[pad], interactive && 'cursor-pointer transition-colors hover:border-line-strong touch-press', className)} {...rest}>
+  <Tag className={cn('rounded-card min-w-0', TONES[interactive && tone === 'default' ? 'outline' : tone], PADS[pad], interactive && 'cursor-pointer transition-colors hover:border-line-strong touch-press', className)} {...rest}>
     {children}
   </Tag>
 );
