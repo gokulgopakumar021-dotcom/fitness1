@@ -82,6 +82,9 @@ export const AdaptiveTdeeCard: React.FC<AdaptiveTdeeCardProps> = ({
               {estimate.confidence.toUpperCase()} CONFIDENCE
             </span>
           </div>
+          <p className="text-xs text-[var(--text-muted)] mb-1">
+            Estimated calories you burn in a typical day, including activity and exercise.
+          </p>
 
           <div className="my-2">
             <div className="text-3xl font-extrabold font-mono text-[var(--text-primary)] flex items-baseline gap-1.5">

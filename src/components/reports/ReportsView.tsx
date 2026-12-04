@@ -17,6 +17,7 @@ import {
 } from '../../types';
 import { db } from '../../storage/db';
 import { calculateEpley1RM, calculateVolumeLoad, formatWeight } from '../../utils/calculations';
+import { toDisplayWeight } from '../../utils/bodyPresentation';
 import { LineChart } from '../common/Charts';
 import {
   Badge,
@@ -151,7 +152,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ profile }) => {
         attention: [],
         suggestedActions: [
           'Log your first workout session in the Workouts tab to begin collecting baseline data.',
-          'Record your morning body weight in Body Metrics.',
+          'Record your morning body weight in Body.',
           'Log your meals in Nutrition to establish your calorie and protein adherence.'
         ]
       };
@@ -243,20 +244,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ profile }) => {
 
   // Weight Trend Data for Filtered Range
   const weightTrendData = useMemo(() => {
-    return filteredMetrics.map((m) => ({
-      date: m.date,
-      value: m.weightKg,
-      label: `${m.weightKg} kg`
-    }));
-  }, [filteredMetrics]);
+    // Stored weights are kilograms; convert once, for display only, so the number matches the unit label.
+    return filteredMetrics.map((m) => {
+      const shown = toDisplayWeight(m.weightKg, profile.preferredUnit);
+      return { date: m.date, value: shown, label: `${shown} ${profile.preferredUnit}` };
+    });
+  }, [filteredMetrics, profile.preferredUnit]);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* Page Header with Time Filter */}
       <PageHeader
-        eyebrow="Performance Analytics · Longitudinal"
-        title="Training & Body Reports"
-        description="Data-driven audit of your strength progression, volume load, and nutrition adherence."
+        eyebrow="Reports"
+        title="Analytics"
+        description="Your strength progress, training volume and nutrition consistency over time."
         actions={
           <div className="w-full sm:w-auto">
             <SegmentedControl
@@ -317,8 +318,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ profile }) => {
         {!summary.hasData ? (
           <EmptyState
             icon={<BarChart3 className="w-5 h-5 text-zinc-400" />}
-            title="No training or metric data recorded yet"
-            description="Record workout sessions or log nutrition to generate objective longitudinal analysis."
+            title="Your training progress will appear here"
+            description="Complete a workout or log your meals and this page will fill in with your trends."
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -423,7 +424,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ profile }) => {
             data={weightTrendData}
             title=""
             unit={profile.preferredUnit}
-            targetLine={profile.goalWeightKg}
+            targetLine={profile.goalWeightKg ? toDisplayWeight(profile.goalWeightKg, profile.preferredUnit) : profile.goalWeightKg}
             accentColor="var(--chart-2)"
             emptyMessage="No body weight entries recorded in this window"
             responsive

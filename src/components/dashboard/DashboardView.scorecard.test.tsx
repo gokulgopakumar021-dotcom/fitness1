@@ -154,7 +154,7 @@ describe('placement', () => {
     const ai = aiPanelCard();
     expect(cal!.nextElementSibling).toBe(ai);
     expect(ai!.nextElementSibling?.getAttribute('data-testid')).toBe('muscle-map-section');
-    expect(ai!.nextElementSibling!.nextElementSibling?.getAttribute('aria-label')).toBe('Calibration checklist');
+    expect(ai!.nextElementSibling!.nextElementSibling?.getAttribute('aria-label')).toBe('Getting started checklist');
     // And it sits below the key-metrics tiles that precede the calendar.
     const metrics = container.querySelector('section[aria-label="Key metrics"]')!;
     expect(metrics.compareDocumentPosition(sc) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

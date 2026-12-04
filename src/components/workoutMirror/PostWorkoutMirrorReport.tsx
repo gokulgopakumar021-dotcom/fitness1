@@ -200,6 +200,12 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
         </div>
       </Card>
 
+      {/* Honest note: Mirror reps live in Mirror history, not the workout log */}
+      <p className="text-xs text-zinc-400 text-center sm:text-left">
+        Save form report adds this report to Workout Mirror history. These reps are not added to your
+        workout log, so enter your sets there yourself.
+      </p>
+
       {/* Action Buttons */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
         <button
@@ -217,7 +223,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
             onClick={onLogAnotherSet}
             icon={<RotateCcw className="w-4 h-4" />}
           >
-            Log Another Set
+            Another set
           </Button>
 
           <Button
@@ -227,7 +233,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
             onClick={onSaveAndExit}
             icon={<Save className="w-4 h-4" />}
           >
-            Save & Finish
+            Save form report
           </Button>
         </div>
       </div>

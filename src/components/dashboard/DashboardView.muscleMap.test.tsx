@@ -124,7 +124,7 @@ describe('placement', () => {
     expect(ai!.nextElementSibling).toBe(map);
     expect(map!.parentElement).toBe(ai!.parentElement); // same container, so "directly below" is literal
     const next = map!.nextElementSibling;
-    expect(next?.getAttribute('aria-label')).toBe('Calibration checklist'); // order after the insertion is unchanged
+    expect(next?.getAttribute('aria-label')).toBe('Getting started checklist'); // order after the insertion is unchanged
     expect(ai!.previousElementSibling).not.toBe(map);
   });
 

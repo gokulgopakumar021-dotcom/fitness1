@@ -217,9 +217,9 @@ export const ProgressTimelineView: React.FC<ProgressTimelineViewProps> = ({
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* Top Header & Context */}
       <PageHeader
-        eyebrow={`Historical Ground Truth · Progress Timeline${isDemoMode ? ' · [Demo Records Active]' : ''}`}
-        title="Long-Term Fitness Progression"
-        description="Empirical training history, body mass trends, and nutritional compliance tracked over time."
+        eyebrow={`Progress history${isDemoMode ? ' · [Demo Records Active]' : ''}`}
+        title="Timeline"
+        description="Your training history, body weight trends and nutrition consistency over time."
         actions={
           <Badge tone="neutral" icon={<ShieldCheck className="w-3.5 h-3.5 text-volt-adaptive" />}>
             Recorded Data Only · No Fabricated Points
@@ -501,7 +501,7 @@ export const ProgressTimelineView: React.FC<ProgressTimelineViewProps> = ({
                 <EmptyState
                   icon={<Activity className="w-5 h-5 text-zinc-400" />}
                   title="No body weight measurements recorded"
-                  description="Log scale weight in the Body Metrics tab to populate this trendline."
+                  description="Log your weight in Body to see your trend here."
                 />
               ) : filteredMetrics.length === 1 ? (
                 <div className="p-6 rounded-control bg-surface-2 text-center space-y-2 border border-line">
@@ -555,7 +555,7 @@ export const ProgressTimelineView: React.FC<ProgressTimelineViewProps> = ({
                 <EmptyState
                   icon={<Dumbbell className="w-5 h-5 text-zinc-400" />}
                   title="No completed workouts in date range"
-                  description="In-progress and abandoned workouts are strictly excluded from history."
+                  description="Only completed workouts appear here. Finish a workout to see it."
                 />
               ) : (
                 <div className="space-y-3">
@@ -702,7 +702,7 @@ export const ProgressTimelineView: React.FC<ProgressTimelineViewProps> = ({
             <EmptyState
               icon={<Activity className="w-5 h-5 text-zinc-400" />}
               title="No body metrics recorded"
-              description="No measurements recorded in the selected date window."
+              description="No measurements in this date range. Try a longer range, or log one in Body."
             />
           )}
 

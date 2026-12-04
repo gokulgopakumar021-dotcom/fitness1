@@ -242,6 +242,9 @@ export const NutritionGoalGauge: React.FC<NutritionGoalGaugeProps> = ({
             <span className="font-mono tabular-nums">
               Target: {targetCalories} kcal · TDEE: {maintenanceTdee} kcal
             </span>
+            <span className="basis-full text-xs text-zinc-400">
+              TDEE is the calories you burn in a typical day, including activity and exercise.
+            </span>
           </div>
         </div>
       </div>

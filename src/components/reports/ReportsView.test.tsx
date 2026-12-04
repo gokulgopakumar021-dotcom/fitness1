@@ -47,8 +47,8 @@ describe('ReportsView Component', () => {
   it('renders page header and time period filter', async () => {
     await renderReports();
 
-    expect(container.textContent).toContain('Training & Body Reports');
-    expect(container.textContent).toContain('Performance Analytics · Longitudinal');
+    expect(container.textContent).toContain('Analytics');
+    expect(container.textContent).toContain('Reports');
     expect(container.textContent).toContain('7 Days');
     expect(container.textContent).toContain('30 Days');
     expect(container.textContent).toContain('90 Days');
@@ -62,7 +62,7 @@ describe('ReportsView Component', () => {
     expect(container.textContent).toContain('Total Volume Load');
     expect(container.textContent).toContain('Daily Calories (Avg)');
     expect(container.textContent).toContain('Daily Protein (Avg)');
-    expect(container.textContent).toContain('No training or metric data recorded yet');
+    expect(container.textContent).toContain('Your training progress will appear here');
   });
 
   it('renders empty personal records board when no completed workouts exist', async () => {

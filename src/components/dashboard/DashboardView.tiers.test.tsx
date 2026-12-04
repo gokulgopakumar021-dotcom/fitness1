@@ -50,7 +50,7 @@ const mountDashboard = async (volume: number | null) => {
     );
   });
 };
-const tierCard = () => container.querySelector('section[aria-label="Volume prestige tier"]') as HTMLElement;
+const tierCard = () => container.querySelector('section[aria-label="Training volume level"]') as HTMLElement;
 const dotStyle = () => (tierCard().querySelector('span.rounded-full') as HTMLElement).getAttribute('style') ?? '';
 const barStyle = () => (tierCard().querySelector('[role="progressbar"] > div') as HTMLElement).getAttribute('style') ?? '';
 
@@ -76,7 +76,7 @@ describe('DashboardView volume prestige tier', () => {
     [100000, 'Tier III · Silver', 'var(--chart-5)'],
     [500000, 'Tier IV · Cyan', 'var(--chart-2)'],
     [1500000, 'Tier V · Platinum', 'var(--chart-3)'],
-    [5000000, 'Reshape Titan', 'var(--chart-1)'],
+    [5000000, 'Tier VI · Titan', 'var(--chart-1)'],
   ] as const)('lifetime volume %s is %s and is drawn with %s', async (volume, label, colour) => {
     await mountDashboard(volume);
     expect(tierCard().textContent).toContain(label);
@@ -93,7 +93,7 @@ describe('DashboardView volume prestige tier', () => {
 
   it('shows full progress and no remaining volume at the top tier', async () => {
     await mountDashboard(6000000);
-    expect(tierCard().textContent).toContain('100% towards maximum prestige');
+    expect(tierCard().textContent).toContain('100% towards maximum level');
     expect(tierCard().textContent).not.toContain('remaining');
   });
 

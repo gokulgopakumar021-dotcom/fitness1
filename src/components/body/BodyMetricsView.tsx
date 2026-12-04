@@ -332,7 +332,7 @@ export const BodyMetricsView: React.FC<BodyMetricsProps> = ({ profile, onProfile
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       <PageHeader
-        title="Body Metrics"
+        title="Body"
         description={
           lastEntry
             ? `Last entry ${formatEntryDate(lastEntry.date)} (${describeAge(lastEntry.date)}).`

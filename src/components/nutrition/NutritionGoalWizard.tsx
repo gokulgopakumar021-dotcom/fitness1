@@ -596,7 +596,7 @@ export const NutritionGoalWizard: React.FC<NutritionGoalWizardProps> = ({
         {step === 3 && plan && tdeeResult && (
           <div className="space-y-5">
             <p className="text-sm text-zinc-400 leading-relaxed">
-              Your calculated Total Daily Energy Expenditure (TDEE) and target calorie budget for your chosen goal ({goal.toUpperCase()}).
+              Your estimated Total Daily Energy Expenditure (TDEE) is the number of calories your body burns in a typical day, including daily activity and exercise. Below it is your calorie target for your chosen goal ({goal.toUpperCase()}).
             </p>
 
             <Card tone="raised" pad="md" className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">

@@ -178,7 +178,7 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
                 { id: 'overload', label: 'Overload Engine', icon: TrendingUp },
                 { id: 'tracker', label: 'Live Tracker', icon: Dumbbell },
                 { id: 'nutrition', label: 'TDEE & Fuel', icon: Apple },
-                { id: 'timeline', label: 'Progress Timeline', icon: History }
+                { id: 'timeline', label: 'Timeline', icon: History }
               ].map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeEngineTab === tab.id;
@@ -443,7 +443,7 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
                 <History className="w-5 h-5" />
               </div>
               <span className="text-label font-mono text-zinc-500 uppercase">ENGINE 04</span>
-              <h3 className="text-base font-bold text-zinc-100 mt-1">Progress Timeline</h3>
+              <h3 className="text-base font-bold text-zinc-100 mt-1">Timeline</h3>
               <p className="text-xs text-zinc-400 mt-2 leading-relaxed flex-1">
                 Long-term progress analytics over 7d, 30d, 90d, 6mo, and all-time ranges. Epley estimated 1RM calculations with verified data only.
               </p>

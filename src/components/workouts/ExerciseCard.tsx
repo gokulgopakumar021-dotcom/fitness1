@@ -85,7 +85,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
             {exercise.equipment && <Badge className="capitalize">{exercise.equipment}</Badge>}
             {exercise.repRange && (
               <span className="text-xs text-zinc-400">
-                Target: {exercise.repRange} reps @ {exercise.targetRir} RIR
+                Target: {exercise.repRange} reps @ {exercise.targetRir} RIR (reps in reserve)
               </span>
             )}
           </div>

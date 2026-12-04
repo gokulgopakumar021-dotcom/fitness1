@@ -234,7 +234,7 @@ describe('ProgressionView (single exercise)', () => {
   it('accept and reject persist the decision', async () => {
     seed(BENCH_HISTORY);
     await render();
-    await click(buttonByText('Accept prescription'));
+    await click(buttonByText('Accept and save'));
     expect(db.getRecommendations()[0].userAction).toBe('accepted');
     await click(buttonByText('Reject load'));
     expect(db.getRecommendations()[0].userAction).toBe('rejected');

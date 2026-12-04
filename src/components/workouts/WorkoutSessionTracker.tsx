@@ -532,9 +532,9 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     return (
       <div className="max-w-5xl mx-auto">
         <PageHeader
-          eyebrow="Training command & session logger"
-          title="Session Deck"
-          description="Real-time working sets, reps, weight, and RIR. Instant previous session comparisons."
+          eyebrow="Session Deck"
+          title="Workouts"
+          description="Log your weight, reps and RIR for each set, and compare with your previous session. RIR (reps in reserve) is how many more good reps you could have done."
           actions={
             <>
               {onNavigateToMirror && (
@@ -612,11 +612,11 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
           ) : (
             <EmptyState
               icon={<Dumbbell className="w-5 h-5" />}
-              title="No active workout routine configured."
-              description="Add or activate a plan, or start a freestyle session below."
+              title="You don't have an active routine yet."
+              description="Add or activate a routine to see your training days here, or start a freestyle workout below."
               action={
                 <Button variant="secondary" onClick={onNavigateToPlans} icon={<ArrowRight className="w-4 h-4" aria-hidden />}>
-                  Go to Plans &amp; Uploads
+                  Go to Routines
                 </Button>
               }
             />
@@ -652,8 +652,8 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
           <SectionHeading title={`Recent Completed Sessions (${completedSessions.length})`} />
           {completedSessions.length === 0 ? (
             <EmptyState
-              title="No previous workout sessions recorded yet."
-              description="Start your first session above!"
+              title="You haven't logged a workout yet."
+              description="Completed workouts will be listed here. Start your first session above."
             />
           ) : (
             <ul className="space-y-2">

@@ -54,6 +54,16 @@ interface AiTrainerViewProps {
   onProfileUpdated?: (updated: UserProfile) => void;
 }
 
+const GOAL_LABELS: Record<string, string> = {
+  muscle_gain: 'Build muscle',
+  fat_loss: 'Lose fat',
+  maintenance: 'Maintain fitness',
+  recomposition: 'Lose fat and build muscle'
+};
+
+/** Human-readable goal label; never prints the raw stored value. */
+const getGoalLabel = (goal?: string): string => (goal && GOAL_LABELS[goal]) || GOAL_LABELS.muscle_gain;
+
 export const AiTrainerView: React.FC<AiTrainerViewProps> = ({
   profile,
   activeSession,
@@ -65,11 +75,11 @@ export const AiTrainerView: React.FC<AiTrainerViewProps> = ({
     {
       id: 'welcome',
       role: 'model',
-      text: `Greetings, ${profile.name || 'Athlete'}! I'm Coach Iron, your personal AI fitness and biomechanics coach.
+      text: `Hi ${profile.name || 'there'}! I'm Coach Iron, your AI fitness coach.
 
-I'm linked into your active routine (${activeSession ? activeSession.dayName : profile.trainingSplitName || 'Custom Split'}) and your training goals (${profile.primaryGoal || 'Muscle Gain'}).
+Your goal is set to "${getGoalLabel(profile.primaryGoal)}". I can use your profile, your current workout (if one is running) and your Workout Mirror form reports. I can't see your full workout history or food log, so tell me anything that matters.
 
-How can I coach you today? You can generate a 5-minute pre-workout dynamic warm-up, create your dream physique photo with AI to get a tailored diet and workout blueprint, or inspect real-time posture cues!`,
+What would you like help with today?`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       suggestedAction: {
         type: 'dream_physique',
@@ -294,7 +304,7 @@ How can I coach you today? You can generate a 5-minute pre-workout dynamic warm-
                   {
                     id: 'reset',
                     role: 'model',
-                    text: `Fresh slate, ${profile.name || 'Athlete'}! What movement or training challenge shall we tackle next?`,
+                    text: `Fresh start${profile.name ? `, ${profile.name}` : ''}. What would you like to work on next?`,
                     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                   }
                 ]);
@@ -455,6 +465,11 @@ How can I coach you today? You can generate a 5-minute pre-workout dynamic warm-
       {/* QUICK COACH PROMPTS */}
       <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none shrink-0">
         {[
+          "Plan today's workout",
+          'Why are my muscles still sore?',
+          'How can I reach my protein target today?',
+          'How can I improve my strength?',
+          'Explain my workout progress',
           'Review my Workout Mirror technique',
           'Start 5-min pre-workout warm-up',
           'Visualize dream physique & diet blueprint',

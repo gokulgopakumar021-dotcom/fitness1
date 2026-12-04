@@ -64,7 +64,7 @@ describe('AiTrainerView Component', () => {
 
     expect(container.textContent).toContain('Coach Iron');
     expect(container.textContent).toContain('AI Coach');
-    expect(container.textContent).toContain('Greetings, Marcus Vance!');
+    expect(container.textContent).toContain('Hi Marcus Vance!');
   });
 
   it('renders the 4 quick access toolkit buttons', async () => {

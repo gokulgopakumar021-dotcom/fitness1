@@ -106,9 +106,9 @@ describe('workout tracker', () => {
   it('locked: AI Coach and warm-up show Premium, tapping opens billing and runs nothing, basic tracking still works', async () => {
     db.saveActiveSession(session());
     await renderWith(LOCKED(), <Tracker />);
-    expect(norm(buttonWithText('AI Coach')!)).toContain('Premium');
+    expect(norm(buttonWithText('Coach')!)).toContain('Premium');
 
-    await click(buttonWithText('AI Coach'));
+    await click(buttonWithText('Coach'));
     expect(billingOpened).toBe(1);
     expect(aiCalls()).toHaveLength(0);
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
@@ -128,7 +128,7 @@ describe('workout tracker', () => {
     db.saveActiveSession(session());
     await renderWith(ENTITLED(), <Tracker />);
     expect(lockCount()).toBe(0);
-    await click(buttonWithText('AI Coach'));
+    await click(buttonWithText('Coach'));
     expect(billingOpened).toBe(0);
     expect(aiCalls().some((c) => String(c[0]).includes('/api/exercise-coach'))).toBe(true);
   });
@@ -249,7 +249,7 @@ describe('navigation and widget', () => {
   it('locked: only AI Coach, Workout Mirror and Video Library carry the Premium lock in the sidebar', async () => {
     await renderWith(LOCKED(), <DesktopSidebar currentTab="home" onSelectTab={() => {}} activeSession={null} />);
     const locked = buttons().filter((b) => norm(b).includes('Premium')).map(norm);
-    expect(locked).toEqual(['Workout MirrorPremium', 'Video LibraryPremium', 'AI CoachPremium']);
+    expect(locked).toEqual(['Workout MirrorPremium', 'Video LibraryPremium', 'CoachPremium']);
     expect(NAV_GROUPS.flatMap((g) => g.items)).toContain('trainer');
   });
 

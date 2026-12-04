@@ -97,7 +97,7 @@ describe('free workout tracking when /api/exercise-coach returns 402', () => {
     await act(async () => root.render(<Harness />));
     await flush();
 
-    await click(buttonWithText('AI Coach'));
+    await click(buttonWithText('Coach'));
     expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('/api/exercise-coach'))).toBe(true);
     expect(page()).toContain('Coaching unavailable');
     expect(page()).toContain(BILLING_REQUIRED_MESSAGE);

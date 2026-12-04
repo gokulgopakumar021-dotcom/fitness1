@@ -63,11 +63,11 @@ export const NAV_ITEMS = [
   { id: 'dashboard' as NavTab, label: 'Overview', icon: Flame },
   { id: 'workouts' as NavTab, label: 'Workouts', icon: Dumbbell },
   { id: 'mirror' as NavTab, label: 'Workout Mirror', icon: Camera },
-  { id: 'trainer' as NavTab, label: 'AI Coach', icon: Bot },
+  { id: 'trainer' as NavTab, label: 'Coach', icon: Bot },
   { id: 'videos' as NavTab, label: 'Video Library', icon: Video },
-  { id: 'progression' as NavTab, label: 'Overload Engine', icon: TrendingUp },
+  { id: 'progression' as NavTab, label: 'Progression', icon: TrendingUp },
   { id: 'nutrition' as NavTab, label: 'Nutrition', icon: Apple },
-  { id: 'body' as NavTab, label: 'Body & BMI', icon: Activity },
+  { id: 'body' as NavTab, label: 'Body', icon: Activity },
   { id: 'timeline' as NavTab, label: 'Timeline', icon: History },
   { id: 'plans' as NavTab, label: 'Routines', icon: FileSpreadsheet },
   { id: 'reports' as NavTab, label: 'Analytics', icon: BarChart3 },
@@ -97,12 +97,12 @@ const MOBILE_PRIMARY: { id: NavTab; label: string }[] = [
 
 const MOBILE_MORE: { id: NavTab; label: string; desc: string }[] = [
   { id: 'videos', label: 'Video Library', desc: 'Search exercise videos and watch them' },
-  { id: 'timeline', label: 'Progress Timeline', desc: 'Long-term trends, body history & period comparisons' },
-  { id: 'progression', label: 'Overload Engine', desc: 'Prescribed weight jumps & 1RM calculator' },
-  { id: 'body', label: 'Body Metrics & BMI', desc: 'Smoothed weight trends and silhouette data' },
-  { id: 'plans', label: 'Routines & Uploads', desc: 'Custom splits, micro-cycles and CSV import' },
-  { id: 'reports', label: 'Analytics & PRs', desc: 'Volume load milestones and streak consistency' },
-  { id: 'settings', label: 'Athlete Settings', desc: 'Units, profile targets and biometrics' },
+  { id: 'timeline', label: 'Timeline', desc: 'Your progress history and period comparisons' },
+  { id: 'progression', label: 'Progression', desc: 'Overload Engine: suggested weight increases and a one-rep max estimate' },
+  { id: 'body', label: 'Body', desc: 'Weight trends, BMI and body measurements' },
+  { id: 'plans', label: 'Routines', desc: 'Workout plans, custom splits and CSV import' },
+  { id: 'reports', label: 'Analytics', desc: 'Training volume, personal records and consistency' },
+  { id: 'settings', label: 'Settings', desc: 'Units, profile targets and body details' },
 ];
 
 const ThemeToggleIcon: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =>

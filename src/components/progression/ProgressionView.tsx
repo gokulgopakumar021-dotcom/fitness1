@@ -580,9 +580,9 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-16">
       <PageHeader
-        eyebrow="Overload engine"
+        eyebrow="Overload Engine"
         title="Progression"
-        description="See whether you are getting stronger, which lifts are moving, and what to load next session."
+        description="See whether you are getting stronger, which lifts are moving, and what to load next session. Progressive overload means gradually making training harder over time to help build strength and muscle."
         actions={
           <SegmentedControl<'deep_dive' | 'plan_matrix'>
             ariaLabel="Progression view"
@@ -780,7 +780,8 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
             />
 
             <Select
-              label="Target RIR (effort level)"
+              label="Target RIR (reps in reserve)"
+              hint="How many more good reps you could do before failure. RIR 2 means you could probably do two more."
               value={ruleRir}
               onChange={(e) => setRuleRir(parseInt(e.target.value, 10))}
             >
@@ -884,7 +885,7 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
             <EmptyState
               icon={<Layers className="w-5 h-5" />}
               title="No exercises found for this plan"
-              description="Select an uploaded plan or add exercises in Plans & Uploads."
+              description="Select an uploaded plan or add exercises in Routines."
             />
           ) : (
             <div role="table" aria-label="Overload status by exercise" className="space-y-2">
@@ -1005,7 +1006,7 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
 
                 <div className="flex items-center gap-5 bg-surface-2 border border-line rounded-control px-5 py-3 self-start md:self-auto">
                   <div>
-                    <p className="text-label text-zinc-400">Prescribed load</p>
+                    <p className="text-label text-zinc-400">Suggested weight</p>
                     <p className="text-2xl font-bold text-accent tabular">
                       {currentRec.recommendedWeight}{' '}
                       <span className="text-xs font-normal text-zinc-400">{unit}</span>
@@ -1080,9 +1081,16 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
                     icon={<CheckCircle2 className="w-4 h-4" aria-hidden />}
                     onClick={handleAcceptRec}
                   >
-                    Accept prescription
+                    Accept and save
                   </Button>
                 </div>
+                <p role="note" className="basis-full text-xs text-zinc-400">
+                  {currentRec.userAction === 'pending'
+                    ? "Your choice is saved here for review. It doesn't change your next workout, so enter the weight yourself when you log it."
+                    : currentRec.userAction === 'rejected'
+                    ? 'Decision saved for review. Enter the weight you want to use when you log your next workout.'
+                    : 'Recommendation saved. Enter the suggested weight manually when you log your next workout.'}
+                </p>
               </div>
             </Card>
           )}
@@ -1274,7 +1282,7 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
         open={isModifyingDecision}
         onClose={() => setIsModifyingDecision(false)}
         title="Modify prescribed load"
-        description="Override the target weight and reps for your next session."
+        description="Save your own target weight and reps for review. Enter the weight manually when you log your next workout."
         size="sm"
         footer={
           <>

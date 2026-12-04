@@ -27,6 +27,8 @@ export const FloatingTrainerWidget: React.FC<FloatingTrainerWidgetProps> = ({
   const [quickQuestion, setQuickQuestion] = useState<string>('');
   const [quickReply, setQuickReply] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  // Question that could not be sent, kept so the person can retry it.
+  const [failedQuestion, setFailedQuestion] = useState<string | null>(null);
   const { isConnected, liveHeartRate } = useBluetoothGadget();
   const { locked, guard } = usePremiumGate();
   // Access ended while the drawer is open: close it and open billing.
@@ -40,6 +42,7 @@ export const FloatingTrainerWidget: React.FC<FloatingTrainerWidgetProps> = ({
 
     setIsLoading(true);
     setQuickReply(null);
+    setFailedQuestion(null);
 
     try {
       const response = await apiFetch('/api/ai-personal-trainer', {
@@ -59,9 +62,11 @@ export const FloatingTrainerWidget: React.FC<FloatingTrainerWidgetProps> = ({
         return;
       }
       const data = await response.json();
-      setQuickReply(data.reply || 'Keep up solid intent and proper form!');
+      // No reply means no answer: show the error state, never a made-up coaching line.
+      if (!data.reply) throw new Error('Empty coach reply');
+      setQuickReply(data.reply);
     } catch {
-      setQuickReply('Focus on maintaining a solid core brace and full range of motion!');
+      setFailedQuestion(q);
     } finally {
       setIsLoading(false);
     }
@@ -177,6 +182,23 @@ export const FloatingTrainerWidget: React.FC<FloatingTrainerWidgetProps> = ({
                 </button>
               </div>
               <p className="whitespace-pre-line text-xs">{quickReply}</p>
+            </div>
+          )}
+
+          {failedQuestion && (
+            <div
+              role="alert"
+              className="p-3 bg-surface-2 border border-line rounded-control text-xs text-zinc-200 flex items-center justify-between gap-2"
+            >
+              <p>Coach couldn't be reached right now. Please try again.</p>
+              <button
+                type="button"
+                onClick={() => handleQuickAsk(failedQuestion)}
+                disabled={isLoading}
+                className="shrink-0 min-h-[36px] px-3 text-xs font-semibold text-volt-adaptive hover:underline disabled:opacity-50"
+              >
+                Try again
+              </button>
             </div>
           )}
 

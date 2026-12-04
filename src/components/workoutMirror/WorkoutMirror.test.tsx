@@ -115,7 +115,7 @@ describe('Workout Mirror Components', () => {
     expect(text).toContain('12');
 
     const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Save & Finish')
+      b.textContent?.includes('Save form report')
     );
     expect(saveBtn).toBeTruthy();
 

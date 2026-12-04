@@ -434,7 +434,7 @@ describe('pre-workout screen', () => {
     await mount(null);
     expect(text()).toContain('Select Routine Day');
     expect(text()).toContain('Recent Completed Sessions (0)');
-    expect(text()).toContain('No previous workout sessions recorded yet.');
+    expect(text()).toContain("You haven't logged a workout yet.");
     await click(btn('Start Workout Now')[0]);
     expect(latest).not.toBeNull();
     expect(latest!.status).toBe('in_progress');

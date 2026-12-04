@@ -182,7 +182,7 @@ export const DashboardView: React.FC<DashboardProps> = ({
     { name: 'Disciplined', minVol: 100000, maxVol: 500000, color: 'var(--chart-5)', label: 'Tier III · Silver' },
     { name: 'Advanced', minVol: 500000, maxVol: 1500000, color: 'var(--chart-2)', label: 'Tier IV · Cyan' },
     { name: 'Elite Master', minVol: 1500000, maxVol: 5000000, color: 'var(--chart-3)', label: 'Tier V · Platinum' },
-    { name: 'Reshape Titan', minVol: 5000000, maxVol: Infinity, color: 'var(--chart-1)', label: 'Reshape Titan' }
+    { name: 'Titan', minVol: 5000000, maxVol: Infinity, color: 'var(--chart-1)', label: 'Tier VI · Titan' }
   ];
 
   let currentLevelIdx = 0;
@@ -213,15 +213,15 @@ export const DashboardView: React.FC<DashboardProps> = ({
   }[] = [
     {
       key: 'workouts',
-      title: 'Session Logger',
-      description: 'Real-time set tracker, target RIR calibration, rest countdown timer, and automatic set completion.',
+      title: 'Workouts',
+      description: 'Log your sets, reps and weight, with a rest timer. Also called Session Deck.',
       icon: <Dumbbell className="w-5 h-5" />,
       onClick: () => onNavigate('workouts')
     },
     {
       key: 'progression',
-      title: 'Double Progression Engine',
-      description: 'Deterministic overload recommendations (Rules A, B, C, D) calculated across all working sets.',
+      title: 'Strength progression',
+      description: 'Overload Engine: suggests when to add weight or reps, based on the sets you log.',
       icon: <TrendingUp className="w-5 h-5" />,
       onClick: () => onNavigate('progression')
     },
@@ -234,15 +234,15 @@ export const DashboardView: React.FC<DashboardProps> = ({
     },
     {
       key: 'body',
-      title: 'Body Composition & BMI',
-      description: '7-day smoothed rolling averages, BMI demographic categorizations, and silhouette ratio analysis.',
+      title: 'Body',
+      description: 'Track your weight, BMI and body measurements over time.',
       icon: <Activity className="w-5 h-5" />,
       onClick: () => onNavigate('body')
     },
     {
       key: 'trainer',
-      title: 'Coach Iron · AI Coach',
-      description: 'Interactive consultation, customized 5-minute warm-ups, and physique recomposition blueprints.',
+      title: 'Coach',
+      description: 'Ask Coach Iron for training advice, a 5-minute warm-up or a physique blueprint.',
       icon: <Bot className="w-5 h-5" />,
       onClick: () => onNavigate('trainer'),
       badge: (
@@ -263,8 +263,8 @@ export const DashboardView: React.FC<DashboardProps> = ({
     },
     {
       key: 'timeline',
-      title: 'Progress Timeline',
-      description: 'Long-term period comparisons, multi-month body composition trends, and verified exercise strength curves.',
+      title: 'Timeline',
+      description: 'Your progress history: body changes and strength trends over months.',
       icon: <History className="w-5 h-5" />,
       onClick: () => onNavigate('timeline'),
       badge: <Badge tone="accent">Timeline</Badge>
@@ -277,9 +277,9 @@ export const DashboardView: React.FC<DashboardProps> = ({
   return (
     <div className="space-y-8 max-w-5xl mx-auto">
       <PageHeader
-        eyebrow="IRON LOG AI · Athlete performance radar"
-        title={profile.name ? profile.name : 'Athlete discipline'}
-        description="Precision double-overload tracking, AI recovery guidance, and automated nutritional balance."
+        eyebrow="Overview"
+        title={profile.name ? profile.name : 'Your overview'}
+        description="Your workouts, strength progress, recovery and nutrition at a glance."
         actions={
           activeSession ? (
             <Button size="lg" onClick={onResumeActiveSession} icon={<Play className="w-4 h-4 fill-current" />}>
@@ -359,7 +359,7 @@ export const DashboardView: React.FC<DashboardProps> = ({
       </section>
 
       {/* VOLUME PRESTIGE TIER */}
-      <Card as="section" aria-label="Volume prestige tier" className="space-y-4">
+      <Card as="section" aria-label="Training volume level" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <span
@@ -368,14 +368,14 @@ export const DashboardView: React.FC<DashboardProps> = ({
               aria-hidden
             />
             <div className="min-w-0">
-              <p className="text-xs font-medium text-[var(--text-secondary)]">Volume prestige tier</p>
+              <p className="text-xs font-medium text-[var(--text-secondary)]">Training volume level</p>
               <p className="text-lg font-bold tracking-tight text-[var(--text-primary)] truncate">
                 {currentLevel.label}
               </p>
             </div>
           </div>
           <p className="text-xs text-[var(--text-secondary)] tabular">
-            Total tonnage:{' '}
+            Total weight lifted:{' '}
             <strong className="text-[var(--text-primary)] font-semibold">
               {totalLifetimeVolume.toLocaleString()} {profile.preferredUnit}
             </strong>
@@ -397,7 +397,7 @@ export const DashboardView: React.FC<DashboardProps> = ({
           </div>
           <div className="flex items-center justify-between gap-3 text-xs text-[var(--text-secondary)] tabular">
             <span>
-              {levelProgress}% towards {nextLevel ? nextLevel.label : 'maximum prestige'}
+              {levelProgress}% towards {nextLevel ? nextLevel.label : 'maximum level'}
             </span>
             {nextLevel && (
               <span>
@@ -465,18 +465,18 @@ export const DashboardView: React.FC<DashboardProps> = ({
 
       {/* SETUP CHECKLIST (until complete) */}
       {checklistPercent < 100 && (
-        <Card as="section" aria-label="Calibration checklist" className="space-y-4">
+        <Card as="section" aria-label="Getting started checklist" className="space-y-4">
           <SectionHeading
             className="mb-0"
-            title={`Calibration checklist · ${checklistPercent}%`}
-            description="Complete these initial milestones to customize your progressive overload engine."
+            title={`Getting started checklist · ${checklistPercent}%`}
+            description="Complete these steps so Iron Log can give you more useful recommendations."
             action={
               <span className="text-xs font-medium text-[var(--text-secondary)] tabular">
                 {completedChecklistCount} / {checklistItems.length}
               </span>
             }
           />
-          <ProgressBar value={checklistPercent} label="Calibration progress" />
+          <ProgressBar value={checklistPercent} label="Getting started progress" />
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {checklistItems.map((item, idx) => (
               <li key={idx}>
