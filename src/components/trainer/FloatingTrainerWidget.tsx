@@ -32,7 +32,7 @@ export const FloatingTrainerWidget: React.FC<FloatingTrainerWidgetProps> = ({
   const { isConnected, liveHeartRate } = useBluetoothGadget();
   const { locked, guard } = usePremiumGate();
   // Access ended while the drawer is open: close it and open billing.
-  useCloseWhenLocked(isOpen, () => setIsOpen(false));
+  useCloseWhenLocked(isOpen, () => setIsOpen(false), 'ai-coach');
 
   if (currentTab === 'trainer') return null;
 
@@ -77,7 +77,7 @@ export const FloatingTrainerWidget: React.FC<FloatingTrainerWidgetProps> = ({
       {!isOpen ? (
         <button
           type="button"
-          onClick={guard(() => setIsOpen(true))}
+          onClick={guard(() => setIsOpen(true), 'ai-coach')}
           className="relative flex items-center justify-center gap-2 w-12 h-12 sm:w-auto sm:h-11 sm:px-4 bg-surface-2 hover:bg-surface-3 border border-line-strong hover:border-accent/60 text-white rounded-full shadow-xl shadow-black/40 transition-colors group"
           title="Ask Coach Iron (AI Fitness Trainer)"
           aria-label={locked ? 'Ask Coach Iron (Premium)' : 'Ask Coach Iron'}

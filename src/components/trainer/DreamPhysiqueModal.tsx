@@ -107,7 +107,7 @@ export const DreamPhysiqueModal: React.FC<DreamPhysiqueModalProps> = ({
   onPlanCreated
 }) => {
   // Premium: if access ends (or is already missing) while this is open, close it and open billing instead.
-  useCloseWhenLocked(isOpen, onClose);
+  useCloseWhenLocked(isOpen, onClose, 'dream-physique');
   // Wizard states
   const [step, setStep] = useState<'configure' | 'visualize' | 'analysis'>('configure');
 

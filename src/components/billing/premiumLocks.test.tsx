@@ -8,7 +8,7 @@ vi.mock('../common/RestTimer', async (orig) => {
 });
 
 import { EntitlementProvider } from '../../context/EntitlementContext';
-import { OPEN_BILLING_EVENT } from '../../lib/billingGate';
+import { OPEN_BILLING_EVENT, PREMIUM_PREVIEW_EVENT } from '../../lib/billingGate';
 import type { BillingStatus } from '../../lib/billingApi';
 import { WorkoutSessionTracker } from '../workouts/WorkoutSessionTracker';
 import { NutritionView } from '../nutrition/NutritionView';
@@ -40,8 +40,12 @@ const ENTITLED = () => statusOf(true);
 let container: HTMLDivElement;
 let root: Root;
 let fetchMock: ReturnType<typeof vi.fn>;
-let billingOpened: number;
-const onOpenBilling = () => { billingOpened++; };
+// A locked tap now raises the in-context premium preview (its "See plans" action is what opens billing, covered in PremiumPreviewSheet.test).
+let billingOpened: number; // number of previews raised
+let previewIds: Array<string | undefined>;
+let directBilling: number; // billing opened straight from a locked tap: must stay 0
+const onOpenBilling = (e: Event) => { billingOpened++; previewIds.push((e as CustomEvent<{ featureId?: string }>).detail?.featureId); };
+const onDirectBilling = () => { directBilling++; };
 
 const flush = async () => { for (let i = 0; i < 6; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
 const click = async (el: Element | undefined | null) => { expect(el, 'element to click').toBeTruthy(); await act(async () => (el as HTMLElement).click()); await flush(); };
@@ -71,7 +75,10 @@ const renderWith = async (status: BillingStatus, ui: React.ReactElement) => {
 beforeEach(() => {
   localStorage.clear();
   billingOpened = 0;
-  window.addEventListener(OPEN_BILLING_EVENT, onOpenBilling);
+  previewIds = [];
+  directBilling = 0;
+  window.addEventListener(PREMIUM_PREVIEW_EVENT, onOpenBilling);
+  window.addEventListener(OPEN_BILLING_EVENT, onDirectBilling);
   window.HTMLElement.prototype.scrollIntoView = vi.fn();
   fetchMock = vi.fn(async () => new Response('{}', { status: 500 }));
   vi.stubGlobal('fetch', fetchMock);
@@ -80,7 +87,9 @@ beforeEach(() => {
   root = createRoot(container);
 });
 afterEach(async () => {
-  window.removeEventListener(OPEN_BILLING_EVENT, onOpenBilling);
+  expect(directBilling).toBe(0);
+  window.removeEventListener(PREMIUM_PREVIEW_EVENT, onOpenBilling);
+  window.removeEventListener(OPEN_BILLING_EVENT, onDirectBilling);
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
@@ -110,11 +119,13 @@ describe('workout tracker', () => {
 
     await click(buttonWithText('Coach'));
     expect(billingOpened).toBe(1);
+    expect(previewIds).toEqual(['exercise-coach']); // the exercise-level AI Coach, not the Coach tab
     expect(aiCalls()).toHaveLength(0);
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
 
     await click(byLabel('5-minute warm-up (Premium)'));
     expect(billingOpened).toBe(2);
+    expect(previewIds).toEqual(['exercise-coach', 'warmup-generator']);
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     expect(aiCalls()).toHaveLength(0);
 
@@ -183,6 +194,7 @@ describe('routines', () => {
     await click(buttonWithText('Launch AI builder'));
     await click(buttons().find((b) => norm(b).startsWith('AI builder')));
     expect(billingOpened).toBe(2);
+    expect(previewIds).toEqual(['ai-routine-builder', 'ai-routine-builder']);
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     expect(aiCalls()).toHaveLength(0);
   });
@@ -249,7 +261,8 @@ describe('navigation and widget', () => {
   it('locked: only AI Coach, Workout Mirror and Video Library carry the Premium lock in the sidebar', async () => {
     await renderWith(LOCKED(), <DesktopSidebar currentTab="home" onSelectTab={() => {}} activeSession={null} />);
     const locked = buttons().filter((b) => norm(b).includes('Premium')).map(norm);
-    expect(locked).toEqual(['Workout MirrorPremium', 'Video LibraryPremium', 'CoachPremium']);
+    // Task grouping order: Train (Exercises, Workout Mirror with its Form Check subtitle), then Coach.
+    expect(locked).toEqual(['ExercisesPremium', 'Workout MirrorForm CheckPremium', 'CoachPremium']);
     expect(NAV_GROUPS.flatMap((g) => g.items)).toContain('trainer');
   });
 
@@ -275,6 +288,7 @@ describe('navigation and widget', () => {
     expect(btn).toBeTruthy();
     await click(btn);
     expect(billingOpened).toBe(1);
+    expect(previewIds).toEqual(['ai-coach']);
     expect(page()).not.toContain('Quick Assist');
     expect(aiCalls()).toHaveLength(0);
   });

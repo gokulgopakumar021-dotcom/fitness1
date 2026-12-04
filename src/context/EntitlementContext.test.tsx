@@ -2,7 +2,7 @@ import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EntitlementProvider, FOCUS_THROTTLE_MS, POLL_MS, usePremiumAccess, usePremiumGate, type PremiumAccess } from './EntitlementContext';
-import { BILLING_REFUSAL_EVENT, OPEN_BILLING_EVENT } from '../lib/billingGate';
+import { BILLING_REFUSAL_EVENT, OPEN_BILLING_EVENT, PREMIUM_PREVIEW_EVENT } from '../lib/billingGate';
 import type { BillingStatus } from '../lib/billingApi';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -155,15 +155,20 @@ describe('guard', () => {
     expect(opened).not.toHaveBeenCalled();
   });
 
-  it('does not run the action while locked and opens the existing billing flow instead', async () => {
+  it('does not run the action while locked and shows the premium preview for that feature instead (billing is not opened)', async () => {
     await mount(async () => NO_ACCESS());
     const fn = vi.fn();
-    const opened = vi.fn();
-    window.addEventListener(OPEN_BILLING_EVENT, opened);
-    gate.guard(fn)();
-    window.removeEventListener(OPEN_BILLING_EVENT, opened);
+    const preview = vi.fn();
+    const billing = vi.fn();
+    window.addEventListener(PREMIUM_PREVIEW_EVENT, preview);
+    window.addEventListener(OPEN_BILLING_EVENT, billing);
+    gate.guard(fn, 'ai-coach')();
+    window.removeEventListener(PREMIUM_PREVIEW_EVENT, preview);
+    window.removeEventListener(OPEN_BILLING_EVENT, billing);
     expect(fn).not.toHaveBeenCalled();
-    expect(opened).toHaveBeenCalledTimes(1);
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect((preview.mock.calls[0][0] as CustomEvent).detail).toEqual({ featureId: 'ai-coach' });
+    expect(billing).not.toHaveBeenCalled();
   });
 
   it('outside a provider nothing is locked', async () => {

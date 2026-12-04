@@ -16,7 +16,7 @@ import { apiFetch } from '../../lib/apiFetch';
 import { AiNotice } from '../legal/AiNotice';
 import { PremiumMark } from '../billing/PremiumLock';
 import { usePremiumAccess, useCloseWhenLocked } from '../../context/EntitlementContext';
-import { requestOpenBilling } from '../../lib/billingGate';
+import { requestPremiumPreview } from '../../lib/billingGate';
 
 interface ExercisePostureModalProps {
   exerciseName: string;
@@ -42,7 +42,7 @@ export const ExercisePostureModal: React.FC<ExercisePostureModalProps> = ({
   const [animProgress, setAnimProgress] = useState<number>(0);
   const { locked: premiumLocked } = usePremiumAccess();
   // Access ended while the AI tab is showing: close and open billing.
-  useCloseWhenLocked(isOpen && activeTab === 'ai_coach', onClose);
+  useCloseWhenLocked(isOpen && activeTab === 'ai_coach', onClose, 'form-coach');
 
   // AI Cues State
   const [aiCustomQuestion, setAiCustomQuestion] = useState<string>('');
@@ -435,7 +435,7 @@ export const ExercisePostureModal: React.FC<ExercisePostureModalProps> = ({
           onChange={(tab) => {
             if (tab === 'ai_coach' && premiumLocked) {
               onClose();
-              requestOpenBilling();
+              requestPremiumPreview('form-coach');
               return;
             }
             setActiveTab(tab);

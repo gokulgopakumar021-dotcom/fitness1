@@ -4,7 +4,7 @@ import { getVideoCatalogService, useExerciseVideos } from '../../hooks/useExerci
 import type { ExerciseVideo } from '../../types/video';
 import { PremiumMark } from '../billing/PremiumLock';
 import { usePremiumAccess, useCloseWhenLocked } from '../../context/EntitlementContext';
-import { requestOpenBilling } from '../../lib/billingGate';
+import { requestPremiumPreview } from '../../lib/billingGate';
 
 /**
  * Exercise video section for the posture modal.
@@ -140,7 +140,7 @@ export const ExerciseVideoSection: React.FC<ExerciseVideoSectionProps> = ({ exer
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Premium: while locked nothing is requested (no catalog read, no signed URL). If it is open when the lock appears, the host closes.
   const { locked } = usePremiumAccess();
-  useCloseWhenLocked(open, () => onLocked?.());
+  useCloseWhenLocked(open, () => onLocked?.(), 'video-library');
   const { state, retry } = useExerciseVideos(exerciseName, open && !locked);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -167,7 +167,7 @@ export const ExerciseVideoSection: React.FC<ExerciseVideoSectionProps> = ({ exer
         onClick={() => {
           if (locked) {
             onLocked?.();
-            requestOpenBilling();
+            requestPremiumPreview('video-library');
             return;
           }
           setOpen((o) => !o);

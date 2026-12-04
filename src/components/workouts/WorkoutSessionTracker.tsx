@@ -30,7 +30,7 @@ import { extractExerciseHistory } from '../../utils/progressionEngine';
 import { RestTimer, playTimerChime } from '../common/RestTimer';
 import { useBluetoothGadget } from '../../context/BluetoothGadgetContext';
 import { usePremiumGate } from '../../context/EntitlementContext';
-import { requestOpenBilling } from '../../lib/billingGate';
+import { requestPremiumPreview } from '../../lib/billingGate';
 import { PremiumMark } from '../billing/PremiumLock';
 import { ExercisePostureModal } from '../posture/ExercisePostureModal';
 import { DynamicWarmupModal } from '../trainer/DynamicWarmupModal';
@@ -144,7 +144,7 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
   const [showWarmupModal, setShowWarmupModal] = useState<boolean>(false);
   // Premium locks: while the account has no active trial or paid access, AI actions open billing instead of running.
   const { locked: premiumLocked, guard } = usePremiumGate();
-  const openWarmup = guard(() => setShowWarmupModal(true));
+  const openWarmup = guard(() => setShowWarmupModal(true), 'warmup-generator');
 
   // Elapsed workout time (respects pause and reset)
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
@@ -221,7 +221,7 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
   // AI Coach trigger
   const handleOpenAiCoach = async (ex: LoggedExercise, index: number) => {
     if (premiumLocked) {
-      requestOpenBilling();
+      requestPremiumPreview('exercise-coach');
       return;
     }
     setAiCoachExercise(ex);

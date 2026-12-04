@@ -646,7 +646,7 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
             <Button
               variant="secondary"
               icon={<Sparkles className="w-4 h-4 text-accent" aria-hidden />}
-              onClick={guard(handleRunAiPlanOverloadTuning)}
+              onClick={guard(handleRunAiPlanOverloadTuning, 'overload-optimizer')}
               title="Use Gemini AI to analyze this uploaded plan and optimize overload targets"
             >
               AI optimizer

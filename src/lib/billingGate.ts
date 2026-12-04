@@ -8,6 +8,8 @@
  */
 export const BILLING_REFUSAL_EVENT = 'ironlog:billing-refusal';
 export const OPEN_BILLING_EVENT = 'ironlog:open-billing';
+/** A locked premium feature was tapped: the app shows a preview of it (with a route to billing) instead of jumping to billing. */
+export const PREMIUM_PREVIEW_EVENT = 'ironlog:premium-preview';
 
 export const BILLING_REQUIRED_MESSAGE = 'An active trial or subscription is required to use this feature.';
 export const BILLING_UNAVAILABLE_MESSAGE = "We couldn't check your subscription just now. Please try again in a moment.";
@@ -56,4 +58,12 @@ export function announceBillingRefusal(url: string, res: Response): void {
 
 export function requestOpenBilling(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(OPEN_BILLING_EVENT));
+}
+
+/**
+ * Shows the in-context premium preview for a locked feature (`featureId` is an id from PREMIUM_FEATURES). Presentation only: it opens a
+ * sheet and grants nothing; "See plans" on that sheet then goes to the existing billing screen.
+ */
+export function requestPremiumPreview(featureId?: string): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(PREMIUM_PREVIEW_EVENT, { detail: { featureId } }));
 }

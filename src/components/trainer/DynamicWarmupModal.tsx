@@ -57,7 +57,7 @@ export const DynamicWarmupModal: React.FC<DynamicWarmupModalProps> = ({
   onWarmupCompleted
 }) => {
   // Premium: if access ends (or is already missing) while this is open, close it and open billing instead.
-  useCloseWhenLocked(isOpen, onClose);
+  useCloseWhenLocked(isOpen, onClose, 'warmup-generator');
   const [routine, setRoutine] = useState<WarmupRoutine | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);

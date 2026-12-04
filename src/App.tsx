@@ -26,7 +26,9 @@ import { BluetoothGadgetModal } from './components/bluetooth/BluetoothGadgetModa
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { EntitlementProvider, usePremiumAccess } from './context/EntitlementContext';
-import { isPremiumTab } from './lib/premiumFeatures';
+import { isPremiumTab, PREMIUM_TAB_FEATURE } from './lib/premiumFeatures';
+import { useTabHistory, useBackToClose } from './hooks/useTabHistory';
+import { PremiumPreviewSheet } from './components/billing/PremiumPreviewSheet';
 import { AuthGate } from './components/auth/AuthGate';
 import { SyncProvider, useSync } from './sync/SyncProvider';
 import { LegacyDataClaim } from './components/settings/LegacyDataClaim';
@@ -34,34 +36,63 @@ import { shouldPromptLegacyClaim } from './storage/legacyData';
 import { useReminders } from './hooks/useReminders';
 import { BillingRefusalNotice } from './components/billing/BillingRefusalNotice';
 import { BillingOnboardingGate } from './components/billing/BillingOnboardingGate';
-import { OPEN_BILLING_EVENT, requestOpenBilling } from './lib/billingGate';
+import { OPEN_BILLING_EVENT, PREMIUM_PREVIEW_EVENT, requestOpenBilling, requestPremiumPreview } from './lib/billingGate';
 import { PolicyUpdateNotice } from './components/legal/PolicyUpdateNotice';
 import { AgeEligibilityProvider } from './context/AgeEligibilityContext';
 import { AgeEligibilityGate } from './components/legal/AgeEligibilityGate';
 
 /** The private application. Only ever mounted by AuthGate, after storage is scoped to the signed-in account. */
-function AppShell() {
+export function AppShell() {
   useReminders();
-  const [currentTab, setCurrentTab] = useState<NavTab>('home');
-  const currentTabRef = useRef<NavTab>('home');
-  currentTabRef.current = currentTab;
-
-  // Premium locks: a premium tab (AI Coach) is not opened while the account has no active trial or paid access; the existing
-  // billing screen opens instead. Display only: the server still refuses every AI request without entitlement.
+  // Premium locks: a premium tab (Coach, Workout Mirror, Exercises) is not opened while the account has no active trial or paid access;
+  // a preview of the feature opens instead, and its "See plans" action goes to the existing billing screen. Display only: the server
+  // still refuses every AI request without entitlement, and nothing here grants access.
   const { locked: premiumLocked } = usePremiumAccess();
   const premiumLockedRef = useRef(premiumLocked);
   premiumLockedRef.current = premiumLocked;
+  const premiumFeatureOf = (tab: NavTab) => (PREMIUM_TAB_FEATURE as Record<string, string>)[tab];
+
+  // The selected tab lives in the URL hash so Back / Forward (and Android Back) move between destinations. This shell only mounts after
+  // sign-in, so authentication links are never touched. Back / Forward into a locked premium tab shows the preview instead.
+  const [currentTab, goTo] = useTabHistory('home', (tab) => {
+    if (isPremiumTab(tab) && premiumLockedRef.current) {
+      requestPremiumPreview(premiumFeatureOf(tab));
+      return false;
+    }
+    return true;
+  });
+  const currentTabRef = useRef<NavTab>(currentTab);
+  currentTabRef.current = currentTab;
+
   const navigate = (tab: NavTab) => {
     if (isPremiumTab(tab) && premiumLockedRef.current) {
-      requestOpenBilling();
+      requestPremiumPreview(premiumFeatureOf(tab));
       return;
     }
-    setCurrentTab(tab);
+    goTo(tab);
   };
-  // Access ended while the person is on a premium tab: leave it for billing.
+  // Access ended while the person is on a premium tab: step back to Today (replacing the entry, so Back cannot return into it) and preview.
   useEffect(() => {
-    if (premiumLocked && isPremiumTab(currentTab)) requestOpenBilling();
+    if (premiumLocked && isPremiumTab(currentTab)) {
+      goTo('home', { replace: true });
+      requestPremiumPreview(premiumFeatureOf(currentTab));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [premiumLocked, currentTab]);
+
+  // Premium preview sheet (shared by every locked entry point).
+  const [premiumPreview, setPremiumPreview] = useState<{ featureId?: string } | null>(null);
+  useEffect(() => {
+    const open = (e: Event) => setPremiumPreview({ featureId: (e as CustomEvent<{ featureId?: string }>).detail?.featureId });
+    window.addEventListener(PREMIUM_PREVIEW_EVENT, open);
+    return () => window.removeEventListener(PREMIUM_PREVIEW_EVENT, open);
+  }, []);
+  // Entitled again (or never locked): there is nothing to preview.
+  useEffect(() => {
+    if (!premiumLocked) setPremiumPreview(null);
+  }, [premiumLocked]);
+  const previewOpen = premiumPreview !== null && premiumLocked;
+  useBackToClose(previewOpen, () => setPremiumPreview(null));
   const [profile, setProfile] = useState<UserProfile>(() => db.getProfile());
   const [activeSession, setActiveSession] = useState<WorkoutSession | null>(() =>
     db.getActiveSession()
@@ -119,7 +150,7 @@ function AppShell() {
   const [openCategory, setOpenCategory] = useState<{ id: 'billing'; nonce: number } | undefined>();
   useEffect(() => {
     const open = () => {
-      setCurrentTab('settings');
+      goTo('settings');
       setOpenCategory({ id: 'billing', nonce: Date.now() });
     };
     window.addEventListener(OPEN_BILLING_EVENT, open);
@@ -132,12 +163,12 @@ function AppShell() {
   }, [currentTab]);
 
   const handleResumeActiveSession = () => {
-    setCurrentTab('workouts');
+    goTo('workouts');
   };
 
   const handleNavigateToProgressionWithPlan = (planId: string) => {
     setProgressionPlanId(planId);
-    setCurrentTab('progression');
+    goTo('progression');
   };
 
   return (
@@ -145,6 +176,11 @@ function AppShell() {
         <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col font-sans transition-colors duration-200">
           <a
             href="#main-content"
+            onClick={(e) => {
+              // Move focus without writing "#main-content" into the URL, which would add a history entry and break tab history.
+              e.preventDefault();
+              document.getElementById('main-content')?.focus();
+            }}
             className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-accent focus:text-accent-ink focus:text-sm focus:font-semibold"
           >
             Skip to content
@@ -206,7 +242,7 @@ function AppShell() {
                 profile={profile}
                 activeSession={activeSession}
                 onSessionUpdated={setActiveSession}
-                onNavigateToPlans={() => setCurrentTab('plans')}
+                onNavigateToPlans={() => goTo('plans')}
                 onNavigateToMirror={() => navigate('mirror')}
               />
             )}
@@ -257,7 +293,7 @@ function AppShell() {
                 onNavigateToProgression={handleNavigateToProgressionWithPlan}
                 onStartWorkout={(session) => {
                   setActiveSession(session);
-                  setCurrentTab('workouts');
+                  goTo('workouts');
                 }}
               />
             )}
@@ -311,6 +347,16 @@ function AppShell() {
           onNavigate={navigate}
           activeSession={activeSession}
           profile={profile}
+        />
+
+        <PremiumPreviewSheet
+          open={previewOpen}
+          featureId={premiumPreview?.featureId}
+          onClose={() => setPremiumPreview(null)}
+          onSeePlans={() => {
+            setPremiumPreview(null);
+            requestOpenBilling();
+          }}
         />
 
         <BillingRefusalNotice onOpenBilling={() => window.dispatchEvent(new Event(OPEN_BILLING_EVENT))} />

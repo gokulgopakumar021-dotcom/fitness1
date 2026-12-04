@@ -116,7 +116,7 @@ export const AiRoutineBuilderModal: React.FC<AiRoutineBuilderModalProps> = ({
   onPlanSaved
 }) => {
   // Premium: if access ends (or is already missing) while this is open, close it and open billing instead.
-  useCloseWhenLocked(isOpen, onClose);
+  useCloseWhenLocked(isOpen, onClose, 'ai-routine-builder');
   // Muscle heatmap report
   const heatmapReports = useMemo<MuscleRegionFatigueReport[]>(() => {
     return summarizeMuscleHeatmapForAi(sessions, new Date(), isDemoMode);

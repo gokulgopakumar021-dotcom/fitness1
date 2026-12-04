@@ -42,7 +42,7 @@ import { apiFetch } from '../../lib/apiFetch';
 import { AiNotice } from '../legal/AiNotice';
 import { PremiumMark } from '../billing/PremiumLock';
 import { usePremiumAccess } from '../../context/EntitlementContext';
-import { requestOpenBilling } from '../../lib/billingGate';
+import { requestPremiumPreview } from '../../lib/billingGate';
 
 interface NutritionViewProps {
   profile: UserProfile;
@@ -235,7 +235,7 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
     if (!aiMealQuery.trim()) return;
     if (premiumLocked) {
       setIsAddModalOpen(false);
-      requestOpenBilling();
+      requestPremiumPreview('ai-food-parser');
       return;
     }
     setAiMealLoading(true);
@@ -700,7 +700,7 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
               onChange={(mode) => {
                 if (mode === 'ai_parser' && premiumLocked) {
                   setIsAddModalOpen(false);
-                  requestOpenBilling();
+                  requestPremiumPreview('ai-food-parser');
                   return;
                 }
                 setAddMode(mode);

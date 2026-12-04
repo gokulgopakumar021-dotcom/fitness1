@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchBillingStatus, type BillingStatus } from '../lib/billingApi';
-import { BILLING_REFUSAL_EVENT, requestOpenBilling, type BillingRefusalDetail } from '../lib/billingGate';
+import { BILLING_REFUSAL_EVENT, requestPremiumPreview, type BillingRefusalDetail } from '../lib/billingGate';
 
 /**
  * Premium locks for the UI. This is the app's EXISTING billing entitlement (GET /api/billing/status, the same call the billing
@@ -153,16 +153,17 @@ export const EntitlementProvider: React.FC<ProviderProps> = ({ children, userId 
 export const usePremiumAccess = (): PremiumAccess => useContext(EntitlementContext);
 
 /**
- * `guard(fn)` returns a handler that runs `fn` only while unlocked. While locked it does NOT run `fn` (the feature neither opens nor
- * makes a request) and opens the existing billing screen instead. It reads the lock when the handler runs, never a stale render.
+ * `guard(fn, featureId?)` returns a handler that runs `fn` only while unlocked. While locked it does NOT run `fn` (the feature neither
+ * opens nor makes a request) and shows the premium preview for `featureId` instead (its "See plans" action opens the existing billing
+ * screen). It reads the lock when the handler runs, never a stale render.
  */
 export function usePremiumGate() {
   const { locked } = usePremiumAccess();
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
   const guard = useCallback(
-    (fn: () => void) => () => {
-      if (lockedRef.current) requestOpenBilling();
+    (fn: () => void, featureId?: string) => () => {
+      if (lockedRef.current) requestPremiumPreview(featureId);
       else fn();
     },
     []
@@ -170,15 +171,15 @@ export function usePremiumGate() {
   return { locked, guard };
 }
 
-/** For a premium modal: if it is open and the account becomes (or already is) locked, close it and open billing. */
-export function useCloseWhenLocked(isOpen: boolean, onClose: () => void): void {
+/** For a premium modal: if it is open and the account becomes (or already is) locked, close it and show the premium preview. */
+export function useCloseWhenLocked(isOpen: boolean, onClose: () => void, featureId?: string): void {
   const { locked } = usePremiumAccess();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
     if (isOpen && locked) {
       closeRef.current();
-      requestOpenBilling();
+      requestPremiumPreview(featureId);
     }
-  }, [isOpen, locked]);
+  }, [isOpen, locked, featureId]);
 }

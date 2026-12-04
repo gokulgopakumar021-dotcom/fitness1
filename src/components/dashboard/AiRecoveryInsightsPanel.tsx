@@ -187,7 +187,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
         </div>
 
         <button
-          onClick={guard(handleRunAiAnalysis)}
+          onClick={guard(handleRunAiAnalysis, 'recovery-insights')}
           disabled={isLoadingAi}
           className="touch-press px-5 py-2.5 bg-canvas hover:bg-surface-2 text-accent border border-accent/40 font-mono font-bold text-xs rounded-xl shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50 shrink-0"
         >

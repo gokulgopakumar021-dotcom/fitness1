@@ -120,9 +120,9 @@ export const BodyMetricsView: React.FC<BodyMetricsProps> = ({ profile, onProfile
   const [showBodyScan, setShowBodyScan] = useState(false);
   // Body Scan is premium (display lock: it runs on-device, there is no server route to refuse). Weight, BMI and measurements stay free.
   const { guard } = usePremiumGate();
-  const openBodyScan = guard(() => setShowBodyScan(true));
+  const openBodyScan = guard(() => setShowBodyScan(true), 'body-scan');
   // Access ended while a scan is open: leave it and open billing.
-  useCloseWhenLocked(showBodyScan, () => setShowBodyScan(false));
+  useCloseWhenLocked(showBodyScan, () => setShowBodyScan(false), 'body-scan');
   const [notice, setNotice] = useState<string | null>(null);
 
   // Trends

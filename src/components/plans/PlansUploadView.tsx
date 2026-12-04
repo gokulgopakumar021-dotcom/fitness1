@@ -29,7 +29,7 @@ import { db } from '../../storage/db';
 import { AiRoutineBuilderModal } from './AiRoutineBuilderModal';
 import { PremiumMark } from '../billing/PremiumLock';
 import { usePremiumGate } from '../../context/EntitlementContext';
-import { requestOpenBilling } from '../../lib/billingGate';
+import { requestPremiumPreview } from '../../lib/billingGate';
 import { PlanDaysEditor } from './PlanDaysEditor';
 import { PlanDetail } from './PlanDetail';
 import { summarizePlan, pluralize } from '../../utils/planPresentation';
@@ -76,7 +76,7 @@ export const PlansUploadView: React.FC<PlansUploadProps> = ({
   const [isAiBuilderOpen, setIsAiBuilderOpen] = useState<boolean>(false);
   // Premium locks: while the account has no active trial or paid access, AI actions open billing instead of running.
   const { locked: premiumLocked, guard } = usePremiumGate();
-  const openAiBuilder = guard(() => setIsAiBuilderOpen(true));
+  const openAiBuilder = guard(() => setIsAiBuilderOpen(true), 'ai-routine-builder');
   const [allSessions] = useState<WorkoutSession[]>(() => db.getSessions());
 
   // Active view: 'plans_list' | 'upload_file' | 'review_extracted' | 'manual_builder' | 'plan_detail'
@@ -245,7 +245,7 @@ export const PlansUploadView: React.FC<PlansUploadProps> = ({
     const isLocalFile = file.name.endsWith('.csv') || file.type.includes('csv') || file.name.endsWith('.json') || file.type.includes('json');
     if (!isLocalFile && premiumLocked) {
       e.target.value = '';
-      requestOpenBilling();
+      requestPremiumPreview('plan-file-extraction');
       return;
     }
 
