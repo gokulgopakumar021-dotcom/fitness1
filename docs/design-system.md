@@ -1,36 +1,63 @@
-# Iron Log design system
+# Iron Log design system: "Training Floor"
 
-Direction: Reshape-style personalised dashboard + Hevy-style clean logging, in Iron Log's own dark theme with the volt/lime accent. Flat surfaces, one border treatment, no decorative gradients or glows.
+Direction: premium athletic editorial. Confident condensed headlines, warm neutral surfaces, real data as the hero, and volt green used sparingly as the single accent. Flat surfaces, almost no borders, no decorative glows or gradients.
 
-Source of truth: `src/index.css` (tokens) and `src/components/ui/` (primitives, exported from `components/ui/index.ts`). `ThemeContext` toggles `.dark` / `.light` on `<html>`; every token below switches with it.
+Source of truth: `src/index.css` (tokens, fonts) and `src/components/ui/` (primitives, exported from `components/ui/index.ts`). `ThemeContext` toggles `.dark` / `.light` on `<html>`; every colour below is a CSS variable that switches with it.
+
+**Themes.** Light = **Bone** (warm off-white, ink text), dark = **Charcoal** (warm near-black, never pure `#000`). Stage 2.0 only changes the values; the default theme and which screens are dark-locked (active workout, Workout Mirror, Body Scan camera) are decided in later stages.
 
 ## Tokens
 
-| Area | Tokens / utilities | Notes |
+| Area | Tokens / utilities | Dark (Charcoal) | Light (Bone) |
+| --- | --- | --- | --- |
+| Canvas | `bg-canvas` | `#0B0C0A` | `#F4F2EC` |
+| Surface | `bg-surface` / `bg-surface-2` / `bg-surface-3` | `#151613` / `#1E201B` / `#272922` | `#FFFFFF` / `#F7F5EF` / `#ECE9E1` |
+| Lines | `border-line`, `border-line-strong` | 8% / 18% of `#F2F1EA` | 10% / 22% of `#0E0F0C` |
+| Text | `text-white` (primary), `text-zinc-400` (secondary), `text-zinc-500` (muted) | `#F2F1EA` / `#A9ABA0` / `#8E9186` | `#0E0F0C` / `#4A4D45` / `#656860` |
+| Accent (text and fills) | `text-accent`, `bg-accent` + `text-accent-ink` | `#8BF909` / ink `#0B0C0A` | `#3F6212` / ink `#FFFFFF` |
+| Primary button | `bg-primary` + `text-primary-ink` | volt `#8BF909`, ink `#0B0C0A` | ink `#0E0F0C`, Bone `#F4F2EC` |
+| Volt fill | `bg-accent-fill` + `text-accent-fill-ink` | `#8BF909` | `#8BF909`, ink text only |
+| Status | `success` `warning` `danger` `info` | `#34D399` `#FBBF24` `#F87171` `#7DD3FC` | `#047857` `#A14A08` `#C81E1E` `#0369A1` |
+| Charts | `--chart-1…5` | volt, `#5BA3E0`, `#9D86DE`, `#E8974A`, `#34D399` | `#4D7C0F`, `#2F6FB0`, `#6F54C0`, `#B45F1A`, `#047857` |
+| Readiness | `--readiness-fresh/moderate/fatigued/none` | `#8BF909` `#F5C542` `#F0605D` `#8A8D82` | `#4D7C0F` `#A16207` `#C81E1E` `#7A7D73` |
+| Radius | `rounded-card` 16px, `rounded-control` 12px, `rounded-t-sheet` 24px | | |
+| Overlay | `bg-overlay` | | |
+
+**Volt on light.** `#8BF909` is only 1.3:1 on Bone. On light it is never used as text, an icon, or a lone indicator (progress, chart line). Use `text-accent` / `--chart-1` (olive) there. `bg-accent-fill` is for highlight blocks that carry ink text.
+
+**Neutrals.** `zinc-*` utilities are remapped to a warm ramp in both themes (and flipped in light), so existing `text-zinc-*` / `bg-zinc-*` classes follow the palette.
+
+**Contrast is tested.** `src/test/designTokens.contrast.test.ts` reads the tokens from `index.css` and asserts WCAG AA: 4.5:1 for text, status colours, accent text and button labels on canvas, surface and surface-2; 3:1 for chart colours on the card surface. Change a colour, run `npm test`. `text-muted` on `surface-3` is below 4.5:1 in dark; do not put muted text on surface-3.
+
+## Typography
+
+| Role | Face | Use |
 | --- | --- | --- |
-| Surfaces | `bg-canvas`, `bg-surface`, `bg-surface-2`, `bg-surface-3` | canvas < surface < surface-2 < surface-3 |
-| Borders | `border-line`, `border-line-strong` | line = resting, strong = raised/hover |
-| Text | `text-zinc-100…500` (flips in light), `--text-primary/secondary/muted` | prefer `text-white` for primary, `text-zinc-400` for secondary |
-| Accent | `bg-accent`, `text-accent-ink`, `bg-accent-hover` | dark `#ceff00`; light `#4d7c0f` (contrast-safe). Use `text-volt-adaptive` for accent-coloured text |
-| Status | `success`, `warning`, `danger`, `info` (+ `/10` bg, `/30` border) | see `Badge` |
-| Radius | `rounded-card` 16px, `rounded-control` 12px, `rounded-t-sheet` 24px | cards/panels = card; buttons, inputs, nested sub-surfaces = control |
-| Type | Plus Jakarta Sans; mono for numbers. `text-label` = 11px micro-label | Page title `text-2xl sm:text-3xl bold`, section `text-base semibold`, body `text-sm`, caption `text-xs`, micro `text-label` |
-| Spacing | Tailwind 4px scale. Card padding `p-4 sm:p-5`; gap between cards `gap-3 sm:gap-4`; page sections `space-y-6` | `Card pad=` encodes this |
-| Overlay | `bg-overlay` | 70% black on dark, soft slate on light |
-| Charts | `--chart-1…5`, `--chart-grid`, `--chart-axis`, `--chart-ring`; utilities `bg-chart-1`, `border-chart-2`… | series 1 = accent; pass `var(--chart-n)` (not hex) as `accentColor` |
+| Display | **Barlow Condensed** 600/700 (`font-display`) | Page titles, section headings, hero figures (`StatNumber size="xl"`). Sentence case; avoid all-caps. |
+| Body / UI | **Inter** variable (`font-sans`) | Everything else. Use `tabular` (tabular numerals) for numbers that line up. |
+| Mono | **JetBrains Mono** variable (`font-mono`) | Timers and code only. Not for buttons, labels or badges. |
+
+- Fonts are **self-hosted** in `public/fonts/` (SIL OFL licences in `licenses/`, listed in `THIRD_PARTY_NOTICES.md`). `font-display: swap`; only Inter (latin) and Barlow Condensed 700 are preloaded. Inter's latin-ext file loads only when a glyph from it (such as the rupee sign) is on the page.
+- **Text floor: 12px.** `text-label` (12px) is the smallest size. `text-[9px]`, `text-[10px]` and `text-[11px]` are no longer used. Body copy is `text-sm`; anything the person must act on is at least 14px.
+- Page title `font-display text-3xl sm:text-4xl`, section `font-display text-xl`, caption `text-xs`.
+- Spacing: Tailwind 4px scale. Card padding `p-4 sm:p-5`; gap between cards `gap-3 sm:gap-4`; page sections `space-y-8`; `PageHeader` bottom margin `mb-6 sm:mb-8`; `SectionHeading` bottom margin `mb-4`.
 
 ## Components (`components/ui`)
 
-- **Card** — `tone` default/raised/accent/ghost, `pad` none/sm/md/lg, `interactive` for tappable rows.
-- **Button** — primary / secondary / ghost / danger; sm 36px, md/lg ≥44px; `loading`, `icon`; `iconOnly` for square icon buttons (always pass `aria-label`). Don't fight padding with `px-*` overrides.
-- **Input / Select / Textarea / Field** — label, hint, error (announced, `aria-invalid`), `mono` for numeric entry. 44px tall, accent focus border. Use these instead of hand-styled `<input className=…>`. `compact` keeps the 44px height but tightens padding and centers text, for dense numeric grids such as workout set rows.
-- **Modal** — dialog semantics, Esc/backdrop close, scroll lock, focus restore; bottom sheet on phones. Inline `onClose` arrows are safe (the latest one is read from a ref, so typing never loses focus). `closeLabel` names the close button.
-- **EmptyState / ErrorState / LoadingState / Skeleton** — one trio for "no data", "failed", "pending"; Skeleton when the layout is known.
-- **Badge, ProgressBar, SegmentedControl, MetricCard, PageHeader, SectionHeading** — unchanged API, now on the radius/label tokens.
-- **SectionNav** — in-page category navigation: scrollable pill row on phones (active pill kept in view), vertical list from `lg` (icons desktop-only). Buttons switch a panel and set `aria-current`; pair with an `sr-only` `h2` naming the active panel.
-- **Charts** (`components/common/Charts.tsx`) — `LineChart` / `BarChart` use chart tokens, so they follow the theme; each `LineChart` has its own gradient id. `LineChart responsive` draws at the container's real width (labels keep their size on phones); `BarChart maxLabels` thins x labels. Points and bars respond to tap and keyboard focus as well as hover.
+- **Card**: `tone` default / outline / raised / accent / ghost, `pad` none/sm/md/lg, `interactive` for tappable rows. **Default is borderless** (surface contrast plus a hairline ring, `shadow-surface`); a transparent border keeps its size identical to `outline`. Use `outline` when a visible edge is needed, for example a card inside a card. Do not nest default cards: use `raised` or plain spacing.
+- **Button**: primary / secondary / ghost / danger. Primary is ink on light and volt on dark. sm is 36px with a mouse; **every size grows to 44px on touch devices** (`touch-target`). `loading`, `icon`; `iconOnly` for square icon buttons (always pass `aria-label`).
+- **Expander**: the one "show more" pattern. 44px trigger, `aria-expanded` / `aria-controls`, content stays in the DOM (hidden) so it keeps state. Controlled (`open`, `onOpenChange`) or uncontrolled (`defaultOpen`). Use it for methodology, fine print and advanced options.
+- **StatNumber**: a headline figure with unit, label and a text delta (`+2.5 kg`), no container. Sizes md / lg / xl; xl uses the display face. Direction is always text, never colour alone.
+- **MetricCard**: a `Card` around the same pattern, for grids of stats.
+- **PageHeader / SectionHeading**: display-face titles with the spacing above.
+- **Input / Select / Textarea / Field**: label, hint, error (announced, `aria-invalid`), `mono` for numeric entry. 44px tall, accent focus border. Use these instead of raw inputs.
+- **Modal**: dialog semantics, Esc/backdrop close, scroll lock, focus restore; bottom sheet on phones. Inline `onClose` arrows are safe (the latest one is read from a ref).
+- **EmptyState / ErrorState / LoadingState / Skeleton**: one trio for "no data", "failed", "pending"; Skeleton when the layout is known.
+- **Badge, ProgressBar, SegmentedControl**: unchanged API.
+- **SectionNav**: in-page category navigation: scrollable pill row on phones, vertical list from `lg`.
+- **Charts** (`components/common/Charts.tsx`): `LineChart` / `BarChart` use chart tokens, so they follow the theme; pass `var(--chart-n)`, never hex.
 
-Legacy `.reshape-card`, `.reshape-card-subtle`, `.reshape-card-interactive` still work and now share the same radius tokens. Prefer `<Card>` in new code.
+Legacy `.reshape-card`, `.reshape-card-subtle`, `.reshape-card-interactive` still work (they keep their border). Prefer `<Card>` in new code.
 
 ## Workout tracker (reference screen)
 
@@ -43,9 +70,13 @@ Legacy `.reshape-card`, `.reshape-card-subtle`, `.reshape-card-interactive` stil
 
 1. No hex colours in components; use tokens (charts: `var(--chart-n)`).
 2. One card style: `Card` (or the legacy class). No per-screen shadows, glows, or gradient fills.
-3. Touch targets ≥44px on mobile; inputs ≥16px font on phones (handled globally).
-4. Every screen needs a loading, empty and error state from the shared trio.
-5. Check both themes before merging.
+3. Touch targets at least 44px on touch devices; inputs at least 16px font on phones (handled globally).
+4. Nothing below 12px (`text-label`). No new `text-[Npx]` under 12.
+5. Few borders: separate sections with space first, a surface change second, a border last.
+6. One uppercase eyebrow per section at most; no uppercase on buttons or badges.
+7. Every screen needs a loading, empty and error state from the shared trio.
+8. Respect `prefers-reduced-motion` (handled globally; do not add motion that is only decoration).
+9. Check both themes, at 375, 768 and 1280px, before merging.
 
 ## Adoption (audit of `main`, Oct 2026)
 

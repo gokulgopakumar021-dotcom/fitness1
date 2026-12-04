@@ -234,7 +234,7 @@ export const ExerciseVideoSection: React.FC<ExerciseVideoSectionProps> = ({ exer
                           <PlayCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                           <span className="truncate font-semibold">{v.title}</span>
                         </span>
-                        {duration && <span className="font-mono text-[11px] text-zinc-400 shrink-0">{duration}</span>}
+                        {duration && <span className="font-mono text-label text-zinc-400 shrink-0">{duration}</span>}
                       </button>
                     </li>
                   );

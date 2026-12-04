@@ -104,11 +104,11 @@ export const QuickAddPresetBar: React.FC<QuickAddPresetBarProps> = ({
         <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-[var(--text-primary)]">
           <Zap className="w-3.5 h-3.5 text-sky-400" />
           <span>Quick Add Container Presets</span>
-          <span className="text-[10px] font-normal text-[var(--text-muted)] hidden sm:inline">
+          <span className="text-label font-normal text-[var(--text-muted)] hidden sm:inline">
             (One-tap log common sizes)
           </span>
         </div>
-        <span className="text-[10px] font-mono text-sky-400">
+        <span className="text-label font-mono text-sky-400">
           Tap to add instantly
         </span>
       </div>
@@ -143,10 +143,10 @@ export const QuickAddPresetBar: React.FC<QuickAddPresetBarProps> = ({
               </div>
 
               <div className="flex flex-col items-center">
-                <span className="text-[10px] font-mono text-[var(--text-muted)] font-medium">
+                <span className="text-label font-mono text-[var(--text-muted)] font-medium">
                   {preset.containerName}
                 </span>
-                <span className="text-[9px] font-mono text-sky-400/70">
+                <span className="text-label font-mono text-sky-400/70">
                   {secondaryText}
                 </span>
               </div>

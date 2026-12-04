@@ -231,7 +231,7 @@ export const SmartAlertsConfigModal: React.FC<SmartAlertsConfigModalProps> = ({
         <div className="p-3.5 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-card)] flex items-center justify-between">
           <div>
             <span className="font-bold text-sm text-white block">Smart Push Alerts</span>
-            <span className="text-[11px] text-[var(--text-muted)]">
+            <span className="text-label text-[var(--text-muted)]">
               Master switch for background hourly and situational hydration reminders
             </span>
           </div>
@@ -253,7 +253,7 @@ export const SmartAlertsConfigModal: React.FC<SmartAlertsConfigModalProps> = ({
               <Globe className="w-4 h-4" />
               <span>1. Time Zone Configuration</span>
             </span>
-            <span className="text-[11px] font-bold text-emerald-400 tabular-nums">
+            <span className="text-label font-bold text-emerald-400 tabular-nums">
               Local Time: {currentTimeInTz}
             </span>
           </div>
@@ -284,7 +284,7 @@ export const SmartAlertsConfigModal: React.FC<SmartAlertsConfigModalProps> = ({
               Auto-Detect
             </button>
           </div>
-          <p className="text-[10px] text-[var(--text-muted)]">
+          <p className="text-label text-[var(--text-muted)]">
             Ensures notifications align with your local circadian rhythm and meal windows.
           </p>
         </div>
@@ -314,14 +314,14 @@ export const SmartAlertsConfigModal: React.FC<SmartAlertsConfigModalProps> = ({
                 }`}
               >
                 <span className="font-bold text-xs block text-white">{lvl.label}</span>
-                <span className="text-[10px] block opacity-80 mt-0.5">{lvl.sub}</span>
-                <span className="text-[9px] font-bold text-emerald-400 mt-1 block">
+                <span className="text-label block opacity-80 mt-0.5">{lvl.sub}</span>
+                <span className="text-label font-bold text-emerald-400 mt-1 block">
                   {lvl.boost}
                 </span>
               </button>
             ))}
           </div>
-          <p className="text-[10px] text-[var(--text-muted)]">
+          <p className="text-label text-[var(--text-muted)]">
             Higher training days shorten alert intervals and prime hydration before workouts.
           </p>
         </div>
@@ -367,7 +367,7 @@ export const SmartAlertsConfigModal: React.FC<SmartAlertsConfigModalProps> = ({
             </div>
           </div>
 
-          <p className="text-[10px] text-[var(--text-muted)]">
+          <p className="text-label text-[var(--text-muted)]">
             All browser notifications and audio chimes are muted between {localConfig.quietHoursStart} and {localConfig.quietHoursEnd} to protect sleep hygiene.
           </p>
         </div>
@@ -413,7 +413,7 @@ export const SmartAlertsConfigModal: React.FC<SmartAlertsConfigModalProps> = ({
               >
                 <div>
                   <span className="font-bold text-white text-xs block">{item.title}</span>
-                  <span className="text-[10px] text-[var(--text-muted)]">{item.desc}</span>
+                  <span className="text-label text-[var(--text-muted)]">{item.desc}</span>
                 </div>
 
                 <input
@@ -447,34 +447,34 @@ export const SmartAlertsConfigModal: React.FC<SmartAlertsConfigModalProps> = ({
           </div>
 
           <div className="pt-2 border-t border-[var(--border-card)] flex flex-wrap items-center gap-2">
-            <span className="text-[10px] text-[var(--text-muted)] w-full">
+            <span className="text-label text-[var(--text-muted)] w-full">
               Test Push Notification Triggers:
             </span>
             <button
               type="button"
               onClick={() => handleTestNotification('lag')}
-              className="px-2.5 py-1 rounded-lg bg-[var(--bg-canvas)] hover:bg-[var(--chip-bg)] border border-[var(--border-card)] text-sky-400 text-[10px] font-bold"
+              className="px-2.5 py-1 rounded-lg bg-[var(--bg-canvas)] hover:bg-[var(--chip-bg)] border border-[var(--border-card)] text-sky-400 text-label font-bold"
             >
               Test Lag Alert
             </button>
             <button
               type="button"
               onClick={() => handleTestNotification('midday')}
-              className="px-2.5 py-1 rounded-lg bg-[var(--bg-canvas)] hover:bg-[var(--chip-bg)] border border-[var(--border-card)] text-sky-400 text-[10px] font-bold"
+              className="px-2.5 py-1 rounded-lg bg-[var(--bg-canvas)] hover:bg-[var(--chip-bg)] border border-[var(--border-card)] text-sky-400 text-label font-bold"
             >
               Test Midday
             </button>
             <button
               type="button"
               onClick={() => handleTestNotification('preworkout')}
-              className="px-2.5 py-1 rounded-lg bg-[var(--bg-canvas)] hover:bg-[var(--chip-bg)] border border-[var(--border-card)] text-sky-400 text-[10px] font-bold"
+              className="px-2.5 py-1 rounded-lg bg-[var(--bg-canvas)] hover:bg-[var(--chip-bg)] border border-[var(--border-card)] text-sky-400 text-label font-bold"
             >
               Test Pre-Workout
             </button>
           </div>
 
           {testSentText && (
-            <div className="p-2 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] flex items-center gap-1.5 animate-fadeIn">
+            <div className="p-2 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-label flex items-center gap-1.5 animate-fadeIn">
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>{testSentText}</span>
             </div>

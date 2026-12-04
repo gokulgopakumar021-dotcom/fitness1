@@ -284,7 +284,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
               <h3 className="font-bold text-white text-sm sm:text-base tracking-tight flex items-center gap-1.5">
                 <span>Food Barcode Scanner</span>
               </h3>
-              <p className="text-[11px] font-mono text-zinc-400 tracking-wide">
+              <p className="text-label font-mono text-zinc-400 tracking-wide">
                 Open Food Facts Integration
               </p>
             </div>
@@ -368,7 +368,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                     />
 
                     {isCameraStarting && !scannerError && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-[11px] font-mono font-bold tracking-wide text-white/80">
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-label font-mono font-bold tracking-wide text-white/80">
                         Starting camera...
                       </div>
                     )}
@@ -383,7 +383,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                           <div className="absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 border-accent translate-x-0.5 translate-y-0.5" />
                           <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-accent to-transparent animate-pulse absolute top-1/2 -translate-y-1/2" />
                         </div>
-                        <span className="text-[11px] font-mono font-bold tracking-wide text-white/70 mt-2 bg-black/60 px-2.5 py-0.5 rounded-full backdrop-blur-sm">
+                        <span className="text-label font-mono font-bold tracking-wide text-white/70 mt-2 bg-black/60 px-2.5 py-0.5 rounded-full backdrop-blur-sm">
                           Align barcode inside target
                         </span>
                       </div>
@@ -393,7 +393,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                       <div className="absolute inset-0 p-4 bg-canvas/95 flex flex-col items-center justify-center text-center space-y-2.5">
                         <AlertCircle className="w-8 h-8 text-amber-400" />
                         <div className="text-xs font-bold text-white">Camera Unavailable</div>
-                        <p className="text-[11px] text-zinc-400 max-w-xs">{scannerError}</p>
+                        <p className="text-label text-zinc-400 max-w-xs">{scannerError}</p>
                         <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
                           <button
                             onClick={() => {
@@ -416,7 +416,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                   </div>
 
                   {showNoDetectHint && isScanning ? (
-                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 text-center space-y-1">
+                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-label text-amber-200 text-center space-y-1">
                       <p>
                         Still can&apos;t read it. Hold the phone about 15&ndash;20 cm from the barcode, keep the label flat
                         and well lit, and avoid glare.
@@ -433,7 +433,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                       </button>
                     </div>
                   ) : (
-                    <p className="text-[11px] text-zinc-400 text-center">
+                    <p className="text-label text-zinc-400 text-center">
                       Hold packaging steady, about 15&ndash;20 cm away. Scans EAN-13, EAN-8, UPC-A, UPC-E and Code 128
                       barcodes.
                     </p>
@@ -470,7 +470,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                   </button>
 
                   <div className="pt-2 border-t border-line space-y-1.5">
-                    <span className="text-[11px] font-mono text-zinc-500 font-bold tracking-wide block">
+                    <span className="text-label font-mono text-zinc-500 font-bold tracking-wide block">
                       Quick Test Barcodes:
                     </span>
                     <div className="flex flex-wrap gap-1.5">
@@ -480,7 +480,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                           setManualBarcodeInput('888849000010');
                           handleProcessBarcode('888849000010');
                         }}
-                        className="px-2 py-1 rounded-lg bg-surface-2 hover:bg-surface-3 border border-line text-[11px] text-zinc-300 font-mono transition-colors"
+                        className="px-2 py-1 rounded-lg bg-surface-2 hover:bg-surface-3 border border-line text-label text-zinc-300 font-mono transition-colors"
                       >
                         Quest Bar (888849000010)
                       </button>
@@ -490,7 +490,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                           setManualBarcodeInput('5449000000996');
                           handleProcessBarcode('5449000000996');
                         }}
-                        className="px-2 py-1 rounded-lg bg-surface-2 hover:bg-surface-3 border border-line text-[11px] text-zinc-300 font-mono transition-colors"
+                        className="px-2 py-1 rounded-lg bg-surface-2 hover:bg-surface-3 border border-line text-label text-zinc-300 font-mono transition-colors"
                       >
                         Coca-Cola (5449000000996)
                       </button>
@@ -500,7 +500,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                           setManualBarcodeInput('3017624010701');
                           handleProcessBarcode('3017624010701');
                         }}
-                        className="px-2 py-1 rounded-lg bg-surface-2 hover:bg-surface-3 border border-line text-[11px] text-zinc-300 font-mono transition-colors"
+                        className="px-2 py-1 rounded-lg bg-surface-2 hover:bg-surface-3 border border-line text-label text-zinc-300 font-mono transition-colors"
                       >
                         Nutella (3017624010701)
                       </button>
@@ -569,14 +569,14 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
 
                 <div className="flex-1 min-w-0">
                   {scannedProduct.brand && (
-                    <span className="text-[11px] font-mono font-bold text-accent tracking-wide block truncate">
+                    <span className="text-label font-mono font-bold text-accent tracking-wide block truncate">
                       {scannedProduct.brand}
                     </span>
                   )}
                   <h4 className="font-bold text-white text-sm line-clamp-2 leading-snug">
                     {scannedProduct.name}
                   </h4>
-                  <div className="text-[11px] font-mono text-zinc-400 mt-1 flex items-center gap-2">
+                  <div className="text-label font-mono text-zinc-400 mt-1 flex items-center gap-2">
                     <span>Barcode: {scannedProduct.barcode}</span>
                     {scannedProduct.servingSizeText && (
                       <>
@@ -597,7 +597,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
 
               {/* Portion Mode Selector */}
               <div className="space-y-2">
-                <label className="block text-[11px] font-mono font-bold tracking-wide text-zinc-400">
+                <label className="block text-label font-mono font-bold tracking-wide text-zinc-400">
                   Select Serving Unit &amp; Portion
                 </label>
 
@@ -608,7 +608,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                         setPortionMode('serving');
                         setPortionMultiplier(1);
                       }}
-                      className={`py-1.5 rounded-lg transition-colors truncate px-1 text-[11px] ${
+                      className={`py-1.5 rounded-lg transition-colors truncate px-1 text-label ${
                         portionMode === 'serving'
                           ? 'bg-surface-3 text-accent font-bold shadow-sm'
                           : 'text-zinc-400 hover:text-white'
@@ -623,7 +623,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                       setPortionMode('100g');
                       setPortionMultiplier(1);
                     }}
-                    className={`py-1.5 rounded-lg transition-colors truncate px-1 text-[11px] ${
+                    className={`py-1.5 rounded-lg transition-colors truncate px-1 text-label ${
                       portionMode === '100g'
                         ? 'bg-surface-3 text-accent font-bold shadow-sm'
                         : 'text-zinc-400 hover:text-white'
@@ -637,7 +637,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                       setPortionMode('custom_grams');
                       setPortionMultiplier(1);
                     }}
-                    className={`py-1.5 rounded-lg transition-colors truncate px-1 text-[11px] ${
+                    className={`py-1.5 rounded-lg transition-colors truncate px-1 text-label ${
                       portionMode === 'custom_grams'
                         ? 'bg-surface-3 text-accent font-bold shadow-sm'
                         : 'text-zinc-400 hover:text-white'
@@ -658,7 +658,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                       ? `Multiples of 100${scannedProduct.servingUnit}`
                       : `Custom Weight (${scannedProduct.servingUnit})`}
                   </span>
-                  <span className="text-[11px] text-zinc-400 font-mono">
+                  <span className="text-label text-zinc-400 font-mono">
                     {portionMode === 'serving'
                       ? scannedProduct.servingSizeText || '1 standard portion'
                       : portionMode === '100g'
@@ -731,7 +731,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
 
                     <div className="grid grid-cols-4 gap-2 text-center">
                       <div className="p-2 rounded-xl bg-canvas/80 border border-zinc-800/60">
-                        <span className="text-[11px] font-mono font-bold text-lime-400 block">
+                        <span className="text-label font-mono font-bold text-lime-400 block">
                           Protein
                         </span>
                         <span className="text-sm font-mono font-bold text-white">
@@ -740,7 +740,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                       </div>
 
                       <div className="p-2 rounded-xl bg-canvas/80 border border-zinc-800/60">
-                        <span className="text-[11px] font-mono font-bold text-sky-400 block">
+                        <span className="text-label font-mono font-bold text-sky-400 block">
                           Carbs
                         </span>
                         <span className="text-sm font-mono font-bold text-white">
@@ -749,7 +749,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                       </div>
 
                       <div className="p-2 rounded-xl bg-canvas/80 border border-zinc-800/60">
-                        <span className="text-[11px] font-mono font-bold text-amber-400 block">
+                        <span className="text-label font-mono font-bold text-amber-400 block">
                           Fat
                         </span>
                         <span className="text-sm font-mono font-bold text-white">
@@ -758,7 +758,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                       </div>
 
                       <div className="p-2 rounded-xl bg-canvas/80 border border-zinc-800/60">
-                        <span className="text-[11px] font-mono font-bold text-purple-400 block">
+                        <span className="text-label font-mono font-bold text-purple-400 block">
                           Fiber
                         </span>
                         <span className="text-sm font-mono font-bold text-white">
@@ -772,7 +772,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
 
               {/* Target Meal Category Selector */}
               <div className="space-y-1.5">
-                <label className="block text-[11px] font-mono font-bold tracking-wide text-zinc-400">
+                <label className="block text-label font-mono font-bold tracking-wide text-zinc-400">
                   Add To Meal
                 </label>
                 <select
@@ -809,7 +809,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                 </button>
               </div>
 
-              <p className="text-[11px] text-zinc-500 text-center font-mono pt-1">
+              <p className="text-label text-zinc-500 text-center font-mono pt-1">
                 Data &amp; imagery provided by Open Food Facts under Open Database License (ODbL).
               </p>
             </div>

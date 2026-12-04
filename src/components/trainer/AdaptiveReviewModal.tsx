@@ -209,7 +209,7 @@ export const AdaptiveReviewModal: React.FC<Props> = ({ open, onClose, profile, a
           <div className="space-y-4">
             <div>
               <div className="flex items-center gap-2 mb-1">
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-surface-2 border border-line text-zinc-300">
+                <span className="text-label font-semibold px-2 py-0.5 rounded bg-surface-2 border border-line text-zinc-300">
                   {ai ? 'Rule-based review · AI-explained' : 'Rule-based review'}
                 </span>
                 {!ai && !aiNote && (review.adjustments.length > 0 || review.notes.length > 0) && (

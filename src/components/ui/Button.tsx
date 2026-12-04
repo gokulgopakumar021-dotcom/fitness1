@@ -6,7 +6,7 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-accent text-accent-ink hover:bg-accent-hover font-semibold',
+  primary: 'bg-primary text-primary-ink hover:bg-primary-hover font-semibold',
   secondary: 'bg-surface-2 text-zinc-100 border border-line-strong hover:bg-surface-3 hover:border-zinc-600 font-medium',
   ghost: 'text-zinc-300 hover:text-white hover:bg-surface-2 font-medium',
   danger: 'bg-danger/10 text-danger border border-danger/30 hover:bg-danger/20 font-medium',
@@ -53,7 +53,7 @@ export const Button: React.FC<ButtonProps> = ({
     disabled={disabled || loading}
     aria-busy={loading || undefined}
     className={cn(
-      'inline-flex items-center justify-center rounded-control transition-colors select-none touch-press',
+      'inline-flex items-center justify-center rounded-control transition-colors select-none touch-press touch-target',
       'disabled:opacity-50 disabled:pointer-events-none',
       VARIANTS[variant],
       iconOnly ? ICON_SIZES[size] : SIZES[size],

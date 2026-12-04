@@ -145,7 +145,7 @@ export const ExerciseSelector: React.FC<ExerciseSelectorProps> = ({ onSelectExer
                 {exercise.primaryMuscles.map((muscle) => (
                   <span
                     key={muscle}
-                    className="px-2 py-0.5 rounded-md bg-surface-2 text-[11px] font-medium text-zinc-300"
+                    className="px-2 py-0.5 rounded-md bg-surface-2 text-label font-medium text-zinc-300"
                   >
                     {muscle}
                   </span>
@@ -206,7 +206,7 @@ export const ExerciseSelector: React.FC<ExerciseSelectorProps> = ({ onSelectExer
               <ul className="space-y-1.5 text-xs text-zinc-300">
                 {detailExercise.instructions.map((step, idx) => (
                   <li key={idx} className="flex items-start gap-2">
-                    <span className="w-4 h-4 rounded-full bg-surface-2 text-zinc-400 flex items-center justify-center text-[10px] shrink-0 mt-0.5">
+                    <span className="w-4 h-4 rounded-full bg-surface-2 text-zinc-400 flex items-center justify-center text-label shrink-0 mt-0.5">
                       {idx + 1}
                     </span>
                     <span>{step}</span>

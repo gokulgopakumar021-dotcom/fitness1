@@ -93,7 +93,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
 
           {/* Big Consistency Gauge */}
           <div className="flex flex-col items-center justify-center p-4 rounded-2xl bg-black/40 border border-white/10 shrink-0">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+            <span className="text-label font-mono uppercase tracking-wider text-zinc-400">
               Form Consistency
             </span>
             <div className="text-4xl sm:text-5xl font-black text-volt-adaptive mt-1">
@@ -111,7 +111,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
         <Card className="p-4 border-line">
           <div className="text-xs text-zinc-400 font-medium">Total Reps</div>
           <div className="text-2xl font-bold text-white mt-1">{totalReps}</div>
-          <div className="text-[11px] text-zinc-400 mt-1">
+          <div className="text-label text-zinc-400 mt-1">
             {detectedReps} verified by camera
           </div>
         </Card>
@@ -119,7 +119,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
         <Card className="p-4 border-line">
           <div className="text-xs text-zinc-400 font-medium">Active Sets</div>
           <div className="text-2xl font-bold text-white mt-1">{session.sets.length}</div>
-          <div className="text-[11px] text-zinc-400 mt-1">Target achieved</div>
+          <div className="text-label text-zinc-400 mt-1">Target achieved</div>
         </Card>
 
         <Card className="p-4 border-line">
@@ -127,7 +127,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
           <div className="text-2xl font-bold text-white mt-1">
             {formatDuration(session.totalDurationSec)}
           </div>
-          <div className="text-[11px] text-zinc-400 mt-1">Excluding rest</div>
+          <div className="text-label text-zinc-400 mt-1">Excluding rest</div>
         </Card>
 
         <Card className="p-4 border-line">
@@ -144,7 +144,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
           >
             {trackingQuality}%
           </div>
-          <div className="text-[11px] text-zinc-400 mt-1">
+          <div className="text-label text-zinc-400 mt-1">
             {trackingQuality >= 85
               ? 'High confidence'
               : trackingQuality >= 65

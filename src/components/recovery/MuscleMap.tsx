@@ -178,7 +178,7 @@ export const MuscleMap: React.FC<MuscleMapProps> = ({ summary, view, onViewChang
               <StatusSwatch status={status} hatchId={hatchId} />
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-white">{r.label}</span>
-                <span className="block text-[11px] text-zinc-400">
+                <span className="block text-label text-zinc-400">
                   {LOAD_STATUS_LABELS[status]}
                   {hiddenHere && ` · ${viewsForRegion(r.id)[0]} view`}
                 </span>
@@ -188,7 +188,7 @@ export const MuscleMap: React.FC<MuscleMapProps> = ({ summary, view, onViewChang
         })}
       </div>
 
-      <div aria-label="Legend" role="group" className="flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-zinc-400">
+      <div aria-label="Legend" role="group" className="flex flex-wrap gap-x-4 gap-y-1.5 text-label text-zinc-400">
         {LEGEND_ORDER.map((s) => (
           <span key={s} className="inline-flex items-center gap-1.5">
             <StatusSwatch status={s} hatchId={hatchId} />

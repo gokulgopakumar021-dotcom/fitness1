@@ -140,10 +140,10 @@ export const ExercisePostureModal: React.FC<ExercisePostureModalProps> = ({
         {/* Phase Indicator & Mode Toggles */}
         <div className="w-full flex items-center justify-between z-10 mb-2">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface-2 border border-line text-zinc-300 font-bold">
+            <span className="text-label font-mono px-2 py-0.5 rounded bg-surface-2 border border-line text-zinc-300 font-bold">
               {isBottom ? 'Phase: Bottom / Max Contraction' : 'Phase: Setup / Starting Alignment'}
             </span>
-            <span className="text-[11px] font-mono text-accent bg-accent/10 px-2 py-0.5 rounded border border-accent/30 font-bold">
+            <span className="text-label font-mono text-accent bg-accent/10 px-2 py-0.5 rounded border border-accent/30 font-bold">
               Active Form Model
             </span>
           </div>
@@ -384,7 +384,7 @@ export const ExercisePostureModal: React.FC<ExercisePostureModalProps> = ({
         </div>
 
         {/* Anatomical Color Legend */}
-        <div className="w-full mt-3 pt-2 border-t border-line flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+        <div className="w-full mt-3 pt-2 border-t border-line flex flex-wrap items-center justify-between gap-2 text-label font-mono">
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-chart-1" />
             <span className="text-zinc-300">Primary Agonist</span>

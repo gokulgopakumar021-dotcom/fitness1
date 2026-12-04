@@ -261,7 +261,7 @@ export const DesktopSidebar: React.FC<{
       <nav className="space-y-5">
         {NAV_GROUPS.map((group) => (
           <div key={group.label}>
-            <p className="px-3 mb-1.5 text-[11px] font-semibold tracking-wide text-[var(--text-muted)]">{group.label}</p>
+            <p className="px-3 mb-1.5 text-label font-semibold tracking-wide text-[var(--text-muted)]">{group.label}</p>
             <ul className="space-y-0.5">
               {group.items.map((id) => {
                 const item = NAV_BY_ID[id];
@@ -289,7 +289,7 @@ export const DesktopSidebar: React.FC<{
                       <span className="truncate">{item.label}</span>
                       {isPremiumTab(id) && <PremiumMark className="ml-auto" />}
                       {isWorkoutActive && (
-                        <span className="ml-auto flex items-center gap-1 text-[11px] font-semibold text-volt-adaptive">
+                        <span className="ml-auto flex items-center gap-1 text-label font-semibold text-volt-adaptive">
                           <span className="w-1.5 h-1.5 rounded-full bg-accent" aria-hidden />
                           Live
                         </span>
@@ -341,7 +341,7 @@ export const MobileBottomNav: React.FC<{
                 className={itemClass(isActive)}
               >
                 <Icon className="w-5 h-5" strokeWidth={isActive ? 2.4 : 1.9} aria-hidden />
-                <span className="text-[11px] font-medium leading-none">{label}</span>
+                <span className="text-label font-medium leading-none">{label}</span>
                 {isWorkout && (
                   <span
                     className="absolute top-2 right-[calc(50%-18px)] w-2 h-2 rounded-full bg-accent ring-2 ring-[var(--bg-canvas)]"
@@ -359,7 +359,7 @@ export const MobileBottomNav: React.FC<{
             className={itemClass(moreActive)}
           >
             <Menu className="w-5 h-5" strokeWidth={moreActive ? 2.4 : 1.9} aria-hidden />
-            <span className="text-[11px] font-medium leading-none">More</span>
+            <span className="text-label font-medium leading-none">More</span>
           </button>
         </div>
       </nav>

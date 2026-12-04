@@ -38,7 +38,7 @@ export const WeeklyStreakBadge: React.FC<WeeklyStreakBadgeProps> = ({
                 {streak.currentStreak} Day Weekly Streak
               </span>
               <span
-                className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold border ${
+                className={`text-label font-mono px-2 py-0.5 rounded-full font-bold border ${
                   streak.tier === 'diamond'
                     ? 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30'
                     : streak.tier === 'gold'
@@ -54,7 +54,7 @@ export const WeeklyStreakBadge: React.FC<WeeklyStreakBadgeProps> = ({
               </span>
             </div>
 
-            <p className="text-[11px] font-mono text-[var(--text-muted)] mt-0.5">
+            <p className="text-label font-mono text-[var(--text-muted)] mt-0.5">
               Hit daily goal: <strong className="text-white">{streak.weeklyHitCount} of 7 days</strong> this week ({streak.weeklyCompletionRate}% consistency)
             </p>
           </div>
@@ -71,7 +71,7 @@ export const WeeklyStreakBadge: React.FC<WeeklyStreakBadgeProps> = ({
                 title={`${day.dayLabel} (${day.date}): ${day.isHit ? 'Target Achieved' : 'Below Target'} (${day.waterMl} ml / ${day.goalMl} ml)`}
               >
                 <span
-                  className={`text-[9px] font-mono ${
+                  className={`text-label font-mono ${
                     day.isToday ? 'text-sky-400 font-bold' : 'text-[var(--text-muted)]'
                   }`}
                 >
@@ -129,16 +129,16 @@ export const WeeklyStreakBadge: React.FC<WeeklyStreakBadgeProps> = ({
               <Trophy className="w-4 h-4" />
               <span>Hydration Gamification &amp; Streaks</span>
             </span>
-            <span className="text-[10px] text-[var(--text-muted)]">
+            <span className="text-label text-[var(--text-muted)]">
               All-Time Best: <strong className="text-white">{streak.longestStreak} Days</strong>
             </span>
           </div>
 
-          <p className="text-[11px] text-[var(--text-secondary)] font-sans leading-relaxed">
+          <p className="text-label text-[var(--text-secondary)] font-sans leading-relaxed">
             Every day you log 100% or more of your calculated fluid target advances your streak. Streaks reset if a calendar day ends under the target without logging.
           </p>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[10px]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-label">
             <div className="p-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-card)]">
               <span className="text-amber-600 block font-bold">🥉 Bronze Tier</span>
               <span className="text-[var(--text-muted)]">1 – 2 Days Active</span>

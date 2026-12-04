@@ -182,7 +182,7 @@ const RecoveryBody: React.FC<{ summary: MuscleMapSummary | null; dataset: 'real'
 
   return (
     <div className="space-y-2 text-xs text-[var(--text-secondary)]" data-testid="scorecard-recovery-load">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Logged training load (Muscle Map)</p>
+      <p className="text-label font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Logged training load (Muscle Map)</p>
       {!history.firstTrackedDay ? (
         <p>{dataset === 'demo' ? 'No demo workouts to compare yet.' : 'No completed workouts logged yet.'}</p>
       ) : !history.sufficient ? (
@@ -253,14 +253,14 @@ const CategoryCard: React.FC<CategoryCardProps> = ({ cat, recovery }) => {
       {bars.map((b) => (
         <div key={b.label} className="space-y-1">
           <ProgressBar value={b.value} max={b.max} label={b.label} />
-          <p className="text-[11px] text-[var(--text-secondary)]">{b.caption}</p>
+          <p className="text-label text-[var(--text-secondary)]">{b.caption}</p>
         </div>
       ))}
 
       {cat.explanation && <p className="text-xs text-[var(--text-secondary)] break-words">{cat.explanation}</p>}
 
       {cat.notes.length > 0 && (
-        <ul className="space-y-0.5 text-[11px] text-[var(--text-secondary)] list-disc pl-4">
+        <ul className="space-y-0.5 text-label text-[var(--text-secondary)] list-disc pl-4">
           {cat.notes.map((n) => (
             <li key={n} className="break-words">{n}</li>
           ))}
@@ -421,7 +421,7 @@ export const DailyScorecardSection: React.FC<DailyScorecardSectionProps> = ({
           </div>
         </dl>
         {result.limitations.map((l) => (
-          <p key={l} className="flex items-start gap-1.5 text-[11px] text-[var(--text-secondary)]" data-testid="scorecard-limitation">
+          <p key={l} className="flex items-start gap-1.5 text-label text-[var(--text-secondary)]" data-testid="scorecard-limitation">
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden />
             <span className="break-words">{l}</span>
           </p>

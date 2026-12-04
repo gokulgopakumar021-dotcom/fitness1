@@ -58,7 +58,7 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
                 IRON LOG AI
               </span>
             </div>
-            <span className="text-[10px] text-zinc-400 font-mono tracking-wider hidden sm:block">
+            <span className="text-label text-zinc-400 font-mono tracking-wider hidden sm:block">
               {BRAND.tagline}
             </span>
           </div>
@@ -137,25 +137,25 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
           {/* System Spec Badges */}
           <div className="mt-10 grid grid-cols-2 sm:grid-cols-4 gap-3 w-full max-w-3xl pt-6 border-t border-line/60">
             <div className="p-3 bg-surface/60 border border-line rounded-xl text-left">
-              <span className="text-[10px] font-mono text-zinc-500 block uppercase">DATA</span>
+              <span className="text-label font-mono text-zinc-500 block uppercase">DATA</span>
               <span className="text-xs font-mono font-bold text-zinc-200 flex items-center gap-1.5 mt-0.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-accent" /> Local-First Storage
               </span>
             </div>
             <div className="p-3 bg-surface/60 border border-line rounded-xl text-left">
-              <span className="text-[10px] font-mono text-zinc-500 block uppercase">TRAINING</span>
+              <span className="text-label font-mono text-zinc-500 block uppercase">TRAINING</span>
               <span className="text-xs font-mono font-bold text-zinc-200 flex items-center gap-1.5 mt-0.5">
                 <TrendingUp className="w-3.5 h-3.5 text-accent" /> Smart Progression
               </span>
             </div>
             <div className="p-3 bg-surface/60 border border-line rounded-xl text-left">
-              <span className="text-[10px] font-mono text-zinc-500 block uppercase">NUTRITION</span>
+              <span className="text-label font-mono text-zinc-500 block uppercase">NUTRITION</span>
               <span className="text-xs font-mono font-bold text-zinc-200 flex items-center gap-1.5 mt-0.5">
                 <Apple className="w-3.5 h-3.5 text-accent" /> Adaptive Targets
               </span>
             </div>
             <div className="p-3 bg-surface/60 border border-line rounded-xl text-left">
-              <span className="text-[10px] font-mono text-zinc-500 block uppercase">PRIVACY</span>
+              <span className="text-label font-mono text-zinc-500 block uppercase">PRIVACY</span>
               <span className="text-xs font-mono font-bold text-zinc-200 flex items-center gap-1.5 mt-0.5">
                 <Lock className="w-3.5 h-3.5 text-accent" /> Private by Design
               </span>
@@ -209,7 +209,7 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
               <div className="space-y-6">
                 <div className="flex items-center justify-between border-b border-line pb-4">
                   <div>
-                    <span className="text-[10px] font-mono text-accent uppercase tracking-wider">AUTOMATED ALGORITHM</span>
+                    <span className="text-label font-mono text-accent uppercase tracking-wider">AUTOMATED ALGORITHM</span>
                     <h3 className="text-lg font-bold text-zinc-100">Progressive Overload Calculation</h3>
                   </div>
                   <span className="px-2.5 py-1 rounded bg-accent/20 border border-accent/40 text-accent font-mono text-xs font-bold">
@@ -247,7 +247,7 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
               <div className="space-y-6">
                 <div className="flex items-center justify-between border-b border-line pb-4">
                   <div>
-                    <span className="text-[10px] font-mono text-accent uppercase tracking-wider">IN-SESSION INTERFACE</span>
+                    <span className="text-label font-mono text-accent uppercase tracking-wider">IN-SESSION INTERFACE</span>
                     <h3 className="text-lg font-bold text-zinc-100">Live Set Logger & Plate Math</h3>
                   </div>
                   <span className="px-2.5 py-1 rounded bg-surface-2 border border-line text-zinc-300 font-mono text-xs">
@@ -297,7 +297,7 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
               <div className="space-y-6">
                 <div className="flex items-center justify-between border-b border-line pb-4">
                   <div>
-                    <span className="text-[10px] font-mono text-accent uppercase tracking-wider">METABOLIC ADAPTATION</span>
+                    <span className="text-label font-mono text-accent uppercase tracking-wider">METABOLIC ADAPTATION</span>
                     <h3 className="text-lg font-bold text-zinc-100">Nutrition Goal Wizard & Consistency Tracker</h3>
                   </div>
                   <span className="px-2.5 py-1 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-mono text-xs font-bold">
@@ -307,28 +307,28 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div className="p-3.5 bg-surface-2 border border-line rounded-xl">
-                    <span className="text-[10px] font-mono text-zinc-400 uppercase">CALORIE DEFICIT (CUT)</span>
+                    <span className="text-label font-mono text-zinc-400 uppercase">CALORIE DEFICIT (CUT)</span>
                     <p className="text-xl font-mono font-black text-zinc-100 mt-1">2,150 <span className="text-xs text-zinc-400 font-normal">kcal</span></p>
                     <div className="w-full bg-surface h-1.5 rounded-full mt-2 overflow-hidden">
                       <div className="bg-accent h-full w-[82%]" />
                     </div>
                   </div>
                   <div className="p-3.5 bg-surface-2 border border-line rounded-xl">
-                    <span className="text-[10px] font-mono text-zinc-400 uppercase">PROTEIN (2.2G/KG)</span>
+                    <span className="text-label font-mono text-zinc-400 uppercase">PROTEIN (2.2G/KG)</span>
                     <p className="text-xl font-mono font-black text-zinc-100 mt-1">185 <span className="text-xs text-zinc-400 font-normal">g</span></p>
                     <div className="w-full bg-surface h-1.5 rounded-full mt-2 overflow-hidden">
                       <div className="bg-emerald-400 h-full w-[94%]" />
                     </div>
                   </div>
                   <div className="p-3.5 bg-surface-2 border border-line rounded-xl">
-                    <span className="text-[10px] font-mono text-zinc-400 uppercase">MACRO VARIANCE</span>
+                    <span className="text-label font-mono text-zinc-400 uppercase">MACRO VARIANCE</span>
                     <p className="text-xl font-mono font-black text-emerald-400 mt-1">94% <span className="text-xs text-zinc-400 font-normal">adherent</span></p>
-                    <span className="text-[10px] text-zinc-400 font-mono mt-1 block">Within 10% target tolerance</span>
+                    <span className="text-label text-zinc-400 font-mono mt-1 block">Within 10% target tolerance</span>
                   </div>
                   <div className="p-3.5 bg-surface-2 border border-line rounded-xl">
-                    <span className="text-[10px] font-mono text-zinc-400 uppercase">DAILY HYDRATION</span>
+                    <span className="text-label font-mono text-zinc-400 uppercase">DAILY HYDRATION</span>
                     <p className="text-xl font-mono font-black text-blue-400 mt-1">3,000 <span className="text-xs text-zinc-400 font-normal">ml</span></p>
-                    <span className="text-[10px] text-blue-400 font-mono mt-1 block">Goal reached (100%)</span>
+                    <span className="text-label text-blue-400 font-mono mt-1 block">Goal reached (100%)</span>
                   </div>
                 </div>
 
@@ -342,7 +342,7 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
               <div className="space-y-6">
                 <div className="flex items-center justify-between border-b border-line pb-4">
                   <div>
-                    <span className="text-[10px] font-mono text-accent uppercase tracking-wider">LONG-TERM ANALYTICS</span>
+                    <span className="text-label font-mono text-accent uppercase tracking-wider">LONG-TERM ANALYTICS</span>
                     <h3 className="text-lg font-bold text-zinc-100">Multi-Metric Historical Progression</h3>
                   </div>
                   <span className="px-2.5 py-1 rounded bg-surface-2 border border-line text-zinc-300 font-mono text-xs">
@@ -394,12 +394,12 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
               <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/30 text-accent flex items-center justify-center mb-4">
                 <TrendingUp className="w-5 h-5" />
               </div>
-              <span className="text-[10px] font-mono text-zinc-500 uppercase">ENGINE 01</span>
+              <span className="text-label font-mono text-zinc-500 uppercase">ENGINE 01</span>
               <h3 className="text-base font-bold text-zinc-100 mt-1">Overload Engine</h3>
               <p className="text-xs text-zinc-400 mt-2 leading-relaxed flex-1">
                 Automated double progression engine calculating exact load increments (+1.25kg, +2.5kg) once rep ranges are cleared.
               </p>
-              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-[11px] font-mono text-zinc-400">
+              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-label font-mono text-zinc-400">
                 <span>RPE / RIR Driven</span>
                 <span className="text-accent font-bold">ACTIVE</span>
               </div>
@@ -410,12 +410,12 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
               <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/30 text-accent flex items-center justify-center mb-4">
                 <Dumbbell className="w-5 h-5" />
               </div>
-              <span className="text-[10px] font-mono text-zinc-500 uppercase">ENGINE 02</span>
+              <span className="text-label font-mono text-zinc-500 uppercase">ENGINE 02</span>
               <h3 className="text-base font-bold text-zinc-100 mt-1">Workout Tracker</h3>
               <p className="text-xs text-zinc-400 mt-2 leading-relaxed flex-1">
                 Set-by-set recording with automatic rest timers, barbell plate math, warmup sets, previous session comparison, and drop sets.
               </p>
-              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-[11px] font-mono text-zinc-400">
+              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-label font-mono text-zinc-400">
                 <span>Bluetooth Gadgets</span>
                 <span className="text-accent font-bold">ACTIVE</span>
               </div>
@@ -426,12 +426,12 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
               <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/30 text-accent flex items-center justify-center mb-4">
                 <Apple className="w-5 h-5" />
               </div>
-              <span className="text-[10px] font-mono text-zinc-500 uppercase">ENGINE 03</span>
+              <span className="text-label font-mono text-zinc-500 uppercase">ENGINE 03</span>
               <h3 className="text-base font-bold text-zinc-100 mt-1">TDEE Goal Wizard</h3>
               <p className="text-xs text-zinc-400 mt-2 leading-relaxed flex-1">
                 Interactive macro wizard for cut, maintain, or bulk phases with weekly TDEE adaptation, water tracker, and 10% tolerance gauge.
               </p>
-              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-[11px] font-mono text-zinc-400">
+              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-label font-mono text-zinc-400">
                 <span>Katch-McArdle Formula</span>
                 <span className="text-accent font-bold">ACTIVE</span>
               </div>
@@ -442,12 +442,12 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
               <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/30 text-accent flex items-center justify-center mb-4">
                 <History className="w-5 h-5" />
               </div>
-              <span className="text-[10px] font-mono text-zinc-500 uppercase">ENGINE 04</span>
+              <span className="text-label font-mono text-zinc-500 uppercase">ENGINE 04</span>
               <h3 className="text-base font-bold text-zinc-100 mt-1">Progress Timeline</h3>
               <p className="text-xs text-zinc-400 mt-2 leading-relaxed flex-1">
                 Long-term progress analytics over 7d, 30d, 90d, 6mo, and all-time ranges. Epley estimated 1RM calculations with verified data only.
               </p>
-              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-[11px] font-mono text-zinc-400">
+              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-label font-mono text-zinc-400">
                 <span>Verified Data Only</span>
                 <span className="text-accent font-bold">ACTIVE</span>
               </div>
@@ -458,12 +458,12 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
               <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/30 text-accent flex items-center justify-center mb-4">
                 <Activity className="w-5 h-5" />
               </div>
-              <span className="text-[10px] font-mono text-zinc-500 uppercase">ENGINE 05</span>
+              <span className="text-label font-mono text-zinc-500 uppercase">ENGINE 05</span>
               <h3 className="text-base font-bold text-zinc-100 mt-1">Muscle Fatigue Map</h3>
               <p className="text-xs text-zinc-400 mt-2 leading-relaxed flex-1">
                 18-muscle volumetric fatigue distribution model with Unified Daily Health Scorecard integrating sleep quality and training strain.
               </p>
-              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-[11px] font-mono text-zinc-400">
+              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-label font-mono text-zinc-400">
                 <span>Biological Recovery</span>
                 <span className="text-accent font-bold">ACTIVE</span>
               </div>
@@ -474,12 +474,12 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
               <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/30 text-accent flex items-center justify-center mb-4">
                 <Bot className="w-5 h-5" />
               </div>
-              <span className="text-[10px] font-mono text-zinc-500 uppercase">ENGINE 06</span>
+              <span className="text-label font-mono text-zinc-500 uppercase">ENGINE 06</span>
               <h3 className="text-base font-bold text-zinc-100 mt-1">AI Athletic Trainer</h3>
               <p className="text-xs text-zinc-400 mt-2 leading-relaxed flex-1">
                 Real-time exercise analysis, fatigue adaptation, form cues, and video guidance grounded in exercise physiology.
               </p>
-              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-[11px] font-mono text-zinc-400">
+              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-label font-mono text-zinc-400">
                 <span>Grounded Guidance</span>
                 <span className="text-accent font-bold">ACTIVE</span>
               </div>
@@ -490,12 +490,12 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
               <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/30 text-accent flex items-center justify-center mb-4">
                 <Scale className="w-5 h-5" />
               </div>
-              <span className="text-[10px] font-mono text-zinc-500 uppercase">ENGINE 07</span>
+              <span className="text-label font-mono text-zinc-500 uppercase">ENGINE 07</span>
               <h3 className="text-base font-bold text-zinc-100 mt-1">Silhouette Scanner</h3>
               <p className="text-xs text-zinc-400 mt-2 leading-relaxed flex-1">
                 Body metrics ledger and silhouette scanner tracking waist, chest, biceps, and body fat percentage trends.
               </p>
-              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-[11px] font-mono text-zinc-400">
+              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-label font-mono text-zinc-400">
                 <span>Circumference Ledger</span>
                 <span className="text-accent font-bold">ACTIVE</span>
               </div>
@@ -506,12 +506,12 @@ export const LandingPageView: React.FC<LandingPageProps> = ({
               <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/30 text-accent flex items-center justify-center mb-4">
                 <FileSpreadsheet className="w-5 h-5" />
               </div>
-              <span className="text-[10px] font-mono text-zinc-500 uppercase">ENGINE 08</span>
+              <span className="text-label font-mono text-zinc-500 uppercase">ENGINE 08</span>
               <h3 className="text-base font-bold text-zinc-100 mt-1">Spreadsheet Importer</h3>
               <p className="text-xs text-zinc-400 mt-2 leading-relaxed flex-1">
                 Drop your existing Google Sheets or Excel routines. Automatically parses splits, rep ranges, rest intervals, and exercise rosters.
               </p>
-              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-[11px] font-mono text-zinc-400">
+              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-label font-mono text-zinc-400">
                 <span>PPL / 531 / Custom</span>
                 <span className="text-accent font-bold">ACTIVE</span>
               </div>

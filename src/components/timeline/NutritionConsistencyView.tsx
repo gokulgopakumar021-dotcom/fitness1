@@ -498,7 +498,7 @@ export const NutritionConsistencyView: React.FC<NutritionConsistencyViewProps> =
                       >
                         <Dumbbell className="w-3 h-3" />
                         <span>P: {day.protein.actual}g</span>
-                        <span className="text-[10px] opacity-80">
+                        <span className="text-label opacity-80">
                           ({day.protein.percentDelta > 0 ? '+' : ''}{day.protein.percentDelta}%)
                         </span>
                       </span>
@@ -514,7 +514,7 @@ export const NutritionConsistencyView: React.FC<NutritionConsistencyViewProps> =
                       >
                         <Wheat className="w-3 h-3" />
                         <span>C: {day.carbs.actual}g</span>
-                        <span className="text-[10px] opacity-80">
+                        <span className="text-label opacity-80">
                           ({day.carbs.percentDelta > 0 ? '+' : ''}{day.carbs.percentDelta}%)
                         </span>
                       </span>
@@ -530,7 +530,7 @@ export const NutritionConsistencyView: React.FC<NutritionConsistencyViewProps> =
                       >
                         <Droplet className="w-3 h-3" />
                         <span>F: {day.fat.actual}g</span>
-                        <span className="text-[10px] opacity-80">
+                        <span className="text-label opacity-80">
                           ({day.fat.percentDelta > 0 ? '+' : ''}{day.fat.percentDelta}%)
                         </span>
                       </span>

@@ -33,7 +33,7 @@ const ResultRow: React.FC<{ video: ExerciseVideo; onOpen: (v: ExerciseVideo) => 
           {tags.length > 0 && (
             <span className="mt-1 flex flex-wrap gap-1">
               {tags.map((t) => (
-                <span key={t} className="px-1.5 py-0.5 rounded-md bg-canvas border border-line text-[11px] text-zinc-400">
+                <span key={t} className="px-1.5 py-0.5 rounded-md bg-canvas border border-line text-label text-zinc-400">
                   {t}
                 </span>
               ))}

@@ -357,7 +357,7 @@ export const HydrationPacingAlert: React.FC<HydrationPacingAlertProps> = ({
                   <span className="text-xs font-mono font-bold uppercase tracking-wider">
                     {isSeverelyBehind ? 'Hydration Lag Alert' : 'Behind Hourly Hydration Pace'}
                   </span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black/40 border border-white/10 text-white">
+                  <span className="text-label font-mono px-2 py-0.5 rounded-full bg-black/40 border border-white/10 text-white">
                     {currentFormattedTime}
                   </span>
                 </div>
@@ -369,7 +369,7 @@ export const HydrationPacingAlert: React.FC<HydrationPacingAlertProps> = ({
                   </strong>{' '}
                   behind your hourly schedule ({unit === 'oz' ? `${currentOz}/${expectedIntakeOz} oz` : `${currentWaterMl}/${expectedIntakeMl} ml`} expected by now).
                 </p>
-                <p className="text-[11px] font-mono text-[var(--text-muted)] mt-0.5">
+                <p className="text-label font-mono text-[var(--text-muted)] mt-0.5">
                   Drink a glass to maintain blood flow, intra-muscular volume, and lifting stamina.
                 </p>
               </div>
@@ -457,7 +457,7 @@ export const HydrationPacingAlert: React.FC<HydrationPacingAlertProps> = ({
                   Hourly Hydration Pacing
                 </span>
                 <span
-                  className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold border ${
+                  className={`text-label font-mono px-2 py-0.5 rounded-full font-bold border ${
                     isBehindPace
                       ? 'bg-amber-500/15 text-amber-400 border-amber-400/30'
                       : isOnPace
@@ -472,12 +472,12 @@ export const HydrationPacingAlert: React.FC<HydrationPacingAlertProps> = ({
                     : `Ahead (+${unit === 'oz' ? Math.abs(deficitOz) + ' oz' : Math.abs(deficitMl) + ' ml'})`}
                 </span>
               </div>
-              <p className="text-[11px] font-mono text-[var(--text-muted)]">
+              <p className="text-label font-mono text-[var(--text-muted)]">
                 Target rate: ≈ {unit === 'oz' ? `${hourlyRateOz.toFixed(1)} fl oz` : `${Math.round(hourlyRateMl)} ml`} / hour (between {wakeHour}:00 and {sleepHour}:00)
               </p>
 
               {/* Smart Alerts Active Configuration Tags */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px] font-mono">
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 text-label font-mono">
                 <span className="px-2 py-0.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-card)] text-[var(--text-muted)] flex items-center gap-1">
                   <Globe className="w-3 h-3 text-sky-400" />
                   <span>{smartConfig.timeZone.split('/').pop()?.replace(/_/g, ' ') || smartConfig.timeZone}</span>
@@ -567,7 +567,7 @@ export const HydrationPacingAlert: React.FC<HydrationPacingAlertProps> = ({
 
         {/* Hourly Pacing Visual Gauge */}
         <div className="space-y-1 pt-1">
-          <div className="flex items-center justify-between text-[10px] font-mono text-[var(--text-muted)]">
+          <div className="flex items-center justify-between text-label font-mono text-[var(--text-muted)]">
             <span>{wakeHour}:00 (Wake)</span>
             <span>
               Expected by {currentFormattedTime}:{' '}
@@ -601,7 +601,7 @@ export const HydrationPacingAlert: React.FC<HydrationPacingAlertProps> = ({
             />
           </div>
 
-          <div className="flex justify-between text-[10px] font-mono">
+          <div className="flex justify-between text-label font-mono">
             <span className="text-[var(--text-muted)]">
               Logged: {unit === 'oz' ? `${currentOz} oz` : `${currentWaterMl} ml`}
             </span>
@@ -631,7 +631,7 @@ export const HydrationPacingAlert: React.FC<HydrationPacingAlertProps> = ({
                 <Bell className="w-3.5 h-3.5 text-sky-400" />
                 <span>Hydration Alert &amp; Push Notification Scheduler</span>
               </span>
-              <span className="text-[10px] text-[var(--text-muted)]">
+              <span className="text-label text-[var(--text-muted)]">
                 Status:{' '}
                 <strong
                   className={
@@ -649,7 +649,7 @@ export const HydrationPacingAlert: React.FC<HydrationPacingAlertProps> = ({
 
             {/* Notification Permission Banner if not yet granted */}
             {notificationPermission !== 'granted' && (
-              <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-400/20 text-[11px] text-[var(--text-secondary)] space-y-2">
+              <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-400/20 text-label text-[var(--text-secondary)] space-y-2">
                 <p>
                   To receive background hourly alerts on your desktop or phone when you lag behind target, grant notification permission:
                 </p>

@@ -1,38 +1,99 @@
 @import "tailwindcss";
 
 /* ------------------------------------------------------------------
-   IRON LOG AI DESIGN SYSTEM
+   IRON LOG AI DESIGN SYSTEM: "Training Floor"
    Theme-aware tokens. The CSS variables below switch between the dark
-   and light themes (ThemeContext toggles `.dark` / `.light` on <html>).
-   Tailwind token utilities (bg-surface, border-line, text-accent ...)
-   read these variables, so every redesigned component follows the theme.
+   (Charcoal) and light (Bone) themes (ThemeContext toggles `.dark` /
+   `.light` on <html>). Tailwind token utilities (bg-surface,
+   border-line, text-accent ...) read these variables, so every
+   redesigned component follows the theme.
+
+   Contrast: every text/surface pairing below is asserted by
+   src/test/designTokens.contrast.test.ts (WCAG AA, 4.5:1 for text,
+   3:1 for chart and UI graphics). Change a value, run `npm test`.
 ------------------------------------------------------------------- */
+
+/* Self-hosted fonts (public/fonts, SIL OFL; see licenses/). font-display: swap keeps text visible while they load.
+   Inter + JetBrains Mono are variable fonts. Inter's latin-ext file is only fetched when a page uses a glyph from it
+   (for example the rupee sign). */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/inter-latin-var.woff2') format('woff2-variations'), url('/fonts/inter-latin-var.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/inter-latin-ext-var.woff2') format('woff2-variations'), url('/fonts/inter-latin-ext-var.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/barlow-condensed-latin-600.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/barlow-condensed-latin-700.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-latin-var.woff2') format('woff2-variations'), url('/fonts/jetbrains-mono-latin-var.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Dark theme: Charcoal */
 :root,
 .dark {
-  --bg-canvas: #050505;
-  --bg-surface: #111315;
-  --bg-surface-elevated: #191d1f;
-  --bg-surface-3: #22272a;
-  --bg-subtle: #0a0b0c;
-  --border-card: rgba(255, 255, 255, 0.08);
-  --border-card-hover: rgba(255, 255, 255, 0.18);
+  --bg-canvas: #0b0c0a;
+  --bg-surface: #151613;
+  --bg-surface-elevated: #1e201b;
+  --bg-surface-3: #272922;
+  --bg-subtle: #101110;
+  --border-card: rgba(242, 241, 234, 0.08);
+  --border-card-hover: rgba(242, 241, 234, 0.18);
   --card-shadow: none;
   --card-shadow-hover: none;
-  --text-primary: #f8fafc;
-  --text-secondary: #a6adb2;
-  --text-muted: #80888d;
-  --header-bg: rgba(5, 5, 5, 0.88);
-  --sidebar-bg: #070808;
-  --input-bg: #0b0c0d;
-  --input-border: rgba(255, 255, 255, 0.1);
-  --chip-bg: rgba(255, 255, 255, 0.06);
+  /* Borderless surface treatment used by <Card>: a hairline ring at about half the weight of a border */
+  --surface-shadow: 0 0 0 1px rgba(242, 241, 234, 0.05);
+  --text-primary: #f2f1ea;
+  --text-secondary: #a9aba0;
+  --text-muted: #8e9186;
+  --header-bg: rgba(11, 12, 10, 0.88);
+  --sidebar-bg: #0e0f0d;
+  --input-bg: #0f100e;
+  --input-border: rgba(242, 241, 234, 0.12);
+  --chip-bg: rgba(242, 241, 234, 0.06);
   --accent-volt: #8bf909;
-  --accent-volt-contrast: #000000;
+  --accent-volt-contrast: #0b0c0a;
   --accent-text: #8bf909;
 
   --accent: #8bf909;
   --accent-hover: #a2ff33;
-  --accent-ink: #050505;
+  --accent-ink: #0b0c0a;
+  /* Primary button: volt with ink text on dark */
+  --btn-primary-bg: #8bf909;
+  --btn-primary-bg-hover: #a2ff33;
+  --btn-primary-ink: #0b0c0a;
+  /* Decorative volt (highlights, markers). Always pair with ink text, never use as text colour on light. */
+  --accent-fill: #8bf909;
+  --accent-fill-ink: #0b0c0a;
+
   --success: #34d399;
   --warning: #fbbf24;
   --danger: #f87171;
@@ -42,85 +103,120 @@
 
   /* Chart palette: series 1 follows the brand accent */
   --chart-1: #8bf909;
-  --chart-2: #38bdf8;
-  --chart-3: #c084fc;
-  --chart-4: #fb923c;
+  --chart-2: #5ba3e0;
+  --chart-3: #9d86de;
+  --chart-4: #e8974a;
   --chart-5: #34d399;
-  --chart-grid: rgba(255, 255, 255, 0.07);
-  --chart-axis: #80888d;
-  --chart-ring: #111315;
+  --chart-grid: rgba(242, 241, 234, 0.07);
+  --chart-axis: #8e9186;
+  --chart-ring: #151613;
+
+  /* Muscle readiness scale (recovery map) */
+  --readiness-fresh: #8bf909;
+  --readiness-moderate: #f5c542;
+  --readiness-fatigued: #f0605d;
+  --readiness-none: #8a8d82;
+
+  /* Warm neutral ramp. Replaces Tailwind's cool zinc so text-zinc-* / bg-zinc-* utilities pick up the Charcoal tone. */
+  --color-zinc-50: #f7f6f1;
+  --color-zinc-100: #f2f1ea;
+  --color-zinc-200: #deddd4;
+  --color-zinc-300: #c6c5bb;
+  --color-zinc-400: #a9aba0;
+  --color-zinc-500: #8e9186;
+  --color-zinc-600: #5f6258;
+  --color-zinc-700: #41433c;
+  --color-zinc-800: #2a2c26;
+  --color-zinc-900: #1e201b;
+  --color-zinc-950: #151613;
 }
 
+/* Light theme: Bone */
 .light {
-  --bg-canvas: #f2f4f8;
+  --bg-canvas: #f4f2ec;
   --bg-surface: #ffffff;
-  --bg-surface-elevated: #f8fafc;
-  --bg-surface-3: #e9edf4;
-  --bg-subtle: #f1f4f9;
-  --border-card: rgba(15, 23, 42, 0.1);
-  --border-card-hover: rgba(15, 23, 42, 0.22);
-  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --card-shadow-hover: 0 6px 20px -6px rgba(15, 23, 42, 0.12);
-  --text-primary: #090d16;
-  --text-secondary: #334155;
-  --text-muted: #64748b;
-  --header-bg: rgba(255, 255, 255, 0.92);
-  --sidebar-bg: #ffffff;
-  --input-bg: #f8fafc;
-  --input-border: rgba(15, 23, 42, 0.14);
-  --chip-bg: rgba(15, 23, 42, 0.05);
+  --bg-surface-elevated: #f7f5ef;
+  --bg-surface-3: #ece9e1;
+  --bg-subtle: #f0eee7;
+  --border-card: rgba(14, 15, 12, 0.1);
+  --border-card-hover: rgba(14, 15, 12, 0.22);
+  --card-shadow: 0 1px 2px rgba(14, 15, 12, 0.05);
+  --card-shadow-hover: 0 6px 20px -6px rgba(14, 15, 12, 0.12);
+  --surface-shadow: 0 1px 2px rgba(14, 15, 12, 0.05), 0 0 0 1px rgba(14, 15, 12, 0.04);
+  --text-primary: #0e0f0c;
+  --text-secondary: #4a4d45;
+  --text-muted: #656860;
+  --header-bg: rgba(244, 242, 236, 0.92);
+  --sidebar-bg: #faf9f5;
+  --input-bg: #fbfaf6;
+  --input-border: rgba(14, 15, 12, 0.16);
+  --chip-bg: rgba(14, 15, 12, 0.05);
   --accent-volt: #8bf909;
-  --accent-volt-contrast: #000000;
-  --accent-text: #15803d;
+  --accent-volt-contrast: #0e0f0c;
+  --accent-text: #3f6212;
 
-  --accent: #4d7c0f;
-  --accent-hover: #3f6212;
+  /* Light accent is text-safe olive. Volt (#8bf909) is only 1.3:1 on Bone, so it is never used as text or a lone indicator. */
+  --accent: #3f6212;
+  --accent-hover: #345010;
   --accent-ink: #ffffff;
-  --success: #059669;
-  --warning: #b45309;
-  --danger: #dc2626;
+  /* Primary button: ink with Bone text on light */
+  --btn-primary-bg: #0e0f0c;
+  --btn-primary-bg-hover: #2a2c26;
+  --btn-primary-ink: #f4f2ec;
+  --accent-fill: #8bf909;
+  --accent-fill-ink: #0e0f0c;
+
+  --success: #047857;
+  --warning: #a14a08;
+  --danger: #c81e1e;
   --info: #0369a1;
 
-  --overlay: rgba(15, 23, 42, 0.45);
+  --overlay: rgba(14, 15, 12, 0.45);
 
   --chart-1: #4d7c0f;
-  --chart-2: #0284c7;
-  --chart-3: #7c3aed;
-  --chart-4: #c2410c;
-  --chart-5: #059669;
-  --chart-grid: rgba(15, 23, 42, 0.08);
-  --chart-axis: #64748b;
+  --chart-2: #2f6fb0;
+  --chart-3: #6f54c0;
+  --chart-4: #b45f1a;
+  --chart-5: #047857;
+  --chart-grid: rgba(14, 15, 12, 0.08);
+  --chart-axis: #656860;
   --chart-ring: #ffffff;
 
-  /* Flip the neutral ramp so existing zinc text/surfaces stay readable */
-  --color-white: #0b1220;
-  --color-zinc-50: #0b1220;
-  --color-zinc-100: #0f172a;
-  --color-zinc-200: #1e293b;
-  --color-zinc-300: #334155;
-  --color-zinc-400: #475569;
-  --color-zinc-500: #64748b;
-  --color-zinc-600: #94a3b8;
-  --color-zinc-700: #cbd5e1;
-  --color-zinc-800: #e2e8f0;
-  --color-zinc-900: #f1f5f9;
-  --color-zinc-950: #f8fafc;
+  --readiness-fresh: #4d7c0f;
+  --readiness-moderate: #a16207;
+  --readiness-fatigued: #c81e1e;
+  --readiness-none: #7a7d73;
+
+  /* Flip the neutral ramp so existing zinc text/surfaces stay readable (warm, matches Bone) */
+  --color-white: #0e0f0c;
+  --color-zinc-50: #0e0f0c;
+  --color-zinc-100: #171814;
+  --color-zinc-200: #262822;
+  --color-zinc-300: #3d3f38;
+  --color-zinc-400: #4a4d45;
+  --color-zinc-500: #656860;
+  --color-zinc-600: #8a8d82;
+  --color-zinc-700: #cfcbbf;
+  --color-zinc-800: #e3e0d6;
+  --color-zinc-900: #eeebe3;
+  --color-zinc-950: #f7f5ef;
 
   /* Deepen accent-family text colours for contrast on light surfaces */
-  --color-lime-300: #4d7c0f;
-  --color-lime-400: #4d7c0f;
-  --color-lime-500: #3f6212;
+  --color-lime-300: #3f6212;
+  --color-lime-400: #3f6212;
+  --color-lime-500: #345010;
   --color-sky-300: #0369a1;
-  --color-sky-400: #0284c7;
-  --color-amber-300: #b45309;
-  --color-amber-400: #b45309;
-  --color-rose-400: #e11d48;
-  --color-red-400: #dc2626;
-  --color-emerald-400: #059669;
+  --color-sky-400: #0369a1;
+  --color-amber-300: #a14a08;
+  --color-amber-400: #a14a08;
+  --color-rose-400: #c81e1e;
+  --color-red-400: #c81e1e;
+  --color-emerald-400: #047857;
 }
 
 @theme inline {
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-canvas: var(--bg-canvas);
@@ -133,6 +229,12 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-ink: var(--accent-ink);
+  --color-accent-fill: var(--accent-fill);
+  --color-accent-fill-ink: var(--accent-fill-ink);
+
+  --color-primary: var(--btn-primary-bg);
+  --color-primary-hover: var(--btn-primary-bg-hover);
+  --color-primary-ink: var(--btn-primary-ink);
 
   --color-success: var(--success);
   --color-warning: var(--warning);
@@ -145,6 +247,8 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+
+  --shadow-surface: var(--surface-shadow);
 }
 
 /* Shape and type tokens. `static` so plain-CSS var() users always get them. */
@@ -153,8 +257,8 @@
   --radius-control: 0.75rem; /* buttons, inputs, nested sub-surfaces */
   --radius-sheet: 1.5rem;    /* mobile bottom-sheet top corners */
 
-  /* 11px micro-label; replaces scattered text-[11px] */
-  --text-label: 0.6875rem;
+  /* 12px micro-label floor. Replaces every former text-[9px] / [10px] / [11px]. Nothing in the app sets text below this. */
+  --text-label: 0.75rem;
   --text-label--line-height: 1rem;
 }
 
@@ -186,7 +290,6 @@
     color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
-    font-feature-settings: 'cv11', 'ss01';
     transition: background-color 0.2s ease, color 0.2s ease;
   }
 
@@ -287,6 +390,14 @@
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border-card-hover); border-radius: 9999px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+/* Minimum 44px touch target on touch devices. Small (36px) controls keep their compact look with a mouse and grow on coarse pointers. */
+@media (pointer: coarse) {
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
 
 /* Touch feedback */
 .touch-press {

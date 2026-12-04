@@ -13,9 +13,9 @@ interface Props {
 export const SectionHeading: React.FC<Props> = ({ title, description, action, className, level = 2 }) => {
   const H = level === 2 ? 'h2' : 'h3';
   return (
-    <div className={cn('flex items-end justify-between gap-3 mb-3', className)}>
+    <div className={cn('flex items-end justify-between gap-3 mb-4', className)}>
       <div className="min-w-0">
-        <H className="text-base font-semibold text-white tracking-tight">{title}</H>
+        <H className="font-display text-xl font-semibold text-white tracking-tight">{title}</H>
         {description && <p className="text-xs text-zinc-400 mt-0.5">{description}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}

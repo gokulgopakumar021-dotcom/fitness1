@@ -93,7 +93,7 @@ export const BluetoothGadgetModal: React.FC = () => {
               {/* Heart Rate Display */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
                 <div className="p-3 bg-surface-2 border border-line rounded-xl">
-                  <div className="text-[11px] font-mono tracking-wide text-white/50 flex items-center gap-1.5">
+                  <div className="text-label font-mono tracking-wide text-white/50 flex items-center gap-1.5">
                     <Heart className="w-3.5 h-3.5 text-danger fill-danger animate-pulse" />
                     <span>Heart Rate</span>
                   </div>
@@ -104,20 +104,20 @@ export const BluetoothGadgetModal: React.FC = () => {
                 </div>
 
                 <div className="p-3 bg-surface-2 border border-line rounded-xl">
-                  <div className="text-[11px] font-mono tracking-wide text-white/50 flex items-center gap-1.5">
+                  <div className="text-label font-mono tracking-wide text-white/50 flex items-center gap-1.5">
                     <Activity className="w-3.5 h-3.5 text-accent" />
                     <span>Training Zone</span>
                   </div>
                   <div className="text-base sm:text-lg font-bold font-mono text-accent mt-1 truncate">
                     Zone {currentZone.zone}
                   </div>
-                  <div className="text-[11px] text-white/50 truncate">
+                  <div className="text-label text-white/50 truncate">
                     {currentZone.name.split(':')[1] || currentZone.name}
                   </div>
                 </div>
 
                 <div className="p-3 bg-surface-2 border border-line rounded-xl col-span-2 sm:col-span-1">
-                  <div className="text-[11px] font-mono tracking-wide text-white/50 flex items-center gap-1.5">
+                  <div className="text-label font-mono tracking-wide text-white/50 flex items-center gap-1.5">
                     <Flame className="w-3.5 h-3.5 text-warning" />
                     <span>Active Burn</span>
                   </div>
@@ -131,7 +131,7 @@ export const BluetoothGadgetModal: React.FC = () => {
               {/* Heart Rate Sparkline */}
               {heartRateHistory.length > 5 && (
                 <div className="pt-2">
-                  <div className="text-[11px] font-mono text-white/50 mb-1.5 flex items-center justify-between">
+                  <div className="text-label font-mono text-white/50 mb-1.5 flex items-center justify-between">
                     <span>Live 60s BPM Stream</span>
                     <span className="text-accent font-bold">{liveHeartRate} BPM</span>
                   </div>
@@ -154,7 +154,7 @@ export const BluetoothGadgetModal: React.FC = () => {
               {/* Simulated Exertion Controls */}
               {isSimulated && (
                 <div className="pt-3 border-t border-line space-y-2">
-                  <span className="text-[11px] font-mono text-white/50 tracking-wide font-semibold">
+                  <span className="text-label font-mono text-white/50 tracking-wide font-semibold">
                     Simulate Workout Exertion:
                   </span>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -215,7 +215,7 @@ export const BluetoothGadgetModal: React.FC = () => {
               </div>
 
               {!isSupported && (
-                <div className="mt-2 p-2.5 bg-warning/10 border border-warning/20 rounded-lg text-[11px] text-warning flex items-center gap-2">
+                <div className="mt-2 p-2.5 bg-warning/10 border border-warning/20 rounded-lg text-label text-warning flex items-center gap-2">
                   <Info className="w-4 h-4 shrink-0 text-warning" />
                   <span>
                     Your current browser does not expose native Web Bluetooth (requires Chrome/Edge or Android). You can use the Virtual BLE Simulator above to experience live heart rate features!
@@ -226,7 +226,7 @@ export const BluetoothGadgetModal: React.FC = () => {
 
             {/* Compatible Gadgets Breakdown */}
             <div className="space-y-2">
-              <span className="text-[11px] font-mono text-white/50 tracking-wide font-semibold">
+              <span className="text-label font-mono text-white/50 tracking-wide font-semibold">
                 Tested &amp; Compatible Gadgets:
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -235,7 +235,7 @@ export const BluetoothGadgetModal: React.FC = () => {
                     <CheckCircle2 className="w-3.5 h-3.5 text-accent" />
                     <span>Chest Strap Monitors</span>
                   </div>
-                  <p className="text-[11px] text-white/50">
+                  <p className="text-label text-white/50">
                     Polar H10, H9, Garmin HRM-Pro, Wahoo TICKR, CooSpo H6
                   </p>
                 </div>
@@ -245,7 +245,7 @@ export const BluetoothGadgetModal: React.FC = () => {
                     <CheckCircle2 className="w-3.5 h-3.5 text-accent" />
                     <span>Optical Bands &amp; Watches</span>
                   </div>
-                  <p className="text-[11px] text-white/50">
+                  <p className="text-label text-white/50">
                     Scosche Rhythm+, Whoop 4.0, Apple Watch &amp; Galaxy Watch (via BLE HR broadcast)
                   </p>
                 </div>
@@ -256,7 +256,7 @@ export const BluetoothGadgetModal: React.FC = () => {
 
         {/* Heart Rate Zones Reference Table */}
         <div className="space-y-2 pt-3 border-t border-line">
-          <span className="text-[11px] font-mono text-white/50 tracking-wide font-semibold">
+          <span className="text-label font-mono text-white/50 tracking-wide font-semibold">
             Target Heart Rate Zones:
           </span>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-xs font-mono">
@@ -269,8 +269,8 @@ export const BluetoothGadgetModal: React.FC = () => {
                     : 'bg-white/[0.02] border-line text-white/50'
                 }`}
               >
-                <div className="font-extrabold text-[11px]">Z{z.zone}</div>
-                <div className="text-[11px] truncate">{z.minPct}-{z.maxPct}%</div>
+                <div className="font-extrabold text-label">Z{z.zone}</div>
+                <div className="text-label truncate">{z.minPct}-{z.maxPct}%</div>
               </div>
             ))}
           </div>

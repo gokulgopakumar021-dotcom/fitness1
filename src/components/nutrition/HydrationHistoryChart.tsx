@@ -85,12 +85,12 @@ const CustomHydrationTooltip = ({
           <span className="font-bold text-white text-sm block">
             {data.dayName}, {data.shortDate}
           </span>
-          <span className="text-[10px] text-[var(--text-muted)]">
+          <span className="text-label text-[var(--text-muted)]">
             {data.isToday ? 'Today' : data.date}
           </span>
         </div>
         {data.isSelected && (
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-400 border border-sky-400/40">
+          <span className="px-2 py-0.5 rounded-full text-label font-bold bg-sky-500/20 text-sky-400 border border-sky-400/40">
             Selected
           </span>
         )}
@@ -103,21 +103,21 @@ const CustomHydrationTooltip = ({
             <span className="text-base font-extrabold text-sky-400 tabular-nums">
               {unit === 'oz' ? `${data.waterOz} fl oz` : `${data.waterMl.toLocaleString()} ml`}
             </span>
-            <span className="text-[10px] text-[var(--text-muted)] block">
+            <span className="text-label text-[var(--text-muted)] block">
               ≈ {unit === 'oz' ? `${data.waterMl.toLocaleString()} ml` : `${data.waterOz} fl oz`} (
               {(data.waterMl / 1000).toFixed(2)} L)
             </span>
           </div>
         </div>
 
-        <div className="flex items-center justify-between text-[11px] pt-1">
+        <div className="flex items-center justify-between text-label pt-1">
           <span className="text-[var(--text-muted)]">Profile Target:</span>
           <span className="text-emerald-400 font-bold">
             {unit === 'oz' ? `${goalOz} fl oz` : `${goalMl.toLocaleString()} ml`}
           </span>
         </div>
 
-        <div className="flex items-center justify-between text-[11px]">
+        <div className="flex items-center justify-between text-label">
           <span className="text-[var(--text-muted)]">Progress:</span>
           <span
             className={`font-bold tabular-nums ${isGoal ? 'text-emerald-400' : 'text-sky-300'}`}
@@ -128,7 +128,7 @@ const CustomHydrationTooltip = ({
       </div>
 
       <div
-        className={`pt-1.5 border-t border-white/10 flex items-center gap-1.5 text-[11px] font-bold ${
+        className={`pt-1.5 border-t border-white/10 flex items-center gap-1.5 text-label font-bold ${
           isGoal ? 'text-emerald-400' : 'text-sky-400'
         }`}
       >
@@ -285,11 +285,11 @@ export const HydrationHistoryChart: React.FC<HydrationHistoryChartProps> = ({
           <div>
             <h4 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
               <span>Last 7 Days Hydration History</span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-400/20">
+              <span className="text-label font-mono px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-400/20">
                 {unit === 'oz' ? 'Fluid Ounces (fl oz)' : 'Milliliters (ml)'}
               </span>
             </h4>
-            <p className="text-[11px] font-mono text-[var(--text-muted)]">
+            <p className="text-label font-mono text-[var(--text-muted)]">
               Target line indicates your recommended intake of{' '}
               <span className="text-emerald-400 font-bold">
                 {unit === 'oz' ? `${goalOz} fl oz` : `${goalMl.toLocaleString()} ml`}
@@ -317,49 +317,49 @@ export const HydrationHistoryChart: React.FC<HydrationHistoryChartProps> = ({
       {/* 7-Day Metric Summary Ribbon */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <div className="p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-card)] space-y-0.5">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+          <span className="text-label font-mono uppercase tracking-wider text-[var(--text-muted)]">
             7-Day Daily Avg
           </span>
           <div className="text-base font-mono font-bold text-[var(--text-primary)] tabular-nums">
             {unit === 'oz' ? `${avgDayOz} oz` : `${avgDayMl.toLocaleString()} ml`}
           </div>
-          <span className="text-[10px] font-mono text-sky-400 block">
+          <span className="text-label font-mono text-sky-400 block">
             {goalMl > 0 ? `${Math.round((avgDayMl / goalMl) * 100)}% of goal` : ''}
           </span>
         </div>
 
         <div className="p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-emerald-500/30 space-y-0.5">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+          <span className="text-label font-mono uppercase tracking-wider text-[var(--text-muted)]">
             Profile Target Line
           </span>
           <div className="text-base font-mono font-bold text-emerald-400 tabular-nums">
             {unit === 'oz' ? `${goalOz} fl oz` : `${goalMl.toLocaleString()} ml`}
           </div>
-          <span className="text-[10px] font-mono text-[var(--text-muted)] block">
+          <span className="text-label font-mono text-[var(--text-muted)] block">
             {weightKg} kg · {trainingDays} sessions/wk
           </span>
         </div>
 
         <div className="p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-card)] space-y-0.5">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+          <span className="text-label font-mono uppercase tracking-wider text-[var(--text-muted)]">
             Goal Hit Rate
           </span>
           <div className="text-base font-mono font-bold text-emerald-400 tabular-nums">
             {daysGoalAchieved} / 7 days
           </div>
-          <span className="text-[10px] font-mono text-[var(--text-muted)] block">
+          <span className="text-label font-mono text-[var(--text-muted)] block">
             {Math.round((daysGoalAchieved / 7) * 100)}% consistency
           </span>
         </div>
 
         <div className="p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-card)] space-y-0.5">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+          <span className="text-label font-mono uppercase tracking-wider text-[var(--text-muted)]">
             Peak Intake
           </span>
           <div className="text-base font-mono font-bold text-volt-adaptive tabular-nums">
             {unit === 'oz' ? `${bestDay.waterOz} oz` : `${bestDay.waterMl.toLocaleString()} ml`}
           </div>
-          <span className="text-[10px] font-mono text-[var(--text-muted)] block">
+          <span className="text-label font-mono text-[var(--text-muted)] block">
             {bestDay.dayName} ({bestDay.shortDate})
           </span>
         </div>
@@ -377,13 +377,13 @@ export const HydrationHistoryChart: React.FC<HydrationHistoryChartProps> = ({
               <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" />
               <span>Goal Met (≥100%)</span>
             </span>
-            <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-bold text-[11px] shadow-sm">
+            <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-bold text-label shadow-sm">
               <span className="w-4 h-0.5 bg-emerald-400 inline-block border-t-2 border-dashed border-emerald-300" />
               <span>Profile Target Line: {activeGoal} {unit}</span>
             </span>
           </div>
 
-          <span className="text-[11px] text-[var(--text-muted)] hidden md:inline">
+          <span className="text-label text-[var(--text-muted)] hidden md:inline">
             Tap any bar to inspect or log that day
           </span>
         </div>
@@ -474,7 +474,7 @@ export const HydrationHistoryChart: React.FC<HydrationHistoryChartProps> = ({
               {days.find((d) => d.isSelected)?.fullDateLabel || selectedDate}
             </span>
             {selectedDate === todayKey && (
-              <span className="px-1.5 py-0.2 rounded text-[10px] bg-sky-500/20 text-sky-400 font-bold">
+              <span className="px-1.5 py-0.2 rounded text-label bg-sky-500/20 text-sky-400 font-bold">
                 Today
               </span>
             )}

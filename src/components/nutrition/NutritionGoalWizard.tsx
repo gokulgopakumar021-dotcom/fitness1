@@ -336,7 +336,7 @@ export const NutritionGoalWizard: React.FC<NutritionGoalWizardProps> = ({
               >
                 <span
                   aria-hidden
-                  className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-semibold ${
+                  className={`w-4 h-4 rounded-full flex items-center justify-center text-label font-semibold ${
                     isCurrent ? 'bg-accent text-accent-ink' : isDone ? 'bg-success text-accent-ink' : 'bg-surface-3 text-zinc-400'
                   }`}
                 >

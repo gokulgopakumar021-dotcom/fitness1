@@ -77,7 +77,7 @@ export const MuscleDetailPanel: React.FC<MuscleDetailPanelProps> = ({ summary, r
               )}
               <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm min-[420px]:grid-cols-2">
                 <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Last trained</dt>
+                  <dt className="text-label font-semibold uppercase tracking-wide text-zinc-400">Last trained</dt>
                   <dd className="text-white">
                     {r.lastTrainedDay ? (
                       <>
@@ -90,12 +90,12 @@ export const MuscleDetailPanel: React.FC<MuscleDetailPanelProps> = ({ summary, r
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Sessions in last 7 days</dt>
+                  <dt className="text-label font-semibold uppercase tracking-wide text-zinc-400">Sessions in last 7 days</dt>
                   <dd className="text-white tabular">{r.currentPeriodSessions}</dd>
                 </div>
                 {r.setsToday > 0 && (
                   <div className="min-[420px]:col-span-2">
-                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Logged today</dt>
+                    <dt className="text-label font-semibold uppercase tracking-wide text-zinc-400">Logged today</dt>
                     <dd className="text-white tabular">
                       {setsText(r.setsToday)} <span className="text-xs text-zinc-400">(today is not part of the 7-day comparison)</span>
                     </dd>
@@ -103,7 +103,7 @@ export const MuscleDetailPanel: React.FC<MuscleDetailPanelProps> = ({ summary, r
                 )}
               </dl>
               <div>
-                <h4 className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Recent exercises (last 7 days)</h4>
+                <h4 className="text-label font-semibold uppercase tracking-wide text-zinc-400">Recent exercises (last 7 days)</h4>
                 {r.recentExercises.length === 0 ? (
                   <p className="text-sm text-zinc-400">None in the last 7 days.</p>
                 ) : (

@@ -5,6 +5,8 @@ export { Badge } from './Badge';
 export { SectionHeading } from './SectionHeading';
 export { PageHeader } from './PageHeader';
 export { MetricCard } from './MetricCard';
+export { StatNumber } from './StatNumber';
+export { Expander } from './Expander';
 export { ProgressBar } from './ProgressBar';
 export { EmptyState } from './EmptyState';
 export { Skeleton } from './Skeleton';

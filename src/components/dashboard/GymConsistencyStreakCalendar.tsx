@@ -277,7 +277,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
                   {stats.currentStreak === 1 ? 'DAY' : 'DAYS'}
                 </span>
               </div>
-              <div className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5">
+              <div className="text-label font-semibold text-zinc-400 flex items-center gap-1.5">
                 {stats.isTrainedToday ? (
                   <span className="text-accent font-bold flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5" /> Trained Today
@@ -383,7 +383,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
               <span className="text-3xl font-nrc font-bold text-white">
                 {stats.monthlyConsistencyRate}%
               </span>
-              <span className="text-[11px] tracking-wide font-mono font-bold text-zinc-400">
+              <span className="text-label tracking-wide font-mono font-bold text-zinc-400">
                 Consistency
               </span>
             </div>
@@ -392,7 +392,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
           {/* RING LEGEND LABELS */}
           <div className="grid grid-cols-3 gap-2 w-full mt-4 text-center">
             <div className="p-2.5 rounded-xl bg-surface-2/60 border border-line">
-              <div className="flex items-center justify-center gap-1.5 text-[11px] font-mono font-bold text-accent">
+              <div className="flex items-center justify-center gap-1.5 text-label font-mono font-bold text-accent">
                 <span className="w-2 h-2 rounded-full bg-accent" />
                 <span>Habit</span>
               </div>
@@ -401,7 +401,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
               </span>
             </div>
             <div className="p-2.5 rounded-xl bg-surface-2/60 border border-line">
-              <div className="flex items-center justify-center gap-1.5 text-[11px] font-mono font-bold text-chart-2">
+              <div className="flex items-center justify-center gap-1.5 text-label font-mono font-bold text-chart-2">
                 <span className="w-2 h-2 rounded-full bg-chart-2" />
                 <span>Time</span>
               </div>
@@ -410,7 +410,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
               </span>
             </div>
             <div className="p-2.5 rounded-xl bg-surface-2/60 border border-line">
-              <div className="flex items-center justify-center gap-1.5 text-[11px] font-mono font-bold text-danger">
+              <div className="flex items-center justify-center gap-1.5 text-label font-mono font-bold text-danger">
                 <span className="w-2 h-2 rounded-full bg-danger" />
                 <span>Volume</span>
               </div>
@@ -434,7 +434,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
               </span>
               <span className="text-xs font-mono text-zinc-500 ml-1">days</span>
             </div>
-            <span className="text-[11px] text-zinc-400">
+            <span className="text-label text-zinc-400">
               {stats.currentStreak >= 7 ? 'Elite consistency momentum' : 'Reach 7 days for Iron Week'}
             </span>
           </div>
@@ -450,7 +450,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
               </span>
               <span className="text-xs font-mono text-zinc-500 ml-1">days</span>
             </div>
-            <span className="text-[11px] text-zinc-400">All-time uninterrupted record</span>
+            <span className="text-label text-zinc-400">All-time uninterrupted record</span>
           </div>
 
           <div className="p-4 bg-canvas/80 border border-line rounded-2xl flex flex-col justify-between">
@@ -464,7 +464,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
               </span>
               <span className="text-xs font-mono text-zinc-500 ml-1">logged</span>
             </div>
-            <span className="text-[11px] text-zinc-400">Archived workouts in ledger</span>
+            <span className="text-label text-zinc-400">Archived workouts in ledger</span>
           </div>
 
           <div className="p-4 bg-canvas/80 border border-line rounded-2xl flex flex-col justify-between">
@@ -478,7 +478,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
               </span>
               <span className="text-xs font-mono text-zinc-500 ml-1">days / wk</span>
             </div>
-            <span className="text-[11px] text-zinc-400">Target frequency in active split</span>
+            <span className="text-label text-zinc-400">Target frequency in active split</span>
           </div>
         </div>
       </div>
@@ -486,10 +486,10 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
       {/* RECENT 14-DAY ACTIVITY TRAIL STRIP */}
       <div className="p-4 bg-canvas/80 rounded-2xl border border-line space-y-2.5">
         <div className="flex items-center justify-between text-xs">
-          <span className="font-mono text-zinc-400 font-bold tracking-wide text-[11px]">
+          <span className="font-mono text-zinc-400 font-bold tracking-wide text-label">
             14-Day Activity Trail
           </span>
-          <span className="text-[11px] text-zinc-500 font-mono">
+          <span className="text-label text-zinc-500 font-mono">
             {recent14Days.filter((d) => d.hasWorkout).length} / 14 Days Active
           </span>
         </div>
@@ -506,7 +506,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
                   : 'bg-canvas/80 border-line text-zinc-600'
               }`}
             >
-              <span className="text-[11px] font-mono ">{d.dayName}</span>
+              <span className="text-label font-mono ">{d.dayName}</span>
               <span className="text-xs font-mono font-bold mt-0.5">{d.dayNum}</span>
               <div className="mt-1">
                 {d.hasWorkout ? (
@@ -554,7 +554,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
         </div>
 
         {/* WEEKDAY HEADERS */}
-        <div className="grid grid-cols-7 gap-1 text-center font-mono text-[11px] text-zinc-500 font-bold py-1 border-b border-line">
+        <div className="grid grid-cols-7 gap-1 text-center font-mono text-label text-zinc-500 font-bold py-1 border-b border-line">
           <span>Mon</span>
           <span>Tue</span>
           <span>Wed</span>
@@ -612,11 +612,11 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
                 </div>
 
                 {cell.hasWorkout ? (
-                  <div className="text-[11px] font-mono text-accent/90 truncate font-semibold">
+                  <div className="text-label font-mono text-accent/90 truncate font-semibold">
                     {cell.sessions[0]?.dayName?.replace(/^(Day \d+ — |Day \d+ - )/i, '') || 'Trained'}
                   </div>
                 ) : cell.isToday ? (
-                  <div className="text-[11px] font-mono text-zinc-500 tracking-tighter">
+                  <div className="text-label font-mono text-zinc-500 tracking-tighter">
                     Today
                   </div>
                 ) : (
@@ -655,7 +655,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
                   >
                     <div>
                       <span className="font-bold text-white text-sm block">{s.dayName}</span>
-                      <span className="text-zinc-400 text-[11px]">
+                      <span className="text-zinc-400 text-label">
                         {s.exercises.length} Exercises · {s.exercises.flatMap((e) => e.sets).filter((st) => st.completed).length} Working Sets
                       </span>
                     </div>
@@ -704,7 +704,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
                 >
                   {m.title}
                 </span>
-                <span className="text-[11px] text-zinc-500 block">{m.desc}</span>
+                <span className="text-label text-zinc-500 block">{m.desc}</span>
               </div>
             </div>
           ))}
@@ -721,7 +721,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
             <span className="font-bold text-white block">
               Coach Iron Discipline Rule:
             </span>
-            <span className="text-zinc-400 text-[11px]">
+            <span className="text-zinc-400 text-label">
               &quot;Never miss twice. A 20-minute session or active recovery counts toward the habit. Guard your streak.&quot;
             </span>
           </div>

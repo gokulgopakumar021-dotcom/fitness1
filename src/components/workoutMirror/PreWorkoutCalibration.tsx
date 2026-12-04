@@ -410,16 +410,16 @@ export const PreWorkoutCalibration: React.FC<PreWorkoutCalibrationProps> = ({
             </div>
 
             {/* Precision Grid Crosshair Ticks at Intersections */}
-            <div className="absolute top-1/3 left-1/3 -translate-x-1/2 -translate-y-1/2 text-cyan-400/50 text-[10px]">
+            <div className="absolute top-1/3 left-1/3 -translate-x-1/2 -translate-y-1/2 text-cyan-400/50 text-label">
               +
             </div>
-            <div className="absolute top-1/3 left-2/3 -translate-x-1/2 -translate-y-1/2 text-cyan-400/50 text-[10px]">
+            <div className="absolute top-1/3 left-2/3 -translate-x-1/2 -translate-y-1/2 text-cyan-400/50 text-label">
               +
             </div>
-            <div className="absolute top-2/3 left-1/3 -translate-x-1/2 -translate-y-1/2 text-cyan-400/50 text-[10px]">
+            <div className="absolute top-2/3 left-1/3 -translate-x-1/2 -translate-y-1/2 text-cyan-400/50 text-label">
               +
             </div>
-            <div className="absolute top-2/3 left-2/3 -translate-x-1/2 -translate-y-1/2 text-cyan-400/50 text-[10px]">
+            <div className="absolute top-2/3 left-2/3 -translate-x-1/2 -translate-y-1/2 text-cyan-400/50 text-label">
               +
             </div>
 
@@ -434,17 +434,17 @@ export const PreWorkoutCalibration: React.FC<PreWorkoutCalibrationProps> = ({
             />
 
             {/* Horizontal Alignment Guides */}
-            <div className="absolute top-[18%] inset-x-8 border-b border-dashed border-cyan-400/30 flex items-center justify-between text-[9px] font-mono text-cyan-300/60 px-2">
+            <div className="absolute top-[18%] inset-x-8 border-b border-dashed border-cyan-400/30 flex items-center justify-between text-label font-mono text-cyan-300/60 px-2">
               <span>{isFloorExercise ? 'SHOULDER PLANE' : 'HEAD PLANE'}</span>
               <span>Y: 18%</span>
             </div>
 
-            <div className="absolute top-[52%] inset-x-8 border-b border-dashed border-cyan-400/30 flex items-center justify-between text-[9px] font-mono text-cyan-300/60 px-2">
+            <div className="absolute top-[52%] inset-x-8 border-b border-dashed border-cyan-400/30 flex items-center justify-between text-label font-mono text-cyan-300/60 px-2">
               <span>HIP HINGE PLANE</span>
               <span>Y: 52%</span>
             </div>
 
-            <div className="absolute bottom-[14%] inset-x-8 border-b border-dashed border-cyan-400/30 flex items-center justify-between text-[9px] font-mono text-cyan-300/60 px-2">
+            <div className="absolute bottom-[14%] inset-x-8 border-b border-dashed border-cyan-400/30 flex items-center justify-between text-label font-mono text-cyan-300/60 px-2">
               <span>FOOT CONTACT PLANE</span>
               <span>Y: 86%</span>
             </div>
@@ -470,7 +470,7 @@ export const PreWorkoutCalibration: React.FC<PreWorkoutCalibrationProps> = ({
               )}
             >
               <Target className="w-5 h-5 mb-1 animate-pulse" />
-              <span className="text-[10px] font-mono uppercase tracking-wider">
+              <span className="text-label font-mono uppercase tracking-wider">
                 {isFloorExercise ? 'Shoulders' : 'Head Target'}
               </span>
             </div>
@@ -485,7 +485,7 @@ export const PreWorkoutCalibration: React.FC<PreWorkoutCalibrationProps> = ({
                     : 'border-white/30 text-white/50'
                 )}
               >
-                <span className="text-[9px] font-mono uppercase">
+                <span className="text-label font-mono uppercase">
                   {isLungeExercise ? 'Lead Foot' : 'Left Foot'}
                 </span>
               </div>
@@ -498,7 +498,7 @@ export const PreWorkoutCalibration: React.FC<PreWorkoutCalibrationProps> = ({
                     : 'border-white/30 text-white/50'
                 )}
               >
-                <span className="text-[9px] font-mono uppercase">
+                <span className="text-label font-mono uppercase">
                   {isLungeExercise ? 'Rear Foot' : 'Right Foot'}
                 </span>
               </div>
@@ -567,7 +567,7 @@ export const PreWorkoutCalibration: React.FC<PreWorkoutCalibrationProps> = ({
           {/* Real-time Hold Progress Bar */}
           {!isCalibrationLocked && calibrationHoldProgress > 0 && (
             <div className="w-full max-w-sm bg-black/85 backdrop-blur-md p-2.5 rounded-xl border border-volt-adaptive/50 flex flex-col gap-1.5 shadow-2xl animate-in fade-in">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-200">
+              <div className="flex items-center justify-between text-label font-semibold text-zinc-200">
                 <span className="flex items-center gap-1.5 text-volt-adaptive">
                   <Activity className="w-3.5 h-3.5 animate-pulse" />
                   Calibrating Position in Grid... Hold Still
@@ -661,7 +661,7 @@ export const PreWorkoutCalibration: React.FC<PreWorkoutCalibrationProps> = ({
               <span>Joint Checklist</span>
               <span
                 className={cn(
-                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono',
+                  'px-1.5 py-0.2 rounded-full text-label font-mono',
                   areRequiredJointsValid
                     ? 'bg-emerald-500/20 text-emerald-300'
                     : 'bg-amber-500/20 text-amber-300'
@@ -739,17 +739,17 @@ export const PreWorkoutCalibration: React.FC<PreWorkoutCalibrationProps> = ({
                       </div>
 
                       {joint.isRequired && (
-                        <span className="text-[9px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-volt-adaptive/10 text-volt-adaptive border border-volt-adaptive/25">
+                        <span className="text-label font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-volt-adaptive/10 text-volt-adaptive border border-volt-adaptive/25">
                           Required
                         </span>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                      <span className="truncate pr-1 text-[10px] text-zinc-400">{joint.detail}</span>
+                    <div className="flex items-center justify-between text-label text-zinc-400">
+                      <span className="truncate pr-1 text-label text-zinc-400">{joint.detail}</span>
                       <span
                         className={cn(
-                          'font-mono text-[10px] font-bold shrink-0',
+                          'font-mono text-label font-bold shrink-0',
                           isPassed
                             ? 'text-emerald-400'
                             : isFair
@@ -793,7 +793,7 @@ export const PreWorkoutCalibration: React.FC<PreWorkoutCalibrationProps> = ({
               <p className="text-xs text-zinc-300 leading-relaxed">
                 {exercise.cameraAngleExplanation}
               </p>
-              <div className="pt-1 flex flex-wrap gap-2 text-[11px]">
+              <div className="pt-1 flex flex-wrap gap-2 text-label">
                 <Badge tone="accent">Angle: {exercise.recommendedCameraAngle.replace('_', ' ')}</Badge>
                 <Badge tone="neutral">Center plumb line active</Badge>
               </div>

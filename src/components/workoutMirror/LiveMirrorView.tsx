@@ -400,7 +400,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
         {/* Center Prominent Rep / Metric HUD */}
         <div className="absolute right-4 sm:right-6 top-24 z-20 flex flex-col items-end">
           <div className="p-3 sm:p-4 rounded-2xl bg-black/60 backdrop-blur-md border border-white/15 text-right shadow-2xl">
-            <div className="text-[10px] uppercase font-mono tracking-wider text-zinc-400">
+            <div className="text-label uppercase font-mono tracking-wider text-zinc-400">
               {exercise.isStaticHold ? 'Good Form Hold' : 'Reps Completed'}
             </div>
             <div className="text-4xl sm:text-5xl font-black text-volt-adaptive drop-shadow-[0_0_20px_rgba(204,255,0,0.4)]">
@@ -412,7 +412,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
             </div>
 
             {/* Movement Phase Tag */}
-            <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-2/80 text-[11px] font-semibold text-zinc-200 border border-line">
+            <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-2/80 text-label font-semibold text-zinc-200 border border-line">
               <span className="w-2 h-2 rounded-full bg-volt-adaptive animate-pulse" />
               <span className="capitalize">{phase}</span>
             </div>
@@ -460,7 +460,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
                 <Info className="w-5 h-5 text-accent shrink-0 mt-0.5" />
               )}
               <div className="text-xs">
-                <span className="font-bold block uppercase tracking-wider text-[10px] text-zinc-400">
+                <span className="font-bold block uppercase tracking-wider text-label text-zinc-400">
                   Form Coaching
                 </span>
                 <span className="font-semibold text-sm leading-snug">{activeFeedback.message}</span>

@@ -1,11 +1,13 @@
 import React from 'react';
 import { cn } from './cn';
 
-type CardTone = 'default' | 'raised' | 'accent' | 'ghost';
+type CardTone = 'default' | 'outline' | 'raised' | 'accent' | 'ghost';
 type CardPad = 'none' | 'sm' | 'md' | 'lg';
 
 const TONES: Record<CardTone, string> = {
-  default: 'bg-surface border border-line',
+  // Borderless: surface contrast plus a hairline ring (--surface-shadow). The transparent border keeps size identical to `outline`.
+  default: 'bg-surface border border-transparent shadow-surface',
+  outline: 'bg-surface border border-line',
   raised: 'bg-surface-2 border border-line-strong',
   accent: 'bg-surface border border-accent/30',
   ghost: 'bg-transparent border border-line border-dashed',
@@ -25,7 +27,7 @@ interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   interactive?: boolean;
 }
 
-/** Standard surface. One radius, one border treatment, no decorative shadow. */
+/** Standard surface. One radius; default is borderless (use `outline` where a visible edge is needed, e.g. a card inside a card). */
 export const Card: React.FC<CardProps> = ({
   tone = 'default',
   pad = 'md',

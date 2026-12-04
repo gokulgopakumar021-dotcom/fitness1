@@ -175,7 +175,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
             <h2 className="text-base sm:text-lg font-nrc font-bold text-white tracking-tight flex items-center gap-2">
               <span>Muscle Recovery &amp; Rest Insights</span>
               {isAiGenerated && (
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded-lg bg-accent/15 border border-accent/30 text-accent font-bold tracking-wide not-">
+                <span className="text-label font-mono px-2 py-0.5 rounded-lg bg-accent/15 border border-accent/30 text-accent font-bold tracking-wide not-">
                   Gemini Active
                 </span>
               )}
@@ -215,7 +215,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
               <HeartPulse className="w-4 h-4 text-accent" />
               OVERALL READINESS
             </span>
-            <span className={`px-2 py-0.5 rounded text-[11px] font-bold font-mono ${
+            <span className={`px-2 py-0.5 rounded text-label font-bold font-mono ${
               overallReadiness >= 80
                 ? 'text-accent bg-accent/10'
                 : overallReadiness >= 55
@@ -235,7 +235,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
             />
           </div>
 
-          <div className="flex items-center justify-between text-[11px] text-zinc-400 font-mono">
+          <div className="flex items-center justify-between text-label text-zinc-400 font-mono">
             <span>CNS Fatigue: <strong className="text-zinc-200">{systemicFatigueLevel} ({systemicFatigueScore}/100)</strong></span>
             <span>Trend: <strong className="text-accent">Optimal</strong></span>
           </div>
@@ -260,12 +260,12 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-mono text-zinc-400">Target Rest Days:</span>
+              <span className="text-label font-mono text-zinc-400">Target Rest Days:</span>
               <div className="flex items-center gap-1 font-mono text-xs">
                 {optimalRestDays.recommendedRestDays.map((day) => (
                   <span
                     key={day}
-                    className="px-2 py-0.5 rounded bg-surface-2 border border-line text-zinc-200 text-[11px] font-bold"
+                    className="px-2 py-0.5 rounded bg-surface-2 border border-line text-zinc-200 text-label font-bold"
                   >
                     {day}
                   </span>
@@ -278,7 +278,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
             {optimalRestDays.todayAdvice}
           </p>
 
-          <p className="text-[11px] text-zinc-400 leading-normal border-t border-line pt-2 font-mono">
+          <p className="text-label text-zinc-400 leading-normal border-t border-line pt-2 font-mono">
             {optimalRestDays.rationale}
           </p>
         </div>
@@ -290,14 +290,14 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
               <Dumbbell className="w-3.5 h-3.5 text-accent" />
-              <span className="text-[11px] font-mono text-accent font-bold tracking-wide">
+              <span className="text-label font-mono text-accent font-bold tracking-wide">
                 Recommended Next Routine
               </span>
             </div>
             <div className="text-sm font-bold text-white">
               {suggestedNextWorkout.splitDay}
             </div>
-            <p className="text-[11px] text-zinc-400">
+            <p className="text-label text-zinc-400">
               {suggestedNextWorkout.reasoning}
             </p>
           </div>
@@ -372,7 +372,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
                     </span>
                   </div>
 
-                  <span className={`px-2 py-0.5 rounded-lg text-[11px] font-mono font-bold border ${getStatusColor(muscle.status)}`}>
+                  <span className={`px-2 py-0.5 rounded-lg text-label font-mono font-bold border ${getStatusColor(muscle.status)}`}>
                     {muscle.status} · {muscle.recoveryPercentage}%
                   </span>
                 </div>
@@ -385,7 +385,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
                   />
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 mt-1">
+                <div className="flex items-center justify-between text-label font-mono text-zinc-400 mt-1">
                   <span className="flex items-center gap-1">
                     <Clock className="w-3 h-3 text-zinc-500" />
                     {muscle.hoursSinceLastTrained !== undefined
@@ -401,7 +401,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
 
                 {/* Expanded details */}
                 {isSelected && (
-                  <div className="mt-3 pt-2.5 border-t border-line text-[11px] space-y-1.5 animate-in fade-in duration-150">
+                  <div className="mt-3 pt-2.5 border-t border-line text-label space-y-1.5 animate-in fade-in duration-150">
                     <div className="text-zinc-400 flex items-center justify-between">
                       <span>7-Day Volume:</span>
                       <strong className="text-white font-mono">{muscle.totalSetsLast7Days} working sets</strong>
@@ -414,7 +414,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
                         </span>
                       </div>
                     )}
-                    <div className="text-[11px] text-zinc-400 ">
+                    <div className="text-label text-zinc-400 ">
                       {muscle.status === 'fresh'
                         ? 'Muscle fibers fully regenerated. Ready for high-load overload stimulus.'
                         : muscle.status === 'recovering'
@@ -439,7 +439,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
           {recoveryTips.map((tip, idx) => (
             <li
               key={idx}
-              className="p-3 bg-surface-2/60 border border-line rounded-xl text-[11px] text-zinc-300 leading-relaxed flex items-start gap-2"
+              className="p-3 bg-surface-2/60 border border-line rounded-xl text-label text-zinc-300 leading-relaxed flex items-start gap-2"
             >
               <CheckCircle2 className="w-3.5 h-3.5 text-accent shrink-0 mt-0.5" />
               <span>{tip}</span>

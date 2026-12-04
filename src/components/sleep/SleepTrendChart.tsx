@@ -28,7 +28,7 @@ export const SleepTrendChart: React.FC<SleepTrendChartProps> = ({
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border-card)] pb-4">
         <div>
-          <div className="text-[11px] font-mono tracking-wide text-[var(--text-muted)] flex items-center gap-1.5">
+          <div className="text-label font-mono tracking-wide text-[var(--text-muted)] flex items-center gap-1.5">
             <span>Recovery Biomarkers</span>
             <span aria-hidden="true">·</span>
             <span className="text-volt-adaptive font-semibold">Sleep Architecture & Performance</span>
@@ -58,7 +58,7 @@ export const SleepTrendChart: React.FC<SleepTrendChartProps> = ({
             </svg>
           </div>
           <div>
-            <div className="text-[11px] font-mono tracking-wide text-[var(--text-muted)]">
+            <div className="text-label font-mono tracking-wide text-[var(--text-muted)]">
               Readiness & Output Finding
             </div>
             <p className="text-xs font-semibold text-[var(--text-primary)] leading-relaxed">
@@ -69,14 +69,14 @@ export const SleepTrendChart: React.FC<SleepTrendChartProps> = ({
 
         <div className="flex items-center gap-4 shrink-0 text-xs font-mono">
           <div className="text-right">
-            <div className="text-[11px] text-[var(--text-muted)] ">Avg Duration</div>
+            <div className="text-label text-[var(--text-muted)] ">Avg Duration</div>
             <div className="text-sm font-bold text-[var(--text-primary)]">
               {analysis.averageSleepHours} hrs
             </div>
           </div>
           <div className="h-7 w-[1px] bg-[var(--border-card)]"></div>
           <div className="text-right">
-            <div className="text-[11px] text-[var(--text-muted)] ">Quality Score</div>
+            <div className="text-label text-[var(--text-muted)] ">Quality Score</div>
             <div className="text-sm font-bold text-volt-adaptive">
               {analysis.averageSleepQuality}%
             </div>
@@ -86,7 +86,7 @@ export const SleepTrendChart: React.FC<SleepTrendChartProps> = ({
 
       {/* Dual Correlation Chart */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between text-[11px] font-mono text-[var(--text-muted)]">
+        <div className="flex items-center justify-between text-label font-mono text-[var(--text-muted)]">
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-sm bg-accent"></span> Sleep Duration (Hours)
@@ -109,7 +109,7 @@ export const SleepTrendChart: React.FC<SleepTrendChartProps> = ({
               className="absolute left-0 right-0 border-b border-dashed border-zinc-600/60 z-0 flex items-center justify-end pr-2"
               style={{ bottom: `${(8.0 / maxSleepHours) * 160 + 28}px` }}
             >
-              <span className="text-[11px] font-mono text-zinc-500 bg-[var(--bg-canvas)] px-1 rounded">
+              <span className="text-label font-mono text-zinc-500 bg-[var(--bg-canvas)] px-1 rounded">
                 8.0h Target
               </span>
             </div>
@@ -134,7 +134,7 @@ export const SleepTrendChart: React.FC<SleepTrendChartProps> = ({
                   >
                     {/* Tooltip Popup */}
                     {isHovered && (
-                      <div className="absolute bottom-full mb-3 z-30 p-2.5 rounded-lg bg-surface-2 border border-line-strong shadow-2xl text-[11px] font-mono text-zinc-200 pointer-events-none min-w-[140px] whitespace-nowrap">
+                      <div className="absolute bottom-full mb-3 z-30 p-2.5 rounded-lg bg-surface-2 border border-line-strong shadow-2xl text-label font-mono text-zinc-200 pointer-events-none min-w-[140px] whitespace-nowrap">
                         <div className="font-bold text-white border-b border-line-strong pb-1 mb-1">
                           {item.date}
                         </div>
@@ -172,7 +172,7 @@ export const SleepTrendChart: React.FC<SleepTrendChartProps> = ({
                     </div>
 
                     {/* Date Label */}
-                    <span className="text-[11px] font-mono text-[var(--text-muted)] mt-2">
+                    <span className="text-label font-mono text-[var(--text-muted)] mt-2">
                       {dateFormatted}
                     </span>
                   </div>
