@@ -231,10 +231,35 @@ describe('Home: primary workout card', () => {
     expect(text()).toContain('2 exercises');
     expect(text()).toContain('Last done');
     expect(text()).toContain('Not done yet'); // Lower A
-    await click(buttonByText('Start workout'));
+    // Upper A was the last completed day, so Lower A is suggested; the button only opens Workouts.
+    expect(text()).toContain('Next Up');
+    await click(buttonByText('Go to Next Up: Lower A'));
     expect(onNavigate).toHaveBeenCalledWith('workouts');
     await click(buttonByText('Manage routines'));
     expect(onNavigate).toHaveBeenCalledWith('plans');
+  });
+
+  it('suggests the first day when nothing has been completed, and keeps the plain label without a routine day match', async () => {
+    db.savePlans([plan]);
+    db.setActivePlanId('plan-1');
+    await render(view());
+    expect(text()).toContain('Next Up');
+    expect(buttonByText('Go to Next Up: Upper A')).toBeTruthy();
+  });
+
+  it('cycles back to the first day after the final day and ignores another routine\'s sessions', async () => {
+    const onNavigate = vi.fn();
+    db.savePlans([plan]);
+    db.setActivePlanId('plan-1');
+    db.saveSessions([
+      makeSession('mine', shiftDayKey(today, 4), [set(60, 8)], { planId: 'plan-1', dayId: 'day-lower' }),
+      makeSession('other', shiftDayKey(today, 1), [set(60, 8)], { planId: 'plan-other', dayId: 'day-upper' })
+    ]);
+    await render(view({ onNavigate }));
+    expect(buttonByText('Go to Next Up: Upper A')).toBeTruthy();
+    await click(buttonByText('Go to Next Up: Upper A'));
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(onNavigate).toHaveBeenCalledWith('workouts');
   });
 
   it('offers routine selection instead of a fake workout when there is no routine', async () => {

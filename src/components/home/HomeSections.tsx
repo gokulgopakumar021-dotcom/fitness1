@@ -38,13 +38,13 @@ import { formatDelta } from '../../utils/progressionPresentation';
 import {
   completedSetCount,
   formatWater,
-  lastDoneByDay,
   sessionVolume,
   type NutritionSummary,
   type RecentPr,
   type TodayWorkoutStatus,
   type VolumePoint
 } from '../../utils/homeSummary';
+import { formatSessionDate, lastSessionByDay, orderedDays, suggestNextUp } from '../../utils/workoutSelection';
 
 type Navigate = (tab: NavTab) => void;
 
@@ -123,9 +123,12 @@ export const HomeWorkoutCard: React.FC<WorkoutCardProps> = ({
     );
   }
 
-  const days = [...activePlan.days].sort((a, b) => a.dayOrder - b.dayOrder);
+  const days = orderedDays(activePlan);
+  const nextUp = suggestNextUp(completed, activePlan);
+  // Keep the suggested day visible even when the routine has more days than the card lists.
   const shown = days.slice(0, MAX_DAYS_SHOWN);
-  const lastDone = lastDoneByDay(completed, activePlan.id);
+  if (nextUp && !shown.some((d) => d.id === nextUp.day.id)) shown[shown.length - 1] = nextUp.day;
+  const lastDone = lastSessionByDay(completed, activePlan);
 
   return (
     <Card as="section" tone="accent" aria-labelledby="home-workout-heading" className={className}>
@@ -141,6 +144,13 @@ export const HomeWorkoutCard: React.FC<WorkoutCardProps> = ({
         {activePlan.name}
       </h2>
       {activePlan.trainingSplit && <p className="mt-1 text-sm text-zinc-400">{activePlan.trainingSplit}</p>}
+      {nextUp && (
+        <p className="mt-3 text-sm text-zinc-300">
+          <Badge tone="accent">Next Up</Badge>
+          <span className="ml-2 font-semibold text-white">{nextUp.day.dayName}</span>
+          {nextUp.basedOn && <span className="text-zinc-400"> · after {formatSessionDate(nextUp.basedOn)}</span>}
+        </p>
+      )}
 
       {shown.length > 0 && (
         <ul className="mt-4 divide-y divide-line rounded-control border border-line bg-surface-2/50" aria-label="Routine days">
@@ -151,7 +161,7 @@ export const HomeWorkoutCard: React.FC<WorkoutCardProps> = ({
                 <p className="text-xs text-zinc-400">{plural(day.exercises.length, 'exercise')}</p>
               </div>
               <span className="text-xs text-zinc-400 tabular shrink-0">
-                {lastDone[day.id] ? `Last done ${shortDate(lastDone[day.id])}` : 'Not done yet'}
+                {lastDone[day.id] ? `Last done ${formatSessionDate(lastDone[day.id])}` : 'Not done yet'}
               </span>
             </li>
           ))}
@@ -162,8 +172,9 @@ export const HomeWorkoutCard: React.FC<WorkoutCardProps> = ({
       )}
 
       <div className="mt-4 flex flex-col sm:flex-row gap-2">
+        {/* Opens Workouts with the suggested day already selected; starting there uses the one existing start pathway. */}
         <Button size="lg" className="w-full sm:w-auto" onClick={() => onNavigate('workouts')} icon={<Dumbbell className="w-4 h-4" aria-hidden />}>
-          Start workout
+          {nextUp ? `Go to Next Up: ${nextUp.day.dayName}` : 'Start workout'}
         </Button>
         <Button variant="ghost" size="lg" className="w-full sm:w-auto" onClick={() => onNavigate('plans')}>
           Manage routines

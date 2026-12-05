@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Check,
   Plus,
@@ -27,6 +27,13 @@ import {
 import { db } from '../../storage/db';
 import { calculateVolumeLoad } from '../../utils/calculations';
 import { extractExerciseHistory } from '../../utils/progressionEngine';
+import {
+  formatSessionDate,
+  lastCompletedInPlan,
+  lastSessionByDay,
+  orderedDays,
+  suggestNextUp
+} from '../../utils/workoutSelection';
 import { RestTimer, playTimerChime } from '../common/RestTimer';
 import { useBluetoothGadget } from '../../context/BluetoothGadgetContext';
 import { usePremiumGate } from '../../context/EntitlementContext';
@@ -113,15 +120,24 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     setAllSessions(db.getSessions());
   }, []);
 
-  // Update selected day when active plan changes
+  // "Next Up" is derived from completed history of the active routine (see utils/workoutSelection).
+  // It only suggests a day; nothing is saved and no history is modified.
+  const nextUp = useMemo(
+    () => suggestNextUp(allSessions, plans.find((p) => p.id === activePlanId)),
+    [allSessions, plans, activePlanId]
+  );
+  const nextUpDayId = nextUp?.day.id ?? '';
+
+  // Preselect the suggested day (the routine's first day when there is no usable history).
+  // Re-runs only when the plan or the suggestion changes, so a day the person picks by hand is kept.
   useEffect(() => {
     if (activePlanId) {
       const activePlan = plans.find((p) => p.id === activePlanId);
       if (activePlan && activePlan.days.length > 0) {
-        setSelectedDayId(activePlan.days[0].id);
+        setSelectedDayId(nextUpDayId || activePlan.days[0].id);
       }
     }
-  }, [activePlanId, plans]);
+  }, [activePlanId, plans, nextUpDayId]);
 
   // Timer Pause & Reset state
   const isPaused = Boolean(activeSession?.isPaused);
@@ -348,6 +364,16 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     onSessionUpdated(newSession);
   };
 
+  // Repeat the last completed workout of this routine. It goes through the same start pathway as every other
+  // workout (a new session with a new id, prefilled from history); the completed session is only read.
+  const handleRepeatLastWorkout = () => {
+    if (!activePlan) return;
+    const last = lastCompletedInPlan(allSessions, activePlan);
+    if (!last?.dayId) return;
+    setSelectedDayId(last.dayId);
+    handleStartWorkout(last.dayId);
+  };
+
   const saveSession = (updated: WorkoutSession) => {
     db.saveActiveSession(updated);
     onSessionUpdated(updated);
@@ -529,6 +555,9 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
   // ==========================================
   if (!activeSession) {
     const completedSessions = allSessions.filter((s) => s.status === 'completed');
+    const lastByDay = activePlan ? lastSessionByDay(allSessions, activePlan) : {};
+    const lastCompleted = activePlan ? lastCompletedInPlan(allSessions, activePlan) : null;
+    const lastCompletedDay = lastCompleted ? activePlan?.days.find((d) => d.id === lastCompleted.dayId) : undefined;
     return (
       <div className="max-w-5xl mx-auto">
         <PageHeader
@@ -577,8 +606,10 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
 
           {activePlan && activePlan.days.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {activePlan.days.map((day) => {
+              {orderedDays(activePlan).map((day) => {
                 const isSelected = selectedDayId === day.id;
+                const isNextUp = nextUp?.day.id === day.id;
+                const lastSession = lastByDay[day.id];
                 return (
                   <Card
                     key={day.id}
@@ -601,10 +632,16 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-zinc-400">Day {day.dayOrder}</span>
-                      {isSelected && <span className="w-2 h-2 rounded-full bg-accent" aria-hidden />}
+                      <span className="flex items-center gap-2">
+                        {isNextUp && <Badge tone="accent">Next Up</Badge>}
+                        {isSelected && <span className="w-2 h-2 rounded-full bg-accent" aria-hidden />}
+                      </span>
                     </div>
                     <h3 className="font-semibold text-white text-sm mt-1 line-clamp-2">{day.dayName}</h3>
                     <p className="text-xs text-zinc-400 mt-1">{day.exercises.length} movements programmed</p>
+                    <p className="text-xs text-zinc-400 mt-1">
+                      {lastSession ? `Last done: ${formatSessionDate(lastSession)}` : 'Not completed yet'}
+                    </p>
                   </Card>
                 );
               })}
@@ -622,6 +659,34 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
             />
           )}
         </section>
+
+        {/* Repeat the last completed workout of this routine */}
+        {activePlan && activePlan.days.length > 0 && (
+          <Card tone="ghost" pad="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              {lastCompleted && lastCompletedDay ? (
+                <span className="text-sm text-zinc-400">
+                  Last workout: <strong className="text-white font-semibold">{lastCompletedDay.dayName}</strong>
+                  <span className="mx-1.5" aria-hidden>·</span>
+                  {formatSessionDate(lastCompleted)}
+                </span>
+              ) : (
+                <span id="repeat-last-help" className="text-sm text-zinc-400">
+                  Complete a workout from this routine first, then you can repeat it here.
+                </span>
+              )}
+            </div>
+            <Button
+              variant="secondary"
+              onClick={handleRepeatLastWorkout}
+              disabled={!lastCompleted}
+              aria-describedby={lastCompleted ? undefined : 'repeat-last-help'}
+              icon={<RotateCcw className="w-4 h-4" aria-hidden />}
+            >
+              Repeat last workout
+            </Button>
+          </Card>
+        )}
 
         {/* Quick Custom Empty Session option */}
         <Card tone="ghost" pad="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
