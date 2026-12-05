@@ -235,3 +235,74 @@ describe('Session Deck: existing behaviour', () => {
     expect(text()).not.toContain('Repeat last workout');
   });
 });
+
+const dialog = () => container.querySelector('[role="dialog"]') as HTMLElement | null;
+const btns = (label: string) =>
+  Array.from(container.querySelectorAll('button')).filter(
+    (b) => (b.textContent ?? '').trim() === label || b.getAttribute('aria-label') === label
+  );
+const liveSession = (dayId: string, dayName: string): WorkoutSession => ({
+  id: 'live-1',
+  planId: 'plan-a',
+  dayId,
+  dayName,
+  date: '2026-12-05',
+  startTime: new Date(Date.now() - 20 * 60000).toISOString(),
+  status: 'in_progress',
+  exercises: []
+});
+
+describe('Session Deck: history refresh without remounting', () => {
+  it('completing a workout updates Next Up, Last done and Repeat immediately', async () => {
+    // Legs is the latest completed day, so Push is Next Up. The live session is Push.
+    db.saveActiveSession(liveSession('d-push', 'Push'));
+    await mount([done('s-legs', 'd-legs', '2026-12-01T10:00:00Z')]);
+    expect(latest?.id).toBe('live-1');
+    expect(text()).not.toContain('Repeat last workout'); // deck is not shown while a workout is active
+
+    await click(btns('Finish Session')[0]);
+    await click(btns('Confirm & Save')[0]);
+
+    const saved = db.getSessions().find((s) => s.id === 'live-1')!;
+    expect(saved.status).toBe('completed');
+    expect(latest).toBeNull();
+    // Same mounted component: Push is now the latest completed day, so Pull is Next Up.
+    expect(card('Pull').textContent).toContain('Next Up');
+    expect(card('Pull').getAttribute('aria-pressed')).toBe('true');
+    expect(card('Push').textContent).not.toContain('Next Up');
+    expect(card('Push').textContent).toContain(`Last done: ${formatSessionDate(saved)}`);
+    expect(text()).toContain('Recent Completed Sessions (2)');
+    expect(text()).toContain('Last workout: Push');
+
+    // Repeat uses the newly completed session.
+    await click(button('Repeat last workout'));
+    expect(latest?.dayId).toBe('d-push');
+    expect(latest?.id).not.toBe('live-1');
+  });
+
+  it('discarding a workout does not change Next Up, Last done or history', async () => {
+    db.saveActiveSession(liveSession('d-legs', 'Legs'));
+    await mount([done('s-push', 'd-push', '2026-12-01T10:00:00Z')]);
+    const before = JSON.stringify(db.getSessions());
+
+    await click(btns('Discard workout')[0]);
+    await click(btns('Yes, Discard')[0]);
+
+    expect(latest).toBeNull();
+    expect(db.getActiveSession()).toBeNull();
+    expect(JSON.stringify(db.getSessions())).toBe(before);
+    expect(card('Pull').textContent).toContain('Next Up'); // still based on the completed Push only
+    expect(card('Legs').textContent).toContain('Not completed yet');
+    expect(text()).toContain('Last workout: Push');
+  });
+
+  it('keeping a workout from the finish dialog changes nothing', async () => {
+    db.saveActiveSession(liveSession('d-push', 'Push'));
+    await mount([]);
+    await click(btns('Finish Session')[0]);
+    await click(btns('Back to Workout')[0]);
+    expect(dialog()).toBeNull();
+    expect(latest?.id).toBe('live-1');
+    expect(db.getSessions()).toHaveLength(0);
+  });
+});

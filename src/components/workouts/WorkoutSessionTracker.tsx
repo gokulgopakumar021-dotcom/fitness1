@@ -27,6 +27,7 @@ import {
 import { db } from '../../storage/db';
 import { calculateVolumeLoad } from '../../utils/calculations';
 import { extractExerciseHistory } from '../../utils/progressionEngine';
+import { resolveActivePlan } from '../../utils/homeSummary';
 import {
   formatSessionDate,
   lastCompletedInPlan,
@@ -115,8 +116,9 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
   useEffect(() => {
     const loadedPlans = db.getPlans();
     setPlans(loadedPlans);
-    const activeId = db.getActivePlanId() || (loadedPlans.length > 0 ? loadedPlans[0].id : null);
-    setActivePlanId(activeId);
+    // Same resolver as Home: the explicitly stored active-plan id wins; without a usable one, the plan marked
+    // isActive, then the first plan. Keeps Home and the Session Deck on the same routine.
+    setActivePlanId(resolveActivePlan(loadedPlans, db.getActivePlanId())?.id ?? null);
     setAllSessions(db.getSessions());
   }, []);
 
@@ -665,11 +667,16 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
           <Card tone="ghost" pad="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
               {lastCompleted && lastCompletedDay ? (
-                <span className="text-sm text-zinc-400">
-                  Last workout: <strong className="text-white font-semibold">{lastCompletedDay.dayName}</strong>
-                  <span className="mx-1.5" aria-hidden>·</span>
-                  {formatSessionDate(lastCompleted)}
-                </span>
+                <>
+                  <span className="text-sm text-zinc-400 block">
+                    Last workout: <strong className="text-white font-semibold">{lastCompletedDay.dayName}</strong>
+                    <span className="mx-1.5" aria-hidden>·</span>
+                    {formatSessionDate(lastCompleted)}
+                  </span>
+                  <span id="repeat-last-help" className="text-xs text-zinc-500 block mt-0.5">
+                    Starts this routine day again with its current exercises, not the exact sets you logged last time.
+                  </span>
+                </>
               ) : (
                 <span id="repeat-last-help" className="text-sm text-zinc-400">
                   Complete a workout from this routine first, then you can repeat it here.
@@ -680,7 +687,7 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
               variant="secondary"
               onClick={handleRepeatLastWorkout}
               disabled={!lastCompleted}
-              aria-describedby={lastCompleted ? undefined : 'repeat-last-help'}
+              aria-describedby="repeat-last-help"
               icon={<RotateCcw className="w-4 h-4" aria-hidden />}
             >
               Repeat last workout
