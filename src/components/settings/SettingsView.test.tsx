@@ -400,3 +400,18 @@ describe('Settings: confirm targets without editing them', () => {
     save.mockRestore();
   });
 });
+
+describe('auto-start rest timer setting (U4-C)', () => {
+  const box = () => container.querySelector('[aria-label="Auto-start rest timer"]') as HTMLInputElement;
+
+  it('is on by default and saving "off" persists it without confirming nutrition targets', async () => {
+    await renderStateful();
+    await go('Training');
+    expect(box().checked).toBe(true);
+    await click(box());
+    expect(box().checked).toBe(false);
+    await click(byText('button', 'Save changes'));
+    expect(db.getProfile().autoStartRestTimer).toBe(false);
+    expect(db.getProfile().targetsConfirmed).toBeUndefined();
+  });
+});

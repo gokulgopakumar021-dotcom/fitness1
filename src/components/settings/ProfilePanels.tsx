@@ -201,6 +201,24 @@ export const TrainingPanel: React.FC<TrainingPanelProps> = ({ form, errors, setF
       </div>
     </SettingsCard>
 
+    <SettingsCard title="Rest timer" description="How the timer behaves during a workout.">
+      <label className="flex items-start justify-between gap-3 min-h-11">
+        <span className="min-w-0">
+          <span className="block text-sm font-medium text-zinc-100">Auto-start rest timer</span>
+          <span className="block text-label text-zinc-500">
+            Completing a set opens the rest timer with a chime. When off, start it yourself with the Rest Timer button.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
+          checked={form.autoStartRestTimer !== false}
+          onChange={(e) => setField('autoStartRestTimer', e.target.checked)}
+          aria-label="Auto-start rest timer"
+        />
+      </label>
+    </SettingsCard>
+
     <SettingsCard title="Daily targets" description={areTargetsProvisional(form) ? 'These are starter targets. Update them to match your goals.' : 'Calories and macronutrients for your nutrition goals.'}>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Input

@@ -16,7 +16,9 @@ import { BarcodeCameraScanner, type ScannerError } from '../../lib/barcodeCamera
 import {
   lookupProductByBarcode,
   calculatePortionNutrients,
-  sanitizeBarcode
+  sanitizeBarcode,
+  canUseServing,
+  hasPer100Values
 } from '../../services/openFoodFactsService';
 
 export interface BarcodeScannerProps {
@@ -37,8 +39,11 @@ export interface BarcodeScannerProps {
     carbs: number;
     fat: number;
     fiber?: number;
+    notes?: string;
   }) => void;
-  onOpenManualCustomFood?: (prefill: { name: string; barcode: string }) => void;
+  /** The diary day the entry will be added to, shown before confirming ("Today"). */
+  dateLabel?: string;
+  onOpenManualCustomFood?: (prefill: { name: string; barcode: string; mealCategory?: MealCategory }) => void;
 }
 
 const MEAL_CATEGORY_OPTIONS: { id: MealCategory; label: string }[] = [
@@ -57,6 +62,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
   defaultMealCategory = 'lunch',
   onScanSuccess,
   onAddFoodEntry,
+  dateLabel,
   onOpenManualCustomFood
 }) => {
   // Modes: camera viewfinder vs manual barcode entry
@@ -78,9 +84,24 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
   // Portion adjustment states
   const [selectedMealCategory, setSelectedMealCategory] = useState<MealCategory>(defaultMealCategory);
   const [portionMode, setPortionMode] = useState<'serving' | '100g' | 'custom_grams'>('serving');
-  const [portionMultiplier, setPortionMultiplier] = useState<number>(1);
-  const [customGramAmount, setCustomGramAmount] = useState<number>(100);
+  // Amounts are kept as typed text, so "0.5" can be typed and a cleared field is not silently turned into 1.
+  const [multiplierText, setMultiplierText] = useState<string>('1');
+  const [gramsText, setGramsText] = useState<string>('100');
+  const [acceptNoCalories, setAcceptNoCalories] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  // Set synchronously on confirm so repeated taps cannot log the product twice.
+  const submittedRef = useRef<boolean>(false);
+
+  const portionMultiplier = Number(multiplierText) > 0 ? Number(multiplierText) : 0;
+  const customGramAmount = Number(gramsText) > 0 ? Number(gramsText) : 0;
+  const amountValid = portionMultiplier > 0 && (portionMode !== 'custom_grams' || customGramAmount > 0);
+  const stepMultiplier = (delta: number) =>
+    setMultiplierText(String(Math.max(0.25, Number((portionMultiplier + delta).toFixed(2)))));
+  const choosePortionMode = (mode: 'serving' | '100g' | 'custom_grams') => {
+    setPortionMode(mode);
+    setMultiplierText('1');
+    setAcceptNoCalories(false);
+  };
 
   // Camera scanner instance, its <video> element & audio feedback
   const scannerRef = useRef<BarcodeCameraScanner | null>(null);
@@ -194,11 +215,10 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
       if (result.success && result.found && result.product) {
         logClientDebug('barcode: product found');
         setScannedProduct(result.product);
-        setPortionMode(result.product.hasServingData ? 'serving' : '100g');
-        setPortionMultiplier(1);
-        if (result.product.servingQuantity) {
-          setCustomGramAmount(result.product.servingQuantity);
-        }
+        choosePortionMode(canUseServing(result.product) ? 'serving' : '100g');
+        setGramsText(String(result.product.servingQuantity || 100));
+        submittedRef.current = false;
+        setIsSubmitting(false);
         if (onScanSuccess) {
           onScanSuccess(clean, result.product);
         }
@@ -238,8 +258,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
   };
 
   const handleConfirmAddToMeal = () => {
-    if (!scannedProduct || isSubmitting) return;
-    setIsSubmitting(true);
+    if (!scannedProduct || submittedRef.current || !amountValid) return;
 
     const portion = calculatePortionNutrients(
       scannedProduct,
@@ -247,6 +266,12 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
       portionMultiplier,
       customGramAmount
     );
+    if (portion.unavailable.includes('calories') && !acceptNoCalories) return;
+    submittedRef.current = true;
+    setIsSubmitting(true);
+
+    // Entries store plain numbers, so a missing value is counted as 0 and said so on the entry itself.
+    const missing = portion.unavailable.filter((k) => k !== 'fiber');
 
     if (onAddFoodEntry) {
       onAddFoodEntry({
@@ -261,11 +286,13 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
         protein: portion.protein,
         carbs: portion.carbs,
         fat: portion.fat,
-        fiber: portion.fiber
+        fiber: portion.unavailable.includes('fiber') ? undefined : portion.fiber,
+        notes: missing.length
+          ? `Not listed by Open Food Facts: ${missing.join(', ')}. Counted as 0 in totals.`
+          : undefined
       });
     }
 
-    setIsSubmitting(false);
     onClose();
   };
 
@@ -601,51 +628,34 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                   Select Serving Unit &amp; Portion
                 </label>
 
-                <div className="grid grid-cols-3 gap-1.5 p-1 bg-surface-2 border border-line rounded-xl text-xs font-semibold">
-                  {scannedProduct.hasServingData && (
-                    <button
-                      onClick={() => {
-                        setPortionMode('serving');
-                        setPortionMultiplier(1);
-                      }}
-                      className={`py-1.5 rounded-lg transition-colors truncate px-1 text-label ${
-                        portionMode === 'serving'
-                          ? 'bg-surface-3 text-accent font-bold shadow-sm'
-                          : 'text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      Per Serving
-                    </button>
-                  )}
-
-                  <button
-                    onClick={() => {
-                      setPortionMode('100g');
-                      setPortionMultiplier(1);
-                    }}
-                    className={`py-1.5 rounded-lg transition-colors truncate px-1 text-label ${
-                      portionMode === '100g'
-                        ? 'bg-surface-3 text-accent font-bold shadow-sm'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    Per 100{scannedProduct.servingUnit}
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      setPortionMode('custom_grams');
-                      setPortionMultiplier(1);
-                    }}
-                    className={`py-1.5 rounded-lg transition-colors truncate px-1 text-label ${
-                      portionMode === 'custom_grams'
-                        ? 'bg-surface-3 text-accent font-bold shadow-sm'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    Custom {scannedProduct.servingUnit}
-                  </button>
+                <div className="flex gap-1.5 p-1 bg-surface-2 border border-line rounded-xl text-xs font-semibold">
+                  {(
+                    [
+                      ['serving', 'Per Serving', canUseServing(scannedProduct)],
+                      ['100g', `Per 100${scannedProduct.servingUnit}`, hasPer100Values(scannedProduct) || !canUseServing(scannedProduct)],
+                      ['custom_grams', `Custom ${scannedProduct.servingUnit}`, hasPer100Values(scannedProduct)]
+                    ] as const
+                  )
+                    .filter(([, , offered]) => offered)
+                    .map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={portionMode === mode}
+                        onClick={() => choosePortionMode(mode)}
+                        className={`flex-1 min-w-0 min-h-11 rounded-lg transition-colors truncate px-1 text-label ${
+                          portionMode === mode ? 'bg-surface-3 text-accent font-bold shadow-sm' : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
                 </div>
+                <p className="text-label text-zinc-400">
+                  {scannedProduct.servingSizeText
+                    ? `Listed serving size: ${scannedProduct.servingSizeText}`
+                    : 'Serving size not listed for this product.'}
+                </p>
               </div>
 
               {/* Quantity Controls */}
@@ -663,7 +673,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                       ? scannedProduct.servingSizeText || '1 standard portion'
                       : portionMode === '100g'
                       ? `${Math.round(100 * portionMultiplier)}${scannedProduct.servingUnit} total`
-                      : `${customGramAmount}${scannedProduct.servingUnit}`}
+                      : `${customGramAmount || '–'}${scannedProduct.servingUnit}`}
                   </span>
                 </div>
 
@@ -673,17 +683,21 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                       type="number"
                       min="1"
                       max="5000"
-                      value={customGramAmount}
-                      onChange={(e) => setCustomGramAmount(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-20 px-2.5 py-1.5 bg-surface-3 border border-line-strong rounded-xl text-center text-white font-mono font-bold text-xs"
+                      inputMode="decimal"
+                      aria-label={`Amount in ${scannedProduct.servingUnit}`}
+                      value={gramsText}
+                      onChange={(e) => setGramsText(e.target.value)}
+                      className="w-20 min-h-11 px-2.5 py-1.5 bg-surface-3 border border-line-strong rounded-xl text-center text-white font-mono font-bold text-xs"
                     />
                     <span className="text-zinc-400 text-xs font-mono">{scannedProduct.servingUnit}</span>
                   </div>
                 ) : (
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => setPortionMultiplier((p) => Math.max(0.25, Number((p - 0.25).toFixed(2))))}
-                      className="w-8 h-8 rounded-xl bg-surface-3 hover:bg-zinc-700 text-white font-bold flex items-center justify-center transition-colors text-sm"
+                      type="button"
+                      aria-label="Decrease amount"
+                      onClick={() => stepMultiplier(-0.25)}
+                      className="w-11 h-11 rounded-xl bg-surface-3 hover:bg-zinc-700 text-white font-bold flex items-center justify-center transition-colors text-sm"
                     >
                       &minus;
                     </button>
@@ -692,13 +706,17 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                       step="0.25"
                       min="0.25"
                       max="20"
-                      value={portionMultiplier}
-                      onChange={(e) => setPortionMultiplier(Math.max(0.1, Number(e.target.value) || 1))}
-                      className="w-14 px-1 py-1 bg-surface-3 border border-line-strong rounded-xl text-center text-white font-mono font-bold text-xs"
+                      inputMode="decimal"
+                      aria-label="Number of portions"
+                      value={multiplierText}
+                      onChange={(e) => setMultiplierText(e.target.value)}
+                      className="w-14 min-h-11 px-1 py-1 bg-surface-3 border border-line-strong rounded-xl text-center text-white font-mono font-bold text-xs"
                     />
                     <button
-                      onClick={() => setPortionMultiplier((p) => Number((p + 0.25).toFixed(2)))}
-                      className="w-8 h-8 rounded-xl bg-surface-3 hover:bg-zinc-700 text-white font-bold flex items-center justify-center transition-colors text-sm"
+                      type="button"
+                      aria-label="Increase amount"
+                      onClick={() => stepMultiplier(0.25)}
+                      className="w-11 h-11 rounded-xl bg-surface-3 hover:bg-zinc-700 text-white font-bold flex items-center justify-center transition-colors text-sm"
                     >
                       +
                     </button>
@@ -715,15 +733,19 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                   customGramAmount
                 );
 
+                const missing = calculated.unavailable;
+                const shown = (key: (typeof missing)[number], suffix = '') =>
+                  !amountValid ? '–' : missing.includes(key) ? <span title="Not listed">—<span className="sr-only"> {key} not listed</span></span> : `${calculated[key]}${suffix}`;
+
                 return (
                   <div className="p-4 rounded-2xl bg-gradient-to-br from-zinc-900 to-black border border-line space-y-3">
                     <div className="flex items-baseline justify-between border-b border-line pb-2">
                       <span className="text-xs font-mono font-bold text-zinc-400">
-                        Total Nutrients ({calculated.servingLabel})
+                        {amountValid ? `Total Nutrients (${calculated.servingLabel})` : 'Enter an amount above 0'}
                       </span>
                       <div className="flex items-baseline gap-1">
                         <span className="text-2xl font-bold font-nrc text-accent">
-                          {calculated.calories}
+                          {shown('calories')}
                         </span>
                         <span className="text-xs font-mono font-bold text-zinc-400">KCAL</span>
                       </div>
@@ -735,7 +757,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                           Protein
                         </span>
                         <span className="text-sm font-mono font-bold text-white">
-                          {calculated.protein}g
+                          {shown('protein', 'g')}
                         </span>
                       </div>
 
@@ -744,7 +766,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                           Carbs
                         </span>
                         <span className="text-sm font-mono font-bold text-white">
-                          {calculated.carbs}g
+                          {shown('carbs', 'g')}
                         </span>
                       </div>
 
@@ -753,7 +775,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                           Fat
                         </span>
                         <span className="text-sm font-mono font-bold text-white">
-                          {calculated.fat}g
+                          {shown('fat', 'g')}
                         </span>
                       </div>
 
@@ -762,20 +784,55 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                           Fiber
                         </span>
                         <span className="text-sm font-mono font-bold text-white">
-                          {calculated.fiber}g
+                          {shown('fiber', 'g')}
                         </span>
                       </div>
                     </div>
+                    {missing.length > 0 && (
+                      <p className="text-label text-amber-300">
+                        — means not listed (not zero): {missing.join(', ')}. If you add this item, missing values count as 0 in your totals.
+                      </p>
+                    )}
+                    {missing.includes('calories') && (
+                      <div className="space-y-2">
+                        <label className="flex items-start gap-2 min-h-11 text-xs text-zinc-200">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]"
+                            checked={acceptNoCalories}
+                            onChange={(e) => setAcceptNoCalories(e.target.checked)}
+                          />
+                          <span>Add it anyway, counting calories as 0</span>
+                        </label>
+                        {onOpenManualCustomFood && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onOpenManualCustomFood({
+                                name: scannedProduct.name,
+                                barcode: scannedProduct.barcode,
+                                mealCategory: selectedMealCategory
+                              });
+                            }}
+                            className="w-full min-h-11 bg-surface-3 hover:bg-zinc-700 text-amber-300 font-bold rounded-xl text-xs"
+                          >
+                            Enter the values yourself
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })()}
 
               {/* Target Meal Category Selector */}
               <div className="space-y-1.5">
-                <label className="block text-label font-mono font-bold tracking-wide text-zinc-400">
-                  Add To Meal
+                <label htmlFor="scan-meal" className="block text-label font-mono font-bold tracking-wide text-zinc-400">
+                  Add To Meal{dateLabel ? ` · ${dateLabel}` : ''}
                 </label>
                 <select
+                  id="scan-meal"
                   value={selectedMealCategory}
                   onChange={(e) => setSelectedMealCategory(e.target.value as MealCategory)}
                   className="w-full px-3.5 py-2.5 bg-surface-2 border border-line-strong rounded-xl text-xs font-bold text-white focus:outline-none focus:border-accent"
@@ -801,7 +858,12 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                 <button
                   type="button"
                   onClick={handleConfirmAddToMeal}
-                  disabled={isSubmitting}
+                  disabled={
+                    isSubmitting ||
+                    !amountValid ||
+                    (!acceptNoCalories &&
+                      calculatePortionNutrients(scannedProduct, portionMode, portionMultiplier, customGramAmount).unavailable.includes('calories'))
+                  }
                   className="flex-1 py-3 bg-accent hover:bg-accent-hover text-accent-ink font-bold font-nrc text-sm rounded-xl tracking-tight transition-transform flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   <Plus className="w-4 h-4 stroke-[3]" />

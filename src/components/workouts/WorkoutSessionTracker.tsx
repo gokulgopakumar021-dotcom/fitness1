@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Check,
   Plus,
@@ -36,6 +36,8 @@ import {
   type PickerExercise
 } from '../../utils/exercisePicker';
 import { ExercisePicker } from './ExercisePicker';
+import { WorkoutRecap } from './WorkoutRecap';
+import { buildWorkoutRecap, type WorkoutRecapData } from '../../utils/workoutRecap';
 import { resolveActivePlan } from '../../utils/homeSummary';
 import {
   formatSessionDate,
@@ -94,6 +96,16 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
   // Rest timer modal state
   const [isRestTimerOpen, setIsRestTimerOpen] = useState<boolean>(false);
   const [restTimerSeconds, setRestTimerSeconds] = useState<number>(90);
+  // Rest time of the last completed set, so a manual start uses it even when auto-start is off.
+  const lastRestSeconds = useRef<number>(90);
+  // Bumped on each auto-start; the timer restarts on it only if its countdown had already finished.
+  const [restStartSignal, setRestStartSignal] = useState<number>(0);
+  // Absent on profiles saved before this preference existed: on, which is how the app already behaved.
+  const autoStartRest = profile.autoStartRestTimer !== false;
+
+  // Recap of the workout just finished (display only, never stored).
+  const [recap, setRecap] = useState<{ data: WorkoutRecapData; saved: boolean } | null>(null);
+  const finishedSessionId = useRef<string | null>(null);
 
   // New exercise modal
   const [isAddingExercise, setIsAddingExercise] = useState<boolean>(false);
@@ -378,6 +390,7 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     };
 
     db.saveActiveSession(newSession);
+    setRecap(null);
     onSessionUpdated(newSession);
   };
 
@@ -422,10 +435,27 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     saveSession(updatedSession);
 
     if (isNewlyCompleted) {
-      playTimerChime();
-      setRestTimerSeconds(targetEx.restSeconds || 90);
-      setIsRestTimerOpen(true);
+      lastRestSeconds.current = targetEx.restSeconds || 90;
+      if (autoStartRest) {
+        playTimerChime();
+        setRestTimerSeconds(lastRestSeconds.current);
+        setIsRestTimerOpen(true);
+        setRestStartSignal((n) => n + 1);
+      }
     }
+  };
+
+  // Manual start. An open timer is left exactly as it is.
+  const openRestTimer = () => {
+    if (isRestTimerOpen) return;
+    setRestTimerSeconds(lastRestSeconds.current);
+    setIsRestTimerOpen(true);
+  };
+
+  const closeRestTimer = () => {
+    setIsRestTimerOpen(false);
+    lastRestSeconds.current = 90;
+    setRestTimerSeconds(90);
   };
 
   const handleAddSet = (exIndex: number, type: 'working' | 'warmup' = 'working') => {
@@ -486,7 +516,9 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
   };
 
   const handleConfirmFinish = () => {
-    if (!activeSession) return;
+    // The ref stops a repeated tap from saving the same session again before the screen updates.
+    if (!activeSession || finishedSessionId.current === activeSession.id) return;
+    finishedSessionId.current = activeSession.id;
     const finalSession: WorkoutSession = {
       ...activeSession,
       status: 'completed',
@@ -498,13 +530,20 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     db.saveActiveSession(null);
     onSessionUpdated(null);
     setShowFinishModal(false);
-    setAllSessions(db.getSessions());
+    const stored = db.getSessions();
+    setAllSessions(stored);
+    closeRestTimer();
+
+    const data = buildWorkoutRecap(finalSession, stored, plans);
+    const saved = stored.some((s) => s.id === finalSession.id && s.status === 'completed');
+    setRecap(data ? { data, saved } : null);
   };
 
   const handleConfirmDiscard = () => {
     db.saveActiveSession(null);
     onSessionUpdated(null);
     setShowDiscardModal(false);
+    closeRestTimer();
   };
 
   const handleAddPickerExercise = (entry: PickerExercise) => {
@@ -828,6 +867,10 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
         </section>
         </div>
 
+        {recap && (
+          <WorkoutRecap recap={recap.data} saved={recap.saved} unit={profile.preferredUnit} onClose={() => setRecap(null)} />
+        )}
+
         <DynamicWarmupModal
           isOpen={showWarmupModal}
           onClose={() => setShowWarmupModal(false)}
@@ -929,7 +972,7 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
 
         <Button
           variant="secondary"
-          onClick={() => setIsRestTimerOpen(true)}
+          onClick={openRestTimer}
           title="Open Rest Timer"
           aria-label="Open rest timer"
           icon={<Timer className="w-4 h-4 text-info" aria-hidden />}
@@ -1103,6 +1146,7 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
       <RestTimer
         isOpen={isRestTimerOpen}
         initialSeconds={restTimerSeconds}
+        startSignal={restStartSignal}
         onClose={() => setIsRestTimerOpen(false)}
       />
 

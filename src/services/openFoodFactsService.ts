@@ -146,6 +146,22 @@ export function normalizeOpenFoodFactsProduct(raw: any, barcode: string): Scanne
   };
 }
 
+export type NutrientKey = keyof ScannedFoodNutrients;
+const NUTRIENT_KEYS: NutrientKey[] = ['calories', 'protein', 'carbs', 'fat', 'fiber'];
+const hasAnyValue = (n: ScannedFoodNutrients | undefined): boolean => !!n && NUTRIENT_KEYS.some((k) => n[k] != null);
+
+/**
+ * Whether a "per serving" portion can really be calculated from per-serving figures. A serving size alone is not
+ * enough: without per-serving values the numbers would silently come from the per-100 figures.
+ */
+export function canUseServing(product: ScannedFoodProduct): boolean {
+  if (!product.hasServingData) return false;
+  if (product.perServing?.calories != null) return true;
+  return product.per100g?.calories == null && hasAnyValue(product.perServing);
+}
+
+export const hasPer100Values = (product: ScannedFoodProduct): boolean => hasAnyValue(product.per100g);
+
 /**
  * Calculates scaled nutrients based on portion selection.
  * Multiplier applies to either standard serving or 100g base.
@@ -163,12 +179,14 @@ export function calculatePortionNutrients(
   fiber: number;
   servingLabel: string;
   isEstimate: boolean;
+  /** Values the source does not list for this basis. Their number above is a placeholder 0, not a measurement. */
+  unavailable: NutrientKey[];
 } {
   let baseNutrients: ScannedFoodNutrients;
   let scaleRatio = 1;
   let servingLabel = '';
 
-  if (mode === 'serving' && product.hasServingData && product.perServing.calories !== null) {
+  if (mode === 'serving' && canUseServing(product)) {
     baseNutrients = product.perServing;
     scaleRatio = multiplier;
     servingLabel = multiplier === 1
@@ -185,13 +203,14 @@ export function calculatePortionNutrients(
     servingLabel = multiplier === 1 ? `100${product.servingUnit}` : `${Math.round(100 * multiplier)}${product.servingUnit}`;
   }
 
-  const calories = baseNutrients.calories !== null ? Math.round(baseNutrients.calories * scaleRatio) : 0;
-  const protein = baseNutrients.protein !== null ? Number((baseNutrients.protein * scaleRatio).toFixed(1)) : 0;
-  const carbs = baseNutrients.carbs !== null ? Number((baseNutrients.carbs * scaleRatio).toFixed(1)) : 0;
-  const fat = baseNutrients.fat !== null ? Number((baseNutrients.fat * scaleRatio).toFixed(1)) : 0;
-  const fiber = baseNutrients.fiber !== null ? Number((baseNutrients.fiber * scaleRatio).toFixed(1)) : 0;
+  const calories = baseNutrients.calories != null ? Math.round(baseNutrients.calories * scaleRatio) : 0;
+  const protein = baseNutrients.protein != null ? Number((baseNutrients.protein * scaleRatio).toFixed(1)) : 0;
+  const carbs = baseNutrients.carbs != null ? Number((baseNutrients.carbs * scaleRatio).toFixed(1)) : 0;
+  const fat = baseNutrients.fat != null ? Number((baseNutrients.fat * scaleRatio).toFixed(1)) : 0;
+  const fiber = baseNutrients.fiber != null ? Number((baseNutrients.fiber * scaleRatio).toFixed(1)) : 0;
 
-  const isEstimate = baseNutrients.calories === null;
+  const isEstimate = baseNutrients.calories == null;
+  const unavailable = NUTRIENT_KEYS.filter((k) => baseNutrients[k] == null);
 
   return {
     calories,
@@ -200,7 +219,8 @@ export function calculatePortionNutrients(
     fat,
     fiber,
     servingLabel,
-    isEstimate
+    isEstimate,
+    unavailable
   };
 }
 

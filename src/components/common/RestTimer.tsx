@@ -7,6 +7,8 @@ interface RestTimerProps {
   isOpen: boolean;
   onClose: () => void;
   onFinished?: () => void;
+  /** A change asks for a new rest period. Honoured only when the countdown has finished; a running or paused one is left alone. */
+  startSignal?: number;
 }
 
 export function playTimerChime() {
@@ -38,7 +40,8 @@ export const RestTimer: React.FC<RestTimerProps> = ({
   initialSeconds = 90,
   isOpen,
   onClose,
-  onFinished
+  onFinished,
+  startSignal
 }) => {
   const [secondsLeft, setSecondsLeft] = useState<number>(initialSeconds);
   const [totalSeconds, setTotalSeconds] = useState<number>(initialSeconds);
@@ -50,6 +53,18 @@ export const RestTimer: React.FC<RestTimerProps> = ({
     setTotalSeconds(initialSeconds);
     setIsRunning(true);
   }, [initialSeconds, isOpen]);
+
+  const seenSignal = useRef(startSignal);
+  useEffect(() => {
+    if (seenSignal.current === startSignal) return;
+    seenSignal.current = startSignal;
+    if (secondsLeft !== 0) return;
+    setSecondsLeft(initialSeconds);
+    setTotalSeconds(initialSeconds);
+    setIsRunning(true);
+    // Only a new signal matters; the countdown itself must not re-run this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startSignal]);
 
   useEffect(() => {
     if (!isOpen || !isRunning) {

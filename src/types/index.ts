@@ -36,6 +36,8 @@ export interface UserProfile {
   minMachineIncrement: number; // in kg (e.g. 2.5)
   excludeWarmupFromVolume: boolean;
   onboardingCompleted: boolean;
+  /** Start the rest timer when a set is completed. Optional: absent = true (the behaviour before this existed). */
+  autoStartRestTimer?: boolean;
   /**
    * First-run markers (all optional and absent on every profile stored before they existed: absent = "not confirmed").
    * They are kept separate on purpose: confirming the setup, the routine and the nutrition targets are three different actions.

@@ -62,6 +62,15 @@ const MEAL_CATEGORIES: { id: MealCategory; label: string }[] = [
   { id: 'custom', label: 'Custom Meals' }
 ];
 
+/** Meal suggested for a scan started from the page header, by local time of day. It can be changed before adding. */
+export const mealForTime = (now: Date): MealCategory => {
+  const h = now.getHours();
+  if (h >= 4 && h < 11) return 'breakfast';
+  if (h >= 11 && h < 16) return 'lunch';
+  if (h >= 18 && h < 22) return 'dinner';
+  return 'snacks';
+};
+
 export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfileUpdated }) => {
   const [selectedDate, setSelectedDate] = useState<string>(
     new Date().toISOString().split('T')[0]
@@ -139,6 +148,7 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
     carbs: number;
     fat: number;
     fiber?: number;
+    notes?: string;
   }) => {
     const displayName = scanned.brand ? `${scanned.brand} — ${scanned.name}` : scanned.name;
     const newEntry: FoodEntry = {
@@ -155,6 +165,7 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
       carbs: scanned.carbs,
       fat: scanned.fat,
       fiber: scanned.fiber,
+      notes: scanned.notes,
       isEstimate: false,
       timeLogged: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
@@ -166,7 +177,8 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
     saveLog(updated);
   };
 
-  const handleOpenCustomWithBarcode = (prefill: { name: string; barcode: string }) => {
+  const handleOpenCustomWithBarcode = (prefill: { name: string; barcode: string; mealCategory?: MealCategory }) => {
+    if (prefill.mealCategory) setActiveMealCategory(prefill.mealCategory); // the meal chosen in the scanner
     setManualName(prefill.name || '');
     setIsManualModalOpen(true);
   };
@@ -417,7 +429,7 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
           <>
             <Button
               onClick={() => {
-                setActiveMealCategory('lunch');
+                setActiveMealCategory(mealForTime(new Date()));
                 setIsBarcodeScannerOpen(true);
               }}
               title="Scan packaged food barcode with camera"
@@ -600,8 +612,12 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
                               {entry.isEstimate && <Badge tone="neutral">Est.</Badge>}
                             </div>
                             <p className="text-label font-mono text-zinc-500 mt-0.5">
-                              {entry.quantity} &times; {entry.servingUnit}
+                              {/* A scanned entry's unit text already states the whole portion ("2 × (30 g)", "200g"). */}
+                              {entry.barcode && entry.quantity !== 1 ? entry.servingUnit : <>{entry.quantity} &times; {entry.servingUnit}</>}
                             </p>
+                            {entry.barcode && entry.notes && (
+                              <p className="text-label text-amber-300 mt-0.5">{entry.notes}</p>
+                            )}
                             <p className="text-label font-mono mt-1 flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
                               <span style={{ color: MACRO_META.protein.color }}>{entry.protein}g P</span>
                               <span style={{ color: MACRO_META.carbs.color }}>{entry.carbs}g C</span>
@@ -985,6 +1001,7 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
           isOpen={isBarcodeScannerOpen}
           onClose={() => setIsBarcodeScannerOpen(false)}
           defaultMealCategory={activeMealCategory}
+          dateLabel={dateLabel}
           onAddFoodEntry={handleAddScannedFoodEntry}
           onOpenManualCustomFood={handleOpenCustomWithBarcode}
         />
