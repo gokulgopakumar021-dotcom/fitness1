@@ -11,6 +11,8 @@ import { EXPERIENCE_OPTIONS, GOAL_OPTIONS, PHASE_OPTIONS, SEX_OPTIONS } from './
 export interface TrainingPanelProps extends FormPanelProps {
   /** Confirms the SAVED targets unchanged. Omitted while the targets have unsaved edits. */
   onConfirmTargets?: () => void;
+  /** Shown when confirming could not be saved. Nothing was changed. */
+  confirmTargetsError?: string | null;
 }
 
 export interface FormPanelProps {
@@ -95,7 +97,7 @@ export const ProfilePanel: React.FC<FormPanelProps> = ({ form, errors, setField 
   </SettingsCard>
 );
 
-export const TrainingPanel: React.FC<TrainingPanelProps> = ({ form, errors, setField, onConfirmTargets }) => (
+export const TrainingPanel: React.FC<TrainingPanelProps> = ({ form, errors, setField, onConfirmTargets, confirmTargetsError }) => (
   <>
     <SettingsCard title="Goal & schedule" description="What you are training for and how often.">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -244,6 +246,11 @@ export const TrainingPanel: React.FC<TrainingPanelProps> = ({ form, errors, setF
             {areTargetsProvisional(form) ? 'Keep these targets' : 'Confirm my current targets'}
           </Button>
           <p className="mt-1.5 text-xs text-[var(--text-secondary)]">Keeps these numbers exactly as they are. Nothing is recalculated.</p>
+          {confirmTargetsError && (
+            <p role="alert" className="mt-2 text-xs text-danger">
+              {confirmTargetsError}
+            </p>
+          )}
         </div>
       )}
     </SettingsCard>

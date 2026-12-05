@@ -364,4 +364,39 @@ describe('Settings: confirm targets without editing them', () => {
     expect(byText('button', 'Confirm my current targets')).toBeNull();
     expect(db.getProfile().targetsConfirmed).toBeUndefined();
   });
+  it('shows an accessible error and changes nothing when the confirmation cannot be saved, then recovers on retry', async () => {
+    db.saveProfile(CUSTOM);
+    const profileKey = Object.keys(localStorage).find((k) => localStorage.getItem(k) === JSON.stringify(CUSTOM))!;
+    const storedProfile = localStorage.getItem(profileKey);
+    const save = vi.spyOn(db, 'saveProfile').mockReturnValue(false);
+    await renderStateful(CUSTOM);
+    await go('Training');
+    await click(byText('button', 'Confirm my current targets'));
+    const alert = document.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('could not be saved on this device');
+    expect(alert?.textContent).toContain('Nothing was changed');
+    expect(onProfileUpdated).not.toHaveBeenCalled();
+    expect(localStorage.getItem(profileKey)).toBe(storedProfile); // the stored profile is byte-for-byte unchanged
+    expect(byText('button', 'Confirm my current targets')).not.toBeNull(); // still offered, so the person can retry
+    expect(text()).not.toContain('unsaved changes');
+    save.mockRestore();
+    await click(byText('button', 'Confirm my current targets'));
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(db.getProfile()).toEqual({ ...CUSTOM, targetsConfirmed: true });
+  });
+
+  it('clears the failure message once the person edits a field, and normal saving is unaffected', async () => {
+    db.saveProfile(CUSTOM);
+    const save = vi.spyOn(db, 'saveProfile').mockReturnValueOnce(false);
+    await renderStateful(CUSTOM);
+    await go('Training');
+    await click(byText('button', 'Confirm my current targets'));
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    await type(byLabel('Calories'), '2000');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    await click(byText('button', 'Save changes'));
+    expect(db.getProfile().dailyCalorieTarget).toBe(2000);
+    expect(db.getProfile().targetsConfirmed).toBe(true);
+    save.mockRestore();
+  });
 });

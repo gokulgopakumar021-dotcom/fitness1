@@ -83,6 +83,7 @@ export const SettingsView: React.FC<SettingsProps> = ({
 
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [confirmTargetsError, setConfirmTargetsError] = useState<string | null>(null);
 
   const dirty = isProfileDirty(form, profile);
   const errorCount = Object.keys(errors).length;
@@ -108,6 +109,7 @@ export const SettingsView: React.FC<SettingsProps> = ({
 
   const setField = useCallback(<K extends keyof UserProfile>(key: K, value: UserProfile[K]) => {
     setSaved(false);
+    setConfirmTargetsError(null);
     setForm((f) => ({ ...f, [key]: value }));
     setErrors((e) => {
       if (!(key in e)) return e;
@@ -147,8 +149,13 @@ export const SettingsView: React.FC<SettingsProps> = ({
 
   // Explicit "keep / confirm my targets": sets only targetsConfirmed on the SAVED profile. Unsaved form edits are left as they are.
   const handleConfirmTargets = () => {
+    setConfirmTargetsError(null);
     const next = confirmCurrentTargets(profile);
-    if (!next || next === profile) return;
+    if (!next) {
+      setConfirmTargetsError('Your targets could not be confirmed because they could not be saved on this device (storage may be full). Nothing was changed.');
+      return;
+    }
+    if (next === profile) return;
     onProfileUpdated(next);
     setForm((f) => ({ ...f, targetsConfirmed: true }));
   };
@@ -190,7 +197,7 @@ export const SettingsView: React.FC<SettingsProps> = ({
       case 'profile':
         return <ProfilePanel {...formPanelProps} />;
       case 'training':
-        return <TrainingPanel {...formPanelProps} onConfirmTargets={targetsUnedited ? handleConfirmTargets : undefined} />;
+        return <TrainingPanel {...formPanelProps} onConfirmTargets={targetsUnedited ? handleConfirmTargets : undefined} confirmTargetsError={confirmTargetsError} />;
       case 'units':
         return <UnitsPanel {...formPanelProps} />;
       case 'appearance':
