@@ -122,6 +122,20 @@ export function areTargetsProvisional(profile: UserProfile): boolean {
   return !isNutritionConfirmed(profile) && hasStarterTargetValues(profile);
 }
 
+/**
+ * Explicit "keep my targets" confirmation. Sets ONLY `targetsConfirmed: true` on the profile it is given: it never
+ * recalculates targets and never touches any other field, body-metric entry or nutrition log.
+ *
+ * - Idempotent: a profile that is already explicitly confirmed is returned as is and nothing is written.
+ * - Returns the saved profile, or null if the write failed (the caller must then not report success).
+ * Pass the SAVED profile (not unsaved form edits), so exactly the values the person last saved are confirmed.
+ */
+export function confirmCurrentTargets(profile: UserProfile): UserProfile | null {
+  if (profile.targetsConfirmed === true) return profile;
+  const next: UserProfile = { ...profile, targetsConfirmed: true };
+  return db.saveProfile(next) ? next : null;
+}
+
 /** A routine counts as chosen only after an explicit action: onboarding confirmation, or an active-plan id the person set (never the first-seeded fallback). */
 export function isRoutineChosen(profile: UserProfile, activePlanId: string | null, plans: WorkoutPlan[], demoMode = false): boolean {
   if (profile.routineConfirmed === true) return true;

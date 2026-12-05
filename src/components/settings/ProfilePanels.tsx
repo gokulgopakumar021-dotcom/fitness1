@@ -1,11 +1,17 @@
 import React from 'react';
-import { Input, SegmentedControl, Select } from '../ui';
+import { Button, Input, SegmentedControl, Select } from '../ui';
 import type { HeightUnit, PreferredUnit, PrimaryGoal, TrainingExperience, TrainingPhase, UserProfile } from '../../types';
 import type { ProfileErrors } from '../../utils/profileValidation';
 import { HeightField } from './HeightField';
 import { SettingRow, SettingRows, SettingsCard } from './SettingsParts';
+import { isNutritionConfirmed } from '../../utils/nutritionConfirmation';
 import { areTargetsProvisional, isStarterValue, type StarterLabelField } from '../../utils/firstRun';
 import { EXPERIENCE_OPTIONS, GOAL_OPTIONS, PHASE_OPTIONS, SEX_OPTIONS } from './profileOptions';
+
+export interface TrainingPanelProps extends FormPanelProps {
+  /** Confirms the SAVED targets unchanged. Omitted while the targets have unsaved edits. */
+  onConfirmTargets?: () => void;
+}
 
 export interface FormPanelProps {
   form: UserProfile;
@@ -89,7 +95,7 @@ export const ProfilePanel: React.FC<FormPanelProps> = ({ form, errors, setField 
   </SettingsCard>
 );
 
-export const TrainingPanel: React.FC<FormPanelProps> = ({ form, errors, setField }) => (
+export const TrainingPanel: React.FC<TrainingPanelProps> = ({ form, errors, setField, onConfirmTargets }) => (
   <>
     <SettingsCard title="Goal & schedule" description="What you are training for and how often.">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -232,6 +238,14 @@ export const TrainingPanel: React.FC<FormPanelProps> = ({ form, errors, setField
           onChange={(e) => setField('dailyFatTarget', toInt(e.target.value, 0))}
         />
       </div>
+      {onConfirmTargets && !isNutritionConfirmed(form) && (
+        <div className="mt-4">
+          <Button type="button" variant="secondary" size="md" onClick={onConfirmTargets}>
+            {areTargetsProvisional(form) ? 'Keep these targets' : 'Confirm my current targets'}
+          </Button>
+          <p className="mt-1.5 text-xs text-[var(--text-secondary)]">Keeps these numbers exactly as they are. Nothing is recalculated.</p>
+        </div>
+      )}
     </SettingsCard>
   </>
 );

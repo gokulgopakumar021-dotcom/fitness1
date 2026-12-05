@@ -325,3 +325,43 @@ describe('starter-value hint for height in feet/inches (U3 refinement)', () => {
     expect(container.querySelectorAll('[id$="-msg"]').length).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('Settings: confirm targets without editing them', () => {
+  const CUSTOM: UserProfile = { ...DEFAULT_PROFILE, name: 'Alex', dailyCalorieTarget: 2150, dailyProteinTarget: 180, dailyCarbsTarget: 210, dailyFatTarget: 62 };
+
+  it('"Confirm my current targets" sets only targetsConfirmed and then disappears', async () => {
+    db.saveProfile(CUSTOM);
+    await renderStateful(CUSTOM);
+    await go('Training');
+    await click(byText('button', 'Confirm my current targets'));
+    expect(db.getProfile()).toEqual({ ...CUSTOM, targetsConfirmed: true });
+    expect(byText('button', 'Confirm my current targets')).toBeNull();
+    expect(text()).not.toContain('unsaved changes');
+    expect(db.getBodyMetrics()).toHaveLength(0);
+  });
+
+  it('"Keep these targets" confirms untouched starter values and removes the starter note', async () => {
+    db.saveProfile({ ...DEFAULT_PROFILE, name: 'Alex' });
+    await renderStateful();
+    await go('Training');
+    expect(text()).toContain('These are starter targets');
+    await click(byText('button', 'Keep these targets'));
+    expect(db.getProfile()).toEqual({ ...DEFAULT_PROFILE, name: 'Alex', targetsConfirmed: true });
+    expect(text()).not.toContain('These are starter targets');
+    expect(byText('button', 'Keep these targets')).toBeNull();
+  });
+
+  it('is not offered once confirmed, and is hidden while the targets have unsaved edits', async () => {
+    db.saveProfile({ ...CUSTOM, targetsConfirmed: true });
+    await renderStateful({ ...CUSTOM, targetsConfirmed: true });
+    await go('Training');
+    expect(byText('button', 'Confirm my current targets')).toBeNull();
+    onProfileUpdated.mockClear();
+    db.saveProfile(CUSTOM);
+    await renderStateful(CUSTOM);
+    await go('Training');
+    await type(byLabel('Calories'), '2000');
+    expect(byText('button', 'Confirm my current targets')).toBeNull();
+    expect(db.getProfile().targetsConfirmed).toBeUndefined();
+  });
+});

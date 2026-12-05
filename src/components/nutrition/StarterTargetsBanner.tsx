@@ -8,11 +8,13 @@ export interface StarterTargetsBannerProps {
   profile: UserProfile;
   /** Opens the existing Goal Wizard (or the screen that hosts it). */
   onUpdate: () => void;
+  /** Confirms the starter values unchanged (sets only `targetsConfirmed`). Optional so older call sites keep working. */
+  onKeep?: () => void;
   className?: string;
 }
 
 /** Shown only while nutrition targets are still the app's starter values. Disappears once the person confirms or sets targets. */
-export const StarterTargetsBanner: React.FC<StarterTargetsBannerProps> = ({ profile, onUpdate, className = '' }) => {
+export const StarterTargetsBanner: React.FC<StarterTargetsBannerProps> = ({ profile, onUpdate, onKeep, className = '' }) => {
   if (!areTargetsProvisional(profile)) return null;
   return (
     <div
@@ -27,9 +29,16 @@ export const StarterTargetsBanner: React.FC<StarterTargetsBannerProps> = ({ prof
           <span className="block text-xs text-[var(--text-secondary)] mt-0.5">They are general starting values, not advice tailored to you.</span>
         </p>
       </div>
-      <Button variant="secondary" size="md" onClick={onUpdate}>
-        Update my targets
-      </Button>
+      <div className="flex flex-col sm:flex-row gap-2 shrink-0">
+        <Button variant="secondary" size="md" onClick={onUpdate}>
+          Update my targets
+        </Button>
+        {onKeep && (
+          <Button variant="ghost" size="md" onClick={onKeep}>
+            Keep these targets
+          </Button>
+        )}
+      </div>
     </div>
   );
 };

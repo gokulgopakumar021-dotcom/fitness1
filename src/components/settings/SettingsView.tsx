@@ -14,6 +14,7 @@ import { BillingPanel } from '../billing/BillingPanel';
 import { DataPanel } from './DataPanel';
 import { NotificationSettings } from './NotificationSettings';
 import { ProfileOverview } from './ProfileOverview';
+import { confirmCurrentTargets } from '../../utils/firstRun';
 import { ProfilePanel, TrainingPanel, UnitsPanel } from './ProfilePanels';
 import { LegalLinks } from '../legal/LegalLinks';
 
@@ -144,6 +145,15 @@ export const SettingsView: React.FC<SettingsProps> = ({
     savedTimer.current = setTimeout(() => setSaved(false), 2500);
   };
 
+  // Explicit "keep / confirm my targets": sets only targetsConfirmed on the SAVED profile. Unsaved form edits are left as they are.
+  const handleConfirmTargets = () => {
+    const next = confirmCurrentTargets(profile);
+    if (!next || next === profile) return;
+    onProfileUpdated(next);
+    setForm((f) => ({ ...f, targetsConfirmed: true }));
+  };
+  const targetsUnedited = (['dailyCalorieTarget', 'dailyProteinTarget', 'dailyCarbsTarget', 'dailyFatTarget'] as const).every((k) => form[k] === profile[k]);
+
   const handleDiscard = () => {
     setForm({ ...profile });
     setErrors({});
@@ -180,7 +190,7 @@ export const SettingsView: React.FC<SettingsProps> = ({
       case 'profile':
         return <ProfilePanel {...formPanelProps} />;
       case 'training':
-        return <TrainingPanel {...formPanelProps} />;
+        return <TrainingPanel {...formPanelProps} onConfirmTargets={targetsUnedited ? handleConfirmTargets : undefined} />;
       case 'units':
         return <UnitsPanel {...formPanelProps} />;
       case 'appearance':

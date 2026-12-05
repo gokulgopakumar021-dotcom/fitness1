@@ -25,6 +25,8 @@ import { resolveDiaryTargets, targetSourceCaption } from '../../utils/nutritionT
 import { BarcodeScanner } from './BarcodeScanner';
 import { NutritionGoalWizard } from './NutritionGoalWizard';
 import { StarterTargetsBanner } from './StarterTargetsBanner';
+import { ConfirmCurrentTargetsNotice } from './ConfirmCurrentTargetsNotice';
+import { confirmCurrentTargets } from '../../utils/firstRun';
 import { NutritionGoalGauge } from './NutritionGoalGauge';
 import { WaterIntakeLogger } from './WaterIntakeLogger';
 import { MACRO_META } from './MacroBar';
@@ -96,6 +98,12 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
 
   // Barcode Scanner modal state
   const [isBarcodeScannerOpen, setIsBarcodeScannerOpen] = useState<boolean>(false);
+
+  // Explicit "keep / confirm my targets": sets only targetsConfirmed on the saved profile; no wizard, no recalculation.
+  const handleConfirmTargets = () => {
+    const next = confirmCurrentTargets(profile);
+    if (next && next !== profile && onProfileUpdated) onProfileUpdated(next);
+  };
 
   // Macro Target Wizard modal state
   const [isWizardOpen, setIsWizardOpen] = useState<boolean>(false);
@@ -497,7 +505,8 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
         )}
       </Card>
 
-      <StarterTargetsBanner profile={profile} onUpdate={() => setIsWizardOpen(true)} />
+      <StarterTargetsBanner profile={profile} onUpdate={() => setIsWizardOpen(true)} onKeep={handleConfirmTargets} />
+      <ConfirmCurrentTargetsNotice profile={profile} onConfirm={handleConfirmTargets} />
 
       {/* Calories + macros: the one place these totals are shown */}
       <NutritionGoalGauge
