@@ -11,6 +11,7 @@ import { WorkoutSessionTracker } from './WorkoutSessionTracker';
 import { BluetoothGadgetProvider } from '../../context/BluetoothGadgetContext';
 import { db, DEFAULT_PROFILE } from '../../storage/db';
 import type { LoggedSet, WorkoutSession } from '../../types';
+import { formatHistoryDate } from '../../utils/previousPerformance';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -188,13 +189,16 @@ describe('exercise cards', () => {
       ]
     });
     await mount(makeSession());
-    expect(text()).toContain('Last session (2026-10-22)');
+    // U4-B: the date is shown as a readable local date instead of the raw stored string
+    expect(text()).toContain(`Last session (${formatHistoryDate('2026-10-22')})`);
     expect(text()).toContain('75 kg');
     expect(text()).toContain('75 × 8'); // first working set position
     expect(text()).toContain('75 × 7');
-    // "Use 75 kg" copies the weight to every set (existing behaviour)
+    // U4-B: "Use 75 kg" now fills only working sets that are not completed yet. Completed sets and
+    // warm-ups keep what was logged (previously every set was overwritten).
     await click(btn('Use 75 kg')[0]);
-    expect(latest!.exercises[0].sets.every((s) => s.weight === 75)).toBe(true);
+    const sets = latest!.exercises[0].sets;
+    expect(sets.map((x) => x.weight)).toEqual([40, 80, 80, 75]);
   });
 
   it('marks a fully completed exercise', async () => {
@@ -270,6 +274,7 @@ describe('set completion and rest timer', () => {
   it('completing a set updates progress, shows the completed state and starts the rest timer with the exercise rest', async () => {
     await mount(makeSession());
     expect(container.querySelector('section[aria-label="Rest timer"]')).toBeNull();
+    await type(byLabel('Set 4 reps') as HTMLInputElement, '8'); // U4-B: a set needs reps before it can be completed
     await click(byLabel('Complete set 4'));
     expect(latest!.exercises[0].sets[3].completed).toBe(true);
     expect(text()).toContain('4/5 sets');
@@ -323,7 +328,10 @@ describe('removing exercises', () => {
 });
 
 describe('add exercise', () => {
-  const open = async () => click(btn('Add Exercise')[0]);
+  const open = async () => {
+    await click(btn('Add Exercise')[0]);
+    await click(btn('Create custom')[0]); // U4-B: the free-text form now lives under "Create custom"
+  };
 
   it('opens a dialog and requires a movement name', async () => {
     await mount(makeSession());

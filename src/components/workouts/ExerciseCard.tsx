@@ -5,10 +5,14 @@ import { calculateVolumeLoad } from '../../utils/calculations';
 import { Badge, Button, Card, cn } from '../ui';
 import { SET_GRID, SetRow } from './SetRow';
 import { PremiumMark } from '../billing/PremiumLock';
+import { formatHistoryDate, summarizeSets } from '../../utils/previousPerformance';
+import { RIR_GUIDANCE_INTRO, RIR_GUIDANCE_LEVELS, rirTargetLine } from '../../utils/rirGuidance';
 
 export interface LastSessionSummary {
   date: string;
   workingSets: Array<Pick<LoggedSet, 'weight' | 'reps'>>;
+  /** Heaviest logged working weight; 0 = no weight logged. */
+  topWeight?: number;
 }
 
 interface ExerciseCardProps {
@@ -51,7 +55,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
 
   const lastWorkingSets = lastSession ? lastSession.workingSets : [];
   const lastWorkingWeight = lastWorkingSets.length > 0 ? lastWorkingSets[0].weight : 0;
-  const lastRepsString = lastWorkingSets.map((s) => s.reps).join(', ');
+  const lastHasWeight = lastWorkingSets.some((s) => s.weight > 0);
 
   // Position of each working set among the exercise's working sets, to line it up with last session.
   let workingSeen = 0;
@@ -155,28 +159,29 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
           </p>
         )}
 
-        {/* Previous performance */}
-        {lastSession ? (
+        {/* Previous performance: real, completed, matching history only */}
+        {lastSession && lastWorkingSets.length > 0 ? (
           <div className="flex items-center justify-between gap-3 rounded-control bg-surface-2 border border-line px-3 py-2.5 text-xs">
             <div className="flex items-center gap-2 min-w-0">
               <Info className="w-4 h-4 text-info shrink-0" aria-hidden />
-              <span className="text-zinc-300 min-w-0">
-                Last session ({lastSession.date}):{' '}
-                <span className="font-mono font-semibold text-white tabular whitespace-nowrap">
-                  {lastWorkingWeight} {unit}
-                </span>{' '}
-                &times; [{lastRepsString}] reps
+              <span className="text-zinc-300 min-w-0 break-words">
+                Last session ({formatHistoryDate(lastSession.date)}):{' '}
+                <span className="font-mono font-semibold text-white tabular">
+                  {lastHasWeight ? `${summarizeSets(lastWorkingSets, true)} ${unit}` : `${summarizeSets(lastWorkingSets, false)} reps (no weight logged)`}
+                </span>
               </span>
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              className={cn(ACTION_BTN, 'shrink-0')}
-              onClick={() => onCopyPreviousWeight(lastWorkingWeight)}
-              title="Copy weight to all sets"
-            >
-              Use {lastWorkingWeight} {unit}
-            </Button>
+            {lastHasWeight && lastWorkingWeight > 0 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                className={cn(ACTION_BTN, 'shrink-0')}
+                onClick={() => onCopyPreviousWeight(lastWorkingWeight)}
+                title="Use this weight for the sets you have not completed yet"
+              >
+                Use {lastWorkingWeight} {unit}
+              </Button>
+            )}
           </div>
         ) : (
           <p className="flex items-center gap-2 text-xs text-zinc-500">
@@ -184,6 +189,24 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
             <span>First logged session for this movement. Establishing baseline.</span>
           </p>
         )}
+
+        {/* RIR help, collapsed so it does not crowd set logging */}
+        <details className="group text-xs text-zinc-400">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-info font-medium rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            <Info className="w-3.5 h-3.5" aria-hidden /> What does RIR mean?
+          </summary>
+          <div className="space-y-1.5 pb-2">
+            <p>{RIR_GUIDANCE_INTRO}</p>
+            <ul className="space-y-0.5">
+              {RIR_GUIDANCE_LEVELS.map((l) => (
+                <li key={l.rir}>
+                  <span className="font-semibold text-zinc-200">{l.rir}:</span> {l.text}
+                </li>
+              ))}
+            </ul>
+            <p className="text-zinc-300">{rirTargetLine(exercise.targetRir)}</p>
+          </div>
+        </details>
       </div>
 
       {/* Sets */}

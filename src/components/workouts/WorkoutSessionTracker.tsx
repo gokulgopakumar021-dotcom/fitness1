@@ -27,6 +27,15 @@ import {
 import { db } from '../../storage/db';
 import { calculateVolumeLoad } from '../../utils/calculations';
 import { extractExerciseHistory } from '../../utils/progressionEngine';
+import { getPreviousPerformance } from '../../utils/previousPerformance';
+import {
+  buildLoggedExerciseFromPicker,
+  buildPickerCatalog,
+  exerciseKey,
+  sessionExerciseKeys,
+  type PickerExercise
+} from '../../utils/exercisePicker';
+import { ExercisePicker } from './ExercisePicker';
 import { resolveActivePlan } from '../../utils/homeSummary';
 import {
   formatSessionDate,
@@ -54,6 +63,7 @@ import {
   PageHeader,
   ProgressBar,
   SectionHeading,
+  SegmentedControl,
   Select,
   Textarea,
   cn
@@ -91,6 +101,8 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
   const [newExMuscle, setNewExMuscle] = useState<string>('Chest');
   const [newExEquipment, setNewExEquipment] = useState<EquipmentType>('barbell');
   const [newExReps, setNewExReps] = useState<string>('8-12');
+  const [addMode, setAddMode] = useState<'browse' | 'custom'>('browse');
+  const [addedThisVisit, setAddedThisVisit] = useState<number>(0);
 
   // Finish confirmation modal
   const [showFinishModal, setShowFinishModal] = useState<boolean>(false);
@@ -101,6 +113,9 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
 
   // Remove-exercise confirmation (only asked when the exercise already has completed sets)
   const [exerciseToRemove, setExerciseToRemove] = useState<number | null>(null);
+
+  // Remove-set confirmation (only asked when the set is already completed: logged data is never dropped silently)
+  const [setToRemove, setSetToRemove] = useState<{ exIndex: number; setIndex: number } | null>(null);
 
   // Show the "movement name required" message only after a submit attempt
   const [addExTouched, setAddExTouched] = useState<boolean>(false);
@@ -376,6 +391,8 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     handleStartWorkout(last.dayId);
   };
 
+  const pickerCatalog = useMemo(() => buildPickerCatalog(plans, allSessions), [plans, allSessions]);
+
   const saveSession = (updated: WorkoutSession) => {
     db.saveActiveSession(updated);
     onSessionUpdated(updated);
@@ -390,10 +407,13 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
 
     const isNewlyCompleted = updates.completed === true && !prevSet.completed;
 
+    // The timestamp records when the set was completed. Editing a set's numbers (or un-completing it)
+    // keeps whatever timestamp it already had; only a new completion stamps the time.
     sets[setIndex] = {
       ...prevSet,
       ...updates,
-      timestamp: new Date().toISOString()
+      id: prevSet.id,
+      timestamp: isNewlyCompleted ? new Date().toISOString() : prevSet.timestamp
     };
     targetEx.sets = sets;
     exercises[exIndex] = targetEx;
@@ -416,7 +436,7 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
 
     const newSet: LoggedSet = {
       id: `set-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-      setNumber: targetEx.sets.length + 1,
+      setNumber: targetEx.sets.reduce((m, st) => Math.max(m, st.setNumber), 0) + 1,
       type,
       weight: lastSet ? lastSet.weight : 0,
       reps: lastSet ? lastSet.reps : 10,
@@ -428,6 +448,16 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     targetEx.sets = [...targetEx.sets, newSet];
     exercises[exIndex] = targetEx;
     saveSession({ ...activeSession, exercises });
+  };
+
+  const requestRemoveSet = (exIndex: number, setIndex: number) => {
+    const target = activeSession?.exercises[exIndex]?.sets[setIndex];
+    if (!target) return;
+    if (target.completed) {
+      setSetToRemove({ exIndex, setIndex });
+    } else {
+      handleRemoveSet(exIndex, setIndex);
+    }
   };
 
   const handleRemoveSet = (exIndex: number, setIndex: number) => {
@@ -449,7 +479,8 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     if (!activeSession) return;
     const exercises = [...activeSession.exercises];
     const targetEx = { ...exercises[exIndex] };
-    targetEx.sets = targetEx.sets.map((s) => ({ ...s, weight }));
+    // Only working sets that are not completed yet: logged sets and warm-ups keep their own weight.
+    targetEx.sets = targetEx.sets.map((s) => (s.type === 'working' && !s.completed ? { ...s, weight } : s));
     exercises[exIndex] = targetEx;
     saveSession({ ...activeSession, exercises });
   };
@@ -474,6 +505,19 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     db.saveActiveSession(null);
     onSessionUpdated(null);
     setShowDiscardModal(false);
+  };
+
+  const handleAddPickerExercise = (entry: PickerExercise) => {
+    if (!activeSession) return;
+    if (sessionExerciseKeys(activeSession.exercises).has(entry.key)) return; // already in this workout
+    const previous = getPreviousPerformance(allSessions, entry.name);
+    const newEx = buildLoggedExerciseFromPicker(entry, {
+      previousWeight: previous && previous.topWeight > 0 ? previous.workingSets[0].weight : null,
+      nowIso: new Date().toISOString(),
+      stamp: Date.now()
+    });
+    saveSession({ ...activeSession, exercises: [...activeSession.exercises, newEx] });
+    setAddedThisVisit((n) => n + 1);
   };
 
   const handleAddNewExerciseToSession = () => {
@@ -506,6 +550,8 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     saveSession({ ...activeSession, exercises });
     setIsAddingExercise(false);
     setNewExName('');
+    setAddMode('browse');
+    setAddedThisVisit(0);
   };
 
   // ---- Display-only values derived from the live session (no new data is stored) ----
@@ -529,7 +575,14 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
   const closeAddExercise = useCallback(() => {
     setIsAddingExercise(false);
     setAddExTouched(false);
+    setAddMode('browse');
+    setAddedThisVisit(0);
   }, []);
+  const openAddExercise = () => {
+    setAddMode('browse');
+    setAddedThisVisit(0);
+    setIsAddingExercise(true);
+  };
 
   // Confirm before removing an exercise that already has logged sets; empty ones remove immediately.
   const requestRemoveExercise = (exIndex: number) => {
@@ -542,12 +595,16 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     }
   };
 
+  const customNameDuplicate =
+    !!activeSession && newExName.trim() !== '' && sessionExerciseKeys(activeSession.exercises).has(exerciseKey(newExName));
+
   const submitNewExercise = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!newExName.trim()) {
       setAddExTouched(true);
       return;
     }
+    if (customNameDuplicate) return;
     handleAddNewExerciseToSession();
     setAddExTouched(false);
   };
@@ -999,9 +1056,7 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
       ) : (
         <div className="space-y-4">
           {activeSession.exercises.map((exercise, exIndex) => {
-            const history = extractExerciseHistory(allSessions, exercise.name);
-            const lastSessionData =
-              history && history.sessions.length > 0 ? history.sessions[history.sessions.length - 1] : null;
+            const lastSessionData = getPreviousPerformance(allSessions, exercise.name);
 
             return (
               <ExerciseCard
@@ -1010,11 +1065,11 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
                 index={exIndex}
                 unit={profile.preferredUnit}
                 lastSession={
-                  lastSessionData ? { date: lastSessionData.date, workingSets: lastSessionData.workingSets } : null
+                  lastSessionData
                 }
                 onUpdateSet={(setIndex, updates) => handleUpdateSet(exIndex, setIndex, updates)}
                 onAddSet={(type) => handleAddSet(exIndex, type)}
-                onRemoveSet={(setIndex) => handleRemoveSet(exIndex, setIndex)}
+                onRemoveSet={(setIndex) => requestRemoveSet(exIndex, setIndex)}
                 onRemoveExercise={() => requestRemoveExercise(exIndex)}
                 onCopyPreviousWeight={(weight) => handleCopyPreviousWeightToAllSets(exIndex, weight)}
                 onOpenForm={(showVideo) => {
@@ -1033,7 +1088,7 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
         variant="secondary"
         size="lg"
         fullWidth
-        onClick={() => setIsAddingExercise(true)}
+        onClick={openAddExercise}
         icon={<Plus className="w-4 h-4 text-volt-adaptive" aria-hidden />}
       >
         Add Exercise
@@ -1046,22 +1101,45 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
         onClose={() => setIsRestTimerOpen(false)}
       />
 
-      {/* Add exercise */}
+      {/* Add exercise: browse known exercises, or create a custom movement */}
       <Modal
         open={isAddingExercise}
         onClose={closeAddExercise}
         title="Add Movement to Workout"
         footer={
-          <>
-            <Button variant="secondary" onClick={closeAddExercise}>
-              Cancel
+          addMode === 'custom' ? (
+            <>
+              <Button variant="secondary" onClick={closeAddExercise}>
+                Cancel
+              </Button>
+              <Button type="submit" form="add-exercise-form" disabled={customNameDuplicate}>
+                Insert Movement
+              </Button>
+            </>
+          ) : (
+            <Button onClick={closeAddExercise} fullWidth>
+              {addedThisVisit > 0 ? `Done (${addedThisVisit} added)` : 'Done'}
             </Button>
-            <Button type="submit" form="add-exercise-form">
-              Insert Movement
-            </Button>
-          </>
+          )
         }
       >
+        <div className="space-y-3">
+          <SegmentedControl
+            ariaLabel="How to add a movement"
+            value={addMode}
+            onChange={(v) => setAddMode(v as 'browse' | 'custom')}
+            options={[
+              { value: 'browse', label: 'Find exercise' },
+              { value: 'custom', label: 'Create custom' }
+            ]}
+          />
+          {addMode === 'browse' ? (
+            <ExercisePicker
+              catalog={pickerCatalog}
+              addedKeys={sessionExerciseKeys(activeSession.exercises)}
+              onAdd={handleAddPickerExercise}
+            />
+          ) : (
         <form id="add-exercise-form" onSubmit={submitNewExercise} className="grid grid-cols-1 sm:grid-cols-2 gap-3" noValidate>
           <Input
             label="Movement Name"
@@ -1069,7 +1147,13 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
             value={newExName}
             onChange={(e) => setNewExName(e.target.value)}
             placeholder="e.g. Incline Dumbbell Curl"
-            error={addExTouched && !newExName.trim() ? 'Enter a movement name.' : undefined}
+            error={
+              addExTouched && !newExName.trim()
+                ? 'Enter a movement name.'
+                : customNameDuplicate
+                  ? 'This exercise is already in your workout.'
+                  : undefined
+            }
             wrapperClassName="sm:col-span-2"
             autoComplete="off"
           />
@@ -1105,6 +1189,35 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
             wrapperClassName="sm:col-span-2"
           />
         </form>
+          )}
+        </div>
+      </Modal>
+
+      {/* Remove a set that is already completed */}
+      <Modal
+        open={setToRemove !== null}
+        onClose={() => setSetToRemove(null)}
+        title="Delete this completed set?"
+        size="sm"
+        description="It has already been logged. Deleting it removes it from this workout."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setSetToRemove(null)}>
+              Keep Set
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (setToRemove) handleRemoveSet(setToRemove.exIndex, setToRemove.setIndex);
+                setSetToRemove(null);
+              }}
+            >
+              Delete Set
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-zinc-400">This only affects the workout in progress.</p>
       </Modal>
 
       {/* Remove an exercise that already has logged sets */}

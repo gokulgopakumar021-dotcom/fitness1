@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Minus, Plus, Trash2 } from 'lucide-react';
 import type { LoggedSet } from '../../types';
 import { Button, Input, Select, cn } from '../ui';
+import { canCompleteSet, displayNumber, parseNumericEntry } from '../../utils/setInput';
 
 /**
  * Column template shared by the set header and every set row so they stay aligned.
@@ -36,9 +37,45 @@ export const SetRow: React.FC<SetRowProps> = ({ set, number, unit, previous, onU
   const isCompleted = set.completed;
   const isWarmup = set.type === 'warmup';
 
+  // Draft text per field. Typing never writes back over what the person is typing; the draft only
+  // re-syncs when the stored value changes from somewhere else (steppers, "Use last weight", recovery).
+  const [weightText, setWeightText] = useState(() => displayNumber(set.weight));
+  const [repsText, setRepsText] = useState(() => displayNumber(set.reps));
+  useEffect(() => {
+    const typed = parseFloat(weightText);
+    if ((Number.isFinite(typed) ? typed : 0) !== set.weight) setWeightText(displayNumber(set.weight));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [set.weight]);
+  useEffect(() => {
+    const typed = parseInt(repsText, 10);
+    if ((Number.isFinite(typed) ? typed : 0) !== set.reps) setRepsText(displayNumber(set.reps));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [set.reps]);
+
+  // A set needs at least one rep before it can be completed (weight 0 is fine: bodyweight).
+  const [needsReps, setNeedsReps] = useState(false);
+  // Guards a fast double-tap from completing and immediately un-completing the same set.
+  const completedAt = useRef(0);
+
+  const toggleComplete = () => {
+    if (isCompleted) {
+      if (Date.now() - completedAt.current < 600) return;
+      onUpdate({ completed: false });
+      return;
+    }
+    if (!canCompleteSet(set)) {
+      setNeedsReps(true);
+      return;
+    }
+    setNeedsReps(false);
+    completedAt.current = Date.now();
+    onUpdate({ completed: true });
+  };
+
   // Shown, never enforced: stored values follow the existing parsing rules.
   const weightError = set.weight < 0 ? 'Min 0' : undefined;
-  const repsError = set.reps < 0 ? 'Min 0' : set.reps > 100 ? 'Max 100' : undefined;
+  const repsError =
+    set.reps < 0 ? 'Min 0' : set.reps > 100 ? 'Max 100' : needsReps && set.reps <= 0 ? 'Add reps' : undefined;
 
   return (
     <li
@@ -89,8 +126,14 @@ export const SetRow: React.FC<SetRowProps> = ({ set, number, unit, previous, onU
           step="0.5"
           mono
           compact
-          value={set.weight || ''}
-          onChange={(e) => onUpdate({ weight: parseFloat(e.target.value) || 0 })}
+          value={weightText}
+          onChange={(e) => {
+            const parsed = parseNumericEntry(e.target.value, e.target.validity?.badInput === true);
+            if (!parsed.commit) return; // half-typed text: leave it alone
+            setWeightText(e.target.value);
+            onUpdate({ weight: parsed.value });
+          }}
+          onBlur={() => setWeightText(displayNumber(set.weight))}
           placeholder="0"
           aria-label={`Set ${number} weight (${unit})`}
           error={weightError}
@@ -115,8 +158,15 @@ export const SetRow: React.FC<SetRowProps> = ({ set, number, unit, previous, onU
         max="100"
         mono
         compact
-        value={set.reps || ''}
-        onChange={(e) => onUpdate({ reps: parseInt(e.target.value, 10) || 0 })}
+        value={repsText}
+        onChange={(e) => {
+          const parsed = parseNumericEntry(e.target.value, e.target.validity?.badInput === true, true);
+          if (!parsed.commit) return;
+          setRepsText(e.target.value);
+          if (parsed.value > 0) setNeedsReps(false);
+          onUpdate({ reps: parsed.value });
+        }}
+        onBlur={() => setRepsText(displayNumber(set.reps))}
         placeholder="0"
         aria-label={`Set ${number} reps`}
         error={repsError}
@@ -142,10 +192,10 @@ export const SetRow: React.FC<SetRowProps> = ({ set, number, unit, previous, onU
       <Button
         variant={isCompleted ? 'primary' : 'secondary'}
         iconOnly
-        onClick={() => onUpdate({ completed: !isCompleted })}
+        onClick={toggleComplete}
         aria-pressed={isCompleted}
         aria-label={isCompleted ? `Set ${number} complete. Mark incomplete` : `Complete set ${number}`}
-        title={isCompleted ? 'Mark incomplete' : 'Complete set'}
+        title={isCompleted ? 'Mark incomplete' : needsReps ? 'Add reps to complete this set' : 'Complete set'}
       >
         <Check className={cn('w-5 h-5', isCompleted ? 'stroke-[3]' : 'stroke-2 text-zinc-400')} aria-hidden />
       </Button>
