@@ -184,6 +184,23 @@ describe('exercise picker', () => {
     expect(latest!.exercises[2].sets.every((s) => s.weight === 0)).toBe(true);
   });
 
+  it('prefills from the FIRST previous working set, and not at all when that first weight is zero', async () => {
+    const hist = (name: string, sets: LoggedSet[], id: string) =>
+      db.addOrUpdateSession({
+        id, dayName: 'x', date: '2026-10-20', startTime: OLD, endTime: OLD, status: 'completed',
+        exercises: [{ id: `p-${id}`, name, muscleGroup: 'chest', equipment: 'cable', repRange: '8-12', targetRir: 2, restSeconds: 90, sets }]
+      });
+    // first working weight 30, later heavier set 40: uses 30 (same as the previous-performance display)
+    hist('Cable Fly', [mk('h1', 1, 'working', 30, 12, true), mk('h2', 2, 'working', 40, 10, true)], 'pa');
+    // first working weight 0, later positive: no prefill (never silently switches to the heaviest set)
+    hist('Incline Dumbbell Press', [mk('h3', 1, 'working', 0, 12, true), mk('h4', 2, 'working', 25, 10, true)], 'pb');
+    await setup();
+    await click(byLabel('Add Cable Fly'));
+    await click(byLabel('Add Incline Dumbbell Press'));
+    expect(latest!.exercises[1].sets.every((s) => s.weight === 30)).toBe(true);
+    expect(latest!.exercises[2].sets.every((s) => s.weight === 0)).toBe(true);
+  });
+
   it('rejects a custom movement whose name is already in the workout', async () => {
     await setup();
     await click(btn('Create custom')[0]);

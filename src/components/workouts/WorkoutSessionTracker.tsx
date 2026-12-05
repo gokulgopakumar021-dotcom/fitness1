@@ -512,7 +512,12 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     if (sessionExerciseKeys(activeSession.exercises).has(entry.key)) return; // already in this workout
     const previous = getPreviousPerformance(allSessions, entry.name);
     const newEx = buildLoggedExerciseFromPicker(entry, {
-      previousWeight: previous && previous.topWeight > 0 ? previous.workingSets[0].weight : null,
+      // Same convention as the previous-performance display: the FIRST previous working set's weight,
+      // and only when it is a real value above zero.
+      previousWeight: (() => {
+        const first = previous?.workingSets[0]?.weight;
+        return typeof first === 'number' && first > 0 ? first : null;
+      })(),
       nowIso: new Date().toISOString(),
       stamp: Date.now()
     });
