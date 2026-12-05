@@ -109,7 +109,19 @@ describe('U4-C barcode review and confirm', () => {
     await click(button('Add to Breakfast'));
     const entry = onAdd.mock.calls[0][0];
     expect(entry.fiber).toBeUndefined();
-    expect(entry.notes).toBe('Not listed by Open Food Facts: protein, fat. Counted as 0 in totals.');
+    expect(entry.notes).toBe('Not listed by Open Food Facts: protein, fat, fiber. Counted as 0 in totals.');
+  });
+
+  it('records fiber alone as not listed and invents no value for it', async () => {
+    const { fiber_100g: _omitted, ...noFiber } = FULL;
+    found(product(noFiber));
+    await scan();
+    expect(page()).toContain('not listed (not zero): fiber.');
+    await click(button('Add to Breakfast'));
+    const entry = onAdd.mock.calls[0][0];
+    expect(entry).toMatchObject({ calories: 400, protein: 20, carbs: 40, fat: 10 });
+    expect(entry.fiber).toBeUndefined();
+    expect(entry.notes).toBe('Not listed by Open Food Facts: fiber. Counted as 0 in totals.');
   });
 
   it('requires an explicit choice when calories are not listed, and offers manual entry', async () => {

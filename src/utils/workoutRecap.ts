@@ -1,5 +1,5 @@
-import type { LoggedSet, WorkoutPlan, WorkoutSession } from '../types';
-import { calculateVolumeLoad } from './calculations';
+import type { LoggedSet, PreferredUnit, WorkoutPlan, WorkoutSession } from '../types';
+import { calculateVolumeLoad, kgToLbs, lbsToKg } from './calculations';
 import { extractExerciseHistory } from './progressionEngine';
 import { getPreviousPerformance, type PreviousPerformance } from './previousPerformance';
 import { suggestNextUp } from './workoutSelection';
@@ -34,7 +34,7 @@ export interface WorkoutRecapData {
   completedSets: number;
   completedWarmupSets: number;
   totalSets: number;
-  /** Completed working-set volume, the same figure the finish dialog shows. */
+  /** Volume of working sets that are completed and not skipped. */
   volume: number;
   records: RecapRecord[];
   nextUpDayName: string | null;
@@ -59,13 +59,45 @@ export function sessionDurationSeconds(session: WorkoutSession): number | null {
 const done = (s: LoggedSet) => s.completed && !s.skipped;
 
 /**
+ * The unit a session's weights were logged in, when it is actually known. Sessions do not store one today, and the
+ * current profile preference says nothing about older entries, so by default every unit is unknown.
+ */
+export type SessionUnitResolver = (session: WorkoutSession) => PreferredUnit | undefined;
+const unknownUnit: SessionUnitResolver = () => undefined;
+
+const convert = (weight: number, from: PreferredUnit, to: PreferredUnit): number =>
+  from === to ? weight : to === 'lbs' ? kgToLbs(weight) : lbsToKg(weight);
+
+/**
+ * Heaviest earlier working weight for an exercise, expressed in `unit`. Null when there is nothing to beat, or when
+ * any earlier weight has an unknown unit (the heaviest one cannot then be established).
+ */
+function previousBestIn(
+  unit: PreferredUnit,
+  exerciseName: string,
+  earlier: WorkoutSession[],
+  unitOf: SessionUnitResolver
+): number | null {
+  let best = 0;
+  for (const s of earlier) {
+    const top = extractExerciseHistory([s], exerciseName)?.sessions[0]?.topWeight ?? 0;
+    if (top <= 0) continue;
+    const from = unitOf(s);
+    if (!from) return null;
+    best = Math.max(best, convert(top, from, unit));
+  }
+  return best > 0 ? best : null;
+}
+
+/**
  * Returns null for anything that is not a completed session.
  * `allSessions` may or may not already contain `session`; it is excluded from "earlier" history by id.
  */
 export function buildWorkoutRecap(
   session: WorkoutSession,
   allSessions: WorkoutSession[],
-  plans: WorkoutPlan[]
+  plans: WorkoutPlan[],
+  unitOf: SessionUnitResolver = unknownUnit
 ): WorkoutRecapData | null {
   if (session.status !== 'completed') return null;
 
@@ -99,12 +131,12 @@ export function buildWorkoutRecap(
     if (seen.has(key)) continue;
     seen.add(key);
 
-    // A record needs an earlier logged weight to beat: a first-ever log is not one.
-    const now = extractExerciseHistory([current], exercise.name);
-    const before = extractExerciseHistory(earlier, exercise.name);
-    const weight = now?.sessions[0]?.topWeight ?? 0;
-    const previousBest = before ? Math.max(0, ...before.sessions.map((s) => s.topWeight)) : 0;
-    if (previousBest > 0 && weight > previousBest) {
+    // A record needs an earlier logged weight to beat (a first-ever log is not one), in a known, comparable unit.
+    const unit = unitOf(session);
+    if (!unit) continue;
+    const weight = extractExerciseHistory([current], exercise.name)?.sessions[0]?.topWeight ?? 0;
+    const previousBest = previousBestIn(unit, exercise.name, earlier, unitOf);
+    if (previousBest !== null && weight > previousBest) {
       records.push({ exerciseName: exercise.name, weight, previousBest });
     }
   }
@@ -123,7 +155,7 @@ export function buildWorkoutRecap(
     completedSets: allSets.filter(done).length,
     completedWarmupSets: allSets.filter((s) => done(s) && s.type === 'warmup').length,
     totalSets: allSets.length,
-    volume: calculateVolumeLoad(allSets.filter((s) => s.completed && s.type === 'working'), false),
+    volume: calculateVolumeLoad(allSets.filter((s) => done(s) && s.type === 'working'), false),
     records,
     nextUpDayName: dayInPlan ? suggestNextUp(history, plan)?.day.dayName ?? null : null
   };

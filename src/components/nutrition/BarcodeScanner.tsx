@@ -271,7 +271,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
     setIsSubmitting(true);
 
     // Entries store plain numbers, so a missing value is counted as 0 and said so on the entry itself.
-    const missing = portion.unavailable.filter((k) => k !== 'fiber');
+    const missing = portion.unavailable;
 
     if (onAddFoodEntry) {
       onAddFoodEntry({

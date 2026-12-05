@@ -28,21 +28,50 @@ describe('buildWorkoutRecap', () => {
       totalSets: 4, totalExercises: 1, volume: 80 * 8 + 80 * 6, nextUpDayName: 'Pull'
     });
     expect(r.exercises[0].completedWorkingSets).toEqual([{ weight: 80, reps: 8 }, { weight: 80, reps: 6 }]);
-    expect(r.records).toEqual([]); // first ever log is not a record
+    expect(r.records).toEqual([]);
   });
 
-  it('reports a record only when an earlier completed weight is beaten (unchecked sets never count)', () => {
+  it('does not count a skipped set, even when it is marked completed', () => {
+    const skipped = session('s', '2026-03-10', [set('a', 80, 8), { ...set('b', 100, 5), skipped: true }]);
+    const r = buildWorkoutRecap(skipped, [skipped], [plan])!;
+    expect(r).toMatchObject({ completedSets: 1, totalSets: 2, volume: 640 });
+    expect(r.exercises[0].completedWorkingSets).toEqual([{ weight: 80, reps: 8 }]);
+  });
+
+  describe('records and units', () => {
     const before = session('old', '2026-03-01', [set('a', 77.5, 8)]);
-    expect(buildWorkoutRecap(current, [before, current], [plan])!.records).toEqual([
-      { exerciseName: 'Bench Press', weight: 80, previousBest: 77.5 }
-    ]);
-    expect(buildWorkoutRecap(current, [session('old', '2026-03-01', [set('a', 80, 8)])], [plan])!.records).toEqual([]);
+    const units = (byId: Record<string, 'kg' | 'lbs'>) => (s: WorkoutSession) => byId[s.id];
+    const records = (history: WorkoutSession[], unitOf?: ReturnType<typeof units>) =>
+      buildWorkoutRecap(current, history, [plan], unitOf)!.records;
+
+    it('compares weights logged in the same known unit, ignoring unchecked sets', () => {
+      expect(records([before], units({ now: 'kg', old: 'kg' }))).toEqual([
+        { exerciseName: 'Bench Press', weight: 80, previousBest: 77.5 }
+      ]);
+      expect(records([session('old', '2026-03-01', [set('a', 80, 8)])], units({ now: 'kg', old: 'kg' }))).toEqual([]);
+    });
+
+    it('converts between known units before comparing', () => {
+      const pounds = (w: number) => [session('old', '2026-03-01', [set('a', w, 8)])];
+      expect(records(pounds(170), units({ now: 'kg', old: 'lbs' }))).toEqual([
+        { exerciseName: 'Bench Press', weight: 80, previousBest: 77.1 }
+      ]);
+      expect(records(pounds(185), units({ now: 'kg', old: 'lbs' }))).toEqual([]); // 83.9 kg beats 80
+    });
+
+    it('announces nothing when any unit is unknown', () => {
+      const other = session('other', '2026-02-01', [set('a', 60, 8)]);
+      expect(records([before])).toEqual([]); // the app's case: sessions store no unit
+      expect(records([before], units({ old: 'kg' }))).toEqual([]);
+      expect(records([before], units({ now: 'kg' }))).toEqual([]);
+      expect(records([before, other], units({ now: 'kg', old: 'kg' }))).toEqual([]);
+    });
   });
 
   it('ignores abandoned and demo sessions as history, and refuses a non-completed session', () => {
     const abandoned = session('x', '2026-03-01', [set('a', 60, 8)], { status: 'abandoned' });
     const demo = session('y', '2026-03-02', [set('a', 60, 8)], { isDemo: true });
-    const r = buildWorkoutRecap(current, [abandoned, demo], [plan])!;
+    const r = buildWorkoutRecap(current, [abandoned, demo], [plan], () => 'kg')!;
     expect(r.records).toEqual([]);
     expect(r.exercises[0].previous).toBeNull();
     expect(buildWorkoutRecap({ ...current, status: 'abandoned' }, [], [plan])).toBeNull();
