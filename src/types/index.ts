@@ -36,6 +36,22 @@ export interface UserProfile {
   minMachineIncrement: number; // in kg (e.g. 2.5)
   excludeWarmupFromVolume: boolean;
   onboardingCompleted: boolean;
+  /**
+   * First-run markers (all optional and absent on every profile stored before they existed: absent = "not confirmed").
+   * They are kept separate on purpose: confirming the setup, the routine and the nutrition targets are three different actions.
+   */
+  /** ISO time the person confirmed the first-run setup. */
+  setupConfirmedAt?: string;
+  /** ISO time the person chose "Skip for now". Skipping never confirms anything. */
+  setupSkippedAt?: string;
+  /** Set silently for an account that already shows prior use, so the first-run setup is never offered to it. */
+  setupExempt?: boolean;
+  /** The person explicitly confirmed a starter routine. A seeded or fallback plan never sets this. */
+  routineConfirmed?: boolean;
+  /** The person explicitly confirmed their nutrition targets (Goal Wizard or Settings). */
+  targetsConfirmed?: boolean;
+  /** Body fields the person entered themselves (e.g. "heightCm"). Anything else still equal to its starter value is labelled as one. */
+  userSetFields?: string[];
 }
 
 export type ProgressionStrategy =

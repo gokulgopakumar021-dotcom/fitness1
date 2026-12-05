@@ -127,8 +127,18 @@ export const SettingsView: React.FC<SettingsProps> = ({
       setCategory(FIELD_CATEGORY[first]);
       return;
     }
-    db.saveProfile(form);
-    onProfileUpdated(form);
+    // Fields the person changed here are now theirs: they stop being labelled as starter values, and edited targets count as confirmed.
+    const changed = (k: keyof UserProfile) => form[k] !== profile[k];
+    const touched = (['age', 'heightCm', 'currentWeightKg', 'goalWeightKg'] as const).filter(changed);
+    const targetsChanged = (['dailyCalorieTarget', 'dailyProteinTarget', 'dailyCarbsTarget', 'dailyFatTarget'] as const).some(changed);
+    const toSave: UserProfile = {
+      ...form,
+      ...(touched.length ? { userSetFields: Array.from(new Set([...(form.userSetFields ?? []), ...touched])) } : {}),
+      ...(targetsChanged ? { targetsConfirmed: true, onboardingCompleted: true } : {})
+    };
+    db.saveProfile(toSave);
+    onProfileUpdated(toSave);
+    setForm(toSave); // keep the form identical to what was stored so it is not shown as unsaved
     setSaved(true);
     clearTimeout(savedTimer.current);
     savedTimer.current = setTimeout(() => setSaved(false), 2500);

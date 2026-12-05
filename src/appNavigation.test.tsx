@@ -8,6 +8,7 @@ vi.mock('./components/common/RestTimer', async (orig) => {
 });
 
 import { AppShell } from './App';
+import { db, DEFAULT_PROFILE } from './storage/db';
 import { ThemeProvider } from './context/ThemeContext';
 import { EntitlementProvider } from './context/EntitlementContext';
 import { __resetOverlayHistory } from './lib/overlayHistory';
@@ -54,6 +55,8 @@ const main = () => norm(container.querySelector('#main-content'));
 beforeEach(() => {
   __resetOverlayHistory();
   localStorage.clear();
+  // These tests are about navigation: the first-run setup (covered in firstRunApp.test.tsx) has already been answered.
+  db.saveProfile({ ...DEFAULT_PROFILE, setupSkippedAt: '2026-01-01T00:00:00.000Z' });
   window.history.replaceState(null, '', '/');
   window.HTMLElement.prototype.scrollIntoView = vi.fn();
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;

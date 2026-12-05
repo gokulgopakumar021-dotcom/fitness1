@@ -182,6 +182,20 @@ describe('NutritionGoalWizard: save flow', () => {
     expect(db.getNutritionLogs().filter((l) => l.date === getCurrentDayKey())).toHaveLength(1);
   });
 
+  it('applying the wizard result explicitly confirms the targets (and only then), keeping other first-run markers untouched', async () => {
+    db.saveProfile({ ...DEFAULT_PROFILE, name: 'Sam' });
+    expect(db.getProfile().targetsConfirmed).toBeUndefined();
+    const { onTargetsUpdated } = await renderWizard();
+    await goToStep(4);
+    await act(async () => saveButton().click());
+    const saved = db.getProfile();
+    expect(saved.targetsConfirmed).toBe(true);
+    expect(saved.onboardingCompleted).toBe(true);
+    expect(saved.routineConfirmed).toBeUndefined();
+    expect(saved.setupConfirmedAt).toBeUndefined();
+    expect(onTargetsUpdated.mock.calls[0][0].targetsConfirmed).toBe(true);
+  });
+
   it('does not use a success timeout: parent is notified synchronously after the writes', async () => {
     vi.useFakeTimers();
     try {

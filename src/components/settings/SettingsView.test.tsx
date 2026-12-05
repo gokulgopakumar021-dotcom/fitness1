@@ -175,6 +175,22 @@ describe('Profile editing', () => {
     expect(text()).not.toContain('unsaved changes');
   });
 
+  it('records fields the person changed as theirs, and an edited calorie target as confirmed', async () => {
+    await renderStateful();
+    expect(text()).toContain('Starter value');
+    await type(byLabel('Age'), '31');
+    await click(byText('button', 'Save changes'));
+    const p = db.getProfile();
+    expect(p.userSetFields).toContain('age');
+    expect(p.targetsConfirmed).toBeUndefined(); // no target was edited
+    expect(p.onboardingCompleted).toBe(false);
+    await go('Training');
+    await type(byLabel('Calories'), '2300');
+    await click(byText('button', 'Save changes'));
+    expect(db.getProfile().targetsConfirmed).toBe(true);
+    expect(db.getProfile().onboardingCompleted).toBe(true);
+  });
+
   it('blocks an invalid edit with an inline message and writes nothing', async () => {
     await render();
     await type(byLabel('Age'), '5');

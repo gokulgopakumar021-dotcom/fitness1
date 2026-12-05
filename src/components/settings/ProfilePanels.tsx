@@ -4,6 +4,7 @@ import type { HeightUnit, PreferredUnit, PrimaryGoal, TrainingExperience, Traini
 import type { ProfileErrors } from '../../utils/profileValidation';
 import { HeightField } from './HeightField';
 import { SettingRow, SettingRows, SettingsCard } from './SettingsParts';
+import { areTargetsProvisional, isStarterValue, type StarterLabelField } from '../../utils/firstRun';
 import { EXPERIENCE_OPTIONS, GOAL_OPTIONS, PHASE_OPTIONS, SEX_OPTIONS } from './profileOptions';
 
 export interface FormPanelProps {
@@ -15,6 +16,10 @@ export interface FormPanelProps {
 // Parsing is unchanged from the original form: an unparseable entry falls back to the same default as before.
 const toInt = (v: string, fallback: number) => parseInt(v, 10) || fallback;
 const toFloat = (v: string, fallback: number) => parseFloat(v) || fallback;
+
+/** Hint text for a body field that still holds the app's starter value (not the person's own). */
+const starterHint = (form: UserProfile, field: StarterLabelField) =>
+  isStarterValue(form, field) ? 'Starter value: replace it with yours.' : undefined;
 
 export const ProfilePanel: React.FC<FormPanelProps> = ({ form, errors, setField }) => (
   <SettingsCard title="Personal information" description="Used for your calorie, body and progress calculations.">
@@ -34,6 +39,7 @@ export const ProfilePanel: React.FC<FormPanelProps> = ({ form, errors, setField 
         inputMode="numeric"
         mono
         value={form.age}
+        hint={starterHint(form, 'age')}
         error={errors.age}
         onChange={(e) => setField('age', toInt(e.target.value, 0))}
       />
@@ -50,6 +56,7 @@ export const ProfilePanel: React.FC<FormPanelProps> = ({ form, errors, setField 
       </Select>
       <div className="col-span-2 sm:col-span-1 min-w-0">
         <HeightField valueCm={form.heightCm} unit={form.heightUnit} error={errors.heightCm} onChange={(cm) => setField('heightCm', cm)} />
+        {starterHint(form, 'heightCm') && <p className="text-label text-zinc-500 mt-1.5">{starterHint(form, 'heightCm')}</p>}
       </div>
       <Input
         label="Current body weight (kg)"
@@ -58,6 +65,7 @@ export const ProfilePanel: React.FC<FormPanelProps> = ({ form, errors, setField 
         step="0.1"
         mono
         value={form.currentWeightKg}
+        hint={starterHint(form, 'currentWeightKg')}
         error={errors.currentWeightKg}
         onChange={(e) => setField('currentWeightKg', toFloat(e.target.value, 0))}
       />
@@ -68,6 +76,7 @@ export const ProfilePanel: React.FC<FormPanelProps> = ({ form, errors, setField 
         step="0.1"
         mono
         value={form.goalWeightKg}
+        hint={starterHint(form, 'goalWeightKg')}
         error={errors.goalWeightKg}
         onChange={(e) => setField('goalWeightKg', toFloat(e.target.value, 0))}
       />
@@ -179,7 +188,7 @@ export const TrainingPanel: React.FC<FormPanelProps> = ({ form, errors, setField
       </div>
     </SettingsCard>
 
-    <SettingsCard title="Daily targets" description="Calories and macronutrients for your nutrition goals.">
+    <SettingsCard title="Daily targets" description={areTargetsProvisional(form) ? 'These are starter targets. Update them to match your goals.' : 'Calories and macronutrients for your nutrition goals.'}>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Input
           label="Calories (kcal)"

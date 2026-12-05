@@ -172,7 +172,11 @@ export const NutritionGoalWizard: React.FC<NutritionGoalWizardProps> = ({
       dailyCalorieTarget: p.targetCalories,
       dailyProteinTarget: p.proteinGrams,
       dailyCarbsTarget: p.carbsGrams,
-      dailyFatTarget: p.fatGrams
+      dailyFatTarget: p.fatGrams,
+      // The person ran the wizard and applied the result: the targets are now explicitly theirs.
+      targetsConfirmed: true,
+      onboardingCompleted: true,
+      userSetFields: Array.from(new Set([...(profile.userSetFields ?? []), 'age', 'heightCm', 'currentWeightKg']))
     };
 
     const existingToday = db.getBodyMetrics().find((m) => m.date === dayKey);

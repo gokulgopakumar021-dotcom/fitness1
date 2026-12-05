@@ -24,6 +24,7 @@ import { getCurrentDayKey } from '../../storage/nutritionTargetCommit';
 import { resolveDiaryTargets, targetSourceCaption } from '../../utils/nutritionTargets';
 import { BarcodeScanner } from './BarcodeScanner';
 import { NutritionGoalWizard } from './NutritionGoalWizard';
+import { StarterTargetsBanner } from './StarterTargetsBanner';
 import { NutritionGoalGauge } from './NutritionGoalGauge';
 import { WaterIntakeLogger } from './WaterIntakeLogger';
 import { MACRO_META } from './MacroBar';
@@ -495,6 +496,8 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
           </p>
         )}
       </Card>
+
+      <StarterTargetsBanner profile={profile} onUpdate={() => setIsWizardOpen(true)} />
 
       {/* Calories + macros: the one place these totals are shown */}
       <NutritionGoalGauge

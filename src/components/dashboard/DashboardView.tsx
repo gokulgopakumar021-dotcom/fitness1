@@ -33,6 +33,7 @@ import {
   WorkoutSession
 } from '../../types';
 import { db } from '../../storage/db';
+import { areTargetsProvisional, isProfileUserSet, isRoutineChosen, requestFirstRun } from '../../utils/firstRun';
 import {
   calculateBMI,
   calculateWeeklyAverageWeight,
@@ -133,8 +134,9 @@ export const DashboardView: React.FC<DashboardProps> = ({
   const scorecardNow = useLocalDayRollover(() => setScorecardSources(loadScorecardSources()));
 
   // Onboarding checklist steps
-  const hasProfile = Boolean(profile.name && profile.name.trim().length > 0);
-  const hasActivePlan = Boolean(activePlan);
+  // Steps reflect actual actions: a sign-up name or the first seeded routine (the fallback shown elsewhere) do not count.
+  const hasProfile = isProfileUserSet(profile);
+  const hasActivePlan = isRoutineChosen(profile, db.getActivePlanId(), plans, db.isDemoModeActive());
   const hasCompletedSession = recentSessions.length > 0;
   const hasLoggedWeight = metrics.length > 0;
   const hasLoggedNutrition = Boolean(todayNutrition && todayNutrition.entries.length > 0);
@@ -336,6 +338,9 @@ export const DashboardView: React.FC<DashboardProps> = ({
             <span className="text-3xl font-bold tracking-tight text-[var(--text-primary)] tabular">{totalCal}</span>
             <span className="text-xs text-[var(--text-muted)] tabular truncate">/ {calTarget} kcal</span>
           </div>
+          {areTargetsProvisional(profile) && (
+            <div className="text-xs text-[var(--text-secondary)]">Starter targets. Tap to update them in Nutrition.</div>
+          )}
           <ProgressBar value={totalCal} max={calTarget} label="Calories today" />
           <div className="text-xs text-[var(--text-secondary)] tabular">
             {totalPro}g / {proTarget}g protein ({calorieProgress}%)
@@ -477,6 +482,11 @@ export const DashboardView: React.FC<DashboardProps> = ({
             }
           />
           <ProgressBar value={checklistPercent} label="Getting started progress" />
+          {!profile.setupConfirmedAt && !profile.setupExempt && (
+            <button type="button" onClick={requestFirstRun} className="min-h-[44px] text-sm text-accent underline">
+              Finish setup (about a minute)
+            </button>
+          )}
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {checklistItems.map((item, idx) => (
               <li key={idx}>

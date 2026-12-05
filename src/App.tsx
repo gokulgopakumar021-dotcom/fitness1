@@ -36,6 +36,8 @@ import { shouldPromptLegacyClaim } from './storage/legacyData';
 import { useReminders } from './hooks/useReminders';
 import { BillingRefusalNotice } from './components/billing/BillingRefusalNotice';
 import { BillingOnboardingGate } from './components/billing/BillingOnboardingGate';
+import { FitnessOnboarding } from './components/onboarding/FitnessOnboarding';
+import { evaluateFirstRun, OPEN_FIRST_RUN_EVENT } from './utils/firstRun';
 import { OPEN_BILLING_EVENT, PREMIUM_PREVIEW_EVENT, requestOpenBilling, requestPremiumPreview } from './lib/billingGate';
 import { PolicyUpdateNotice } from './components/legal/PolicyUpdateNotice';
 import { AgeEligibilityProvider } from './context/AgeEligibilityContext';
@@ -111,6 +113,26 @@ export function AppShell() {
     const midWorkout = currentTabRef.current === 'workouts' && db.getActiveSession() !== null;
     if (!midWorkout) setViewKey(syncDataVersion);
   }, [syncDataVersion]);
+
+  // First-run setup: offered only to an account with no sign of prior use that has not answered or skipped it.
+  // With cloud sync on, wait for the first sync cycle so an existing account on a new device is recognised from its synced data.
+  const [firstRunOpen, setFirstRunOpen] = useState(false);
+  const syncStatus = sync.state?.status;
+  const syncSettled = !sync.enabled || !!sync.state?.lastSyncAt || syncStatus === 'offline' || syncStatus === 'error';
+  useEffect(() => {
+    if (!syncSettled) return;
+    const status = evaluateFirstRun(); // idempotent; for an account in use it only adds the exemption marker
+    if (status === 'needs') setFirstRunOpen(true);
+    else if (status === 'exempt') {
+      setFirstRunOpen(false);
+      setProfile(db.getProfile());
+    }
+  }, [syncSettled, syncDataVersion]);
+  useEffect(() => {
+    const open = () => setFirstRunOpen(true);
+    window.addEventListener(OPEN_FIRST_RUN_EVENT, open);
+    return () => window.removeEventListener(OPEN_FIRST_RUN_EVENT, open);
+  }, []);
 
   // Offer (never force) the one-time import of workouts saved before accounts existed.
   const [legacyPrompt, setLegacyPrompt] = useState<boolean>(() => shouldPromptLegacyClaim() !== null);
@@ -358,6 +380,20 @@ export function AppShell() {
             requestOpenBilling();
           }}
         />
+
+        {firstRunOpen && (
+          <FitnessOnboarding
+            onConfirmed={(p) => {
+              setProfile(p);
+              setFirstRunOpen(false);
+            }}
+            onSkipped={(p) => {
+              setProfile(p);
+              setFirstRunOpen(false);
+            }}
+            onSetTargets={() => goTo('nutrition')}
+          />
+        )}
 
         <BillingRefusalNotice onOpenBilling={() => window.dispatchEvent(new Event(OPEN_BILLING_EVENT))} />
 
