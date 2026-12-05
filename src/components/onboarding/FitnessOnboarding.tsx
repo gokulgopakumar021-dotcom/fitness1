@@ -146,6 +146,8 @@ export const FitnessOnboarding: React.FC<FitnessOnboardingProps> = ({ onConfirme
       preferredUnit: unit,
       trainingSplitName: selectedPlan.trainingSplit,
       setupConfirmedAt: toNow(),
+      // The first-run SETUP is confirmed. This is not nutrition confirmation: targetsConfirmed is untouched here.
+      onboardingCompleted: true,
       routineConfirmed: true,
       setupSkippedAt: undefined
     };
@@ -291,31 +293,49 @@ export const FitnessOnboarding: React.FC<FitnessOnboardingProps> = ({ onConfirme
                 Suggested starter routine
               </h2>
               <p className="text-sm text-[var(--text-secondary)]">
-                Based on your goal, experience and {days} training days, the closest starter template is{' '}
-                <strong>{suggested.name}</strong>. These are ready-made templates, not a plan built just for you, and nothing is activated until you confirm.
+                The closest starter template to the {days} days a week you chose is <strong>{suggested.name}</strong>. Only your training days decide
+                this; your goal and experience do not change the template. These are ready-made templates, not a plan built just for you, and nothing
+                is activated until you confirm.
               </p>
               <div role="radiogroup" aria-label="Starter routine" className="space-y-2">
                 {STARTER_TEMPLATES.map((p) => (
                   <Choice key={p.id} selected={planId === p.id} onSelect={() => setChosenPlanId(p.id)}>
                     <span className="block">{p.name}</span>
                     <span className="block text-xs font-normal text-[var(--text-secondary)]">
-                      {p.days.length} training days{p.id === suggested.id ? ' · Suggested' : ''}
+                      {p.days.length} training days per week{p.id === suggested.id ? ' · Suggested' : ''}
                     </span>
                   </Choice>
                 ))}
               </div>
+              <section aria-label="Template schedule" className="rounded-xl border border-line-strong bg-surface-2 p-3 space-y-2">
+                <p className="text-sm font-semibold">
+                  {selectedPlan.name}: {selectedPlan.days.length} training days per week
+                </p>
+                <p className="text-xs text-[var(--text-secondary)]" data-testid="frequency-note">
+                  {selectedPlan.days.length === days
+                    ? `This template has ${selectedPlan.days.length} training days a week, the same as the ${days} you chose. It is still a ready-made template, not one generated for you.`
+                    : `You chose ${days} days a week, but this template has ${selectedPlan.days.length} training days a week. It is the closest available starter template, not a routine generated for ${days} days.`}
+                </p>
+                <ol aria-label={`${selectedPlan.name} weekly schedule`} className="text-sm space-y-1 text-[var(--text-primary)] list-none">
+                  {selectedPlan.days.map((d) => (
+                    <li key={d.id}>{d.dayName}</li>
+                  ))}
+                </ol>
+              </section>
               <button
                 type="button"
                 className="text-sm text-accent underline min-h-[44px]"
                 aria-expanded={viewingPlanId === selectedPlan.id}
                 onClick={() => setViewingPlanId(viewingPlanId === selectedPlan.id ? null : selectedPlan.id)}
               >
-                {viewingPlanId === selectedPlan.id ? 'Hide training days' : `View training days (viewing only, not selecting)`}
+                {viewingPlanId === selectedPlan.id ? 'Hide training days' : 'View training days (viewing only, not selecting)'}
               </button>
               {viewingPlanId === selectedPlan.id && (
                 <ul aria-label={`${selectedPlan.name} training days`} className="text-sm space-y-1 text-[var(--text-secondary)]">
                   {selectedPlan.days.map((d) => (
-                    <li key={d.id}>{d.dayName}</li>
+                    <li key={d.id}>
+                      {d.dayName}: {d.exercises.map((e) => e.name).join(', ')}
+                    </li>
                   ))}
                 </ul>
               )}

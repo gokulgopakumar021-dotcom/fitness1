@@ -188,7 +188,7 @@ describe('Profile editing', () => {
     await type(byLabel('Calories'), '2300');
     await click(byText('button', 'Save changes'));
     expect(db.getProfile().targetsConfirmed).toBe(true);
-    expect(db.getProfile().onboardingCompleted).toBe(true);
+    expect(db.getProfile().onboardingCompleted).toBe(false); // editing targets confirms targets, not the first-run setup
   });
 
   it('blocks an invalid edit with an inline message and writes nothing', async () => {
@@ -297,5 +297,31 @@ describe('Privacy & data', () => {
     await click(byText('button', 'Run tests'));
     expect(text()).not.toContain('No results yet.');
     expect(text()).toMatch(/Passed|Failed/);
+  });
+});
+
+describe('starter-value hint for height in feet/inches (U3 refinement)', () => {
+  it('shows the starter hint inside the ft/in height field and ties it to the field for assistive tech', async () => {
+    await render({ ...DEFAULT_PROFILE, name: 'Alex', heightUnit: 'ft_in' });
+    const fieldset = container.querySelector('fieldset');
+    expect(fieldset?.textContent).toContain('Height (ft / in)');
+    expect(fieldset?.textContent).toContain('Starter value: replace it with yours.');
+    const describedBy = fieldset?.getAttribute('aria-describedby');
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy!)?.textContent).toContain('Starter value');
+    expect(db.getProfile().heightUnit).toBeUndefined(); // storage and unit conversion untouched
+  });
+
+  it('shows no hint once the person has entered their own height, or for an existing (exempt) account', async () => {
+    await render({ ...DEFAULT_PROFILE, name: 'Alex', heightUnit: 'ft_in', userSetFields: ['heightCm'] });
+    expect(container.querySelector('fieldset')?.textContent).not.toContain('Starter value');
+    await render({ ...DEFAULT_PROFILE, name: 'Alex', heightUnit: 'ft_in', setupExempt: true });
+    expect(container.querySelector('fieldset')?.textContent).not.toContain('Starter value');
+  });
+
+  it('cm mode still shows the hint on the height field', async () => {
+    await render({ ...DEFAULT_PROFILE, name: 'Alex' });
+    expect(container.textContent).toContain('Height (cm)');
+    expect(container.querySelectorAll('[id$="-msg"]').length).toBeGreaterThanOrEqual(1);
   });
 });

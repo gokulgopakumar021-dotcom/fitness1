@@ -190,7 +190,7 @@ describe('NutritionGoalWizard: save flow', () => {
     await act(async () => saveButton().click());
     const saved = db.getProfile();
     expect(saved.targetsConfirmed).toBe(true);
-    expect(saved.onboardingCompleted).toBe(true);
+    expect(saved.onboardingCompleted).toBe(false); // nutrition confirmation never stands in for setup completion
     expect(saved.routineConfirmed).toBeUndefined();
     expect(saved.setupConfirmedAt).toBeUndefined();
     expect(onTargetsUpdated.mock.calls[0][0].targetsConfirmed).toBe(true);

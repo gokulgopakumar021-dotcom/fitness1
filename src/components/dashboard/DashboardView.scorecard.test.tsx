@@ -20,7 +20,8 @@ const NOW = new Date(2026, 9, 26, 15, 0, 0);
 const TODAY = '2026-10-26';
 const YESTERDAY = '2026-10-25';
 
-const ONBOARDED: UserProfile = { ...DEFAULT_PROFILE, onboardingCompleted: true, dailyCalorieTarget: 2600, dailyProteinTarget: 165 };
+// Nutrition is scored only for explicitly confirmed targets (targetsConfirmed); these starter-valued targets are confirmed here on purpose.
+const ONBOARDED: UserProfile = { ...DEFAULT_PROFILE, onboardingCompleted: true, targetsConfirmed: true, dailyCalorieTarget: 2600, dailyProteinTarget: 165 };
 
 /** One plan day with 3 + 3 + 4 = 10 planned working sets. */
 const PLAN = {

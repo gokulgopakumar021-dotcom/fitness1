@@ -89,7 +89,8 @@ export interface ScorecardResult {
 export type ScorecardProfile = Pick<
   UserProfile,
   'onboardingCompleted' | 'dailyCalorieTarget' | 'dailyProteinTarget'
->;
+> &
+  Partial<Pick<UserProfile, 'targetsConfirmed' | 'setupConfirmedAt' | 'dailyCarbsTarget' | 'dailyFatTarget'>>;
 
 export interface ScorecardInput {
   /** Selected local calendar day, 'YYYY-MM-DD'. */

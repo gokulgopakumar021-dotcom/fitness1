@@ -134,7 +134,7 @@ export const SettingsView: React.FC<SettingsProps> = ({
     const toSave: UserProfile = {
       ...form,
       ...(touched.length ? { userSetFields: Array.from(new Set([...(form.userSetFields ?? []), ...touched])) } : {}),
-      ...(targetsChanged ? { targetsConfirmed: true, onboardingCompleted: true } : {})
+      ...(targetsChanged ? { targetsConfirmed: true } : {})
     };
     db.saveProfile(toSave);
     onProfileUpdated(toSave);

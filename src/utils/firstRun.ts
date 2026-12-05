@@ -1,6 +1,7 @@
 import type { BodyMetricEntry, DailyNutritionLog, UserProfile, WorkoutPlan, WorkoutSession } from '../types';
 import { db, DEFAULT_PROFILE } from '../storage/db';
 import { isPristineStarter } from '../sync/localAdapter';
+import { hasStarterTargets, isNutritionConfirmed } from './nutritionConfirmation';
 import { STARTER_PPL_PLAN, STARTER_UPPER_LOWER_PLAN } from '../data/starterPlans';
 
 /**
@@ -114,14 +115,11 @@ export function isStarterValue(profile: UserProfile, field: StarterLabelField): 
   return profile[field] === DEFAULT_PROFILE[field];
 }
 
-const TARGET_FIELDS = ['dailyCalorieTarget', 'dailyProteinTarget', 'dailyCarbsTarget', 'dailyFatTarget'] as const;
-
-export const hasStarterTargetValues = (profile: UserProfile): boolean =>
-  TARGET_FIELDS.every((f) => profile[f] === DEFAULT_PROFILE[f]);
+export const hasStarterTargetValues = (profile: UserProfile): boolean => hasStarterTargets(profile);
 
 /** Nutrition targets are provisional until explicitly confirmed. Targets that differ from the starter values were set by the person (or a pre-existing wizard run), so they are not provisional. */
 export function areTargetsProvisional(profile: UserProfile): boolean {
-  return profile.targetsConfirmed !== true && hasStarterTargetValues(profile);
+  return !isNutritionConfirmed(profile) && hasStarterTargetValues(profile);
 }
 
 /** A routine counts as chosen only after an explicit action: onboarding confirmation, or an active-plan id the person set (never the first-seeded fallback). */

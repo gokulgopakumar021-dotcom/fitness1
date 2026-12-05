@@ -14,6 +14,7 @@ import {
   resolveFirstRunStatus,
   suggestStarterTemplate
 } from './firstRun';
+import { isNutritionConfirmed } from './nutritionConfirmation';
 
 const fresh = (extra: Partial<UserProfile> = {}): UserProfile => ({ ...DEFAULT_PROFILE, name: 'Sam', ...extra });
 const session = (extra: Record<string, unknown> = {}) =>
@@ -133,5 +134,48 @@ describe('starter values and confirmations', () => {
   it('suggests Upper/Lower for 2-4 days and Push/Pull/Legs for 5-6 days', () => {
     for (const d of [2, 3, 4]) expect(suggestStarterTemplate(d).id).toBe(STARTER_UPPER_LOWER_PLAN.id);
     for (const d of [5, 6]) expect(suggestStarterTemplate(d).id).toBe(STARTER_PPL_PLAN.id);
+  });
+});
+
+describe('existing accounts and nutrition targets (U3 refinement)', () => {
+  it('customised targets from before U3: account is exempt, every value is preserved, scorecard behaviour is unchanged', () => {
+    const stored = fresh({ dailyCalorieTarget: 2300, dailyProteinTarget: 180, onboardingCompleted: true, age: 35 });
+    db.saveProfile(stored);
+    expect(evaluateFirstRun()).toBe('exempt');
+    const after = db.getProfile();
+    expect(after).toEqual({ ...stored, setupExempt: true }); // only the exemption marker was added
+    expect(after.targetsConfirmed).toBeUndefined(); // nothing is written on the person's behalf
+    expect(isNutritionConfirmed(after)).toBe(true); // legacy clause: it was scored before and still is
+    expect(areTargetsProvisional(after)).toBe(false);
+  });
+
+  it('untouched starter targets on an account in use: exempt, targets not overwritten, NOT confirmed, still provisional', () => {
+    db.saveProfile(fresh());
+    db.saveSessions([session()]);
+    expect(evaluateFirstRun()).toBe('exempt');
+    const after = db.getProfile();
+    for (const k of ['dailyCalorieTarget', 'dailyProteinTarget', 'dailyCarbsTarget', 'dailyFatTarget'] as const) expect(after[k]).toBe(DEFAULT_PROFILE[k]);
+    expect(after.targetsConfirmed).toBeUndefined();
+    expect(isNutritionConfirmed(after)).toBe(false);
+    expect(areTargetsProvisional(after)).toBe(true);
+  });
+
+  it('untouched starter targets with the old onboardingCompleted flag are not confirmed either', () => {
+    db.saveProfile(fresh({ onboardingCompleted: true }));
+    expect(evaluateFirstRun()).toBe('exempt');
+    expect(isNutritionConfirmed(db.getProfile())).toBe(false);
+  });
+
+  it('evaluating an existing account preserves routines, workout history, body metrics and the active plan', () => {
+    const plans = [{ ...STARTER_PPL_PLAN, name: 'My PPL' }, STARTER_UPPER_LOWER_PLAN] as WorkoutPlan[];
+    db.saveProfile(fresh({ age: 29 }));
+    db.savePlans(plans);
+    db.setActivePlanId('my-active');
+    db.saveSessions([session({ id: 'h1' }), session({ id: 'h2' })]);
+    db.saveBodyMetrics([{ id: 'm1', date: '2026-01-02', weightKg: 81 } as never]);
+    const snapshot = JSON.stringify({ plans: db.getPlans(), active: db.getActivePlanId(), sessions: db.getSessions(), metrics: db.getBodyMetrics() });
+    expect(evaluateFirstRun()).toBe('exempt');
+    expect(evaluateFirstRun()).toBe('settled');
+    expect(JSON.stringify({ plans: db.getPlans(), active: db.getActivePlanId(), sessions: db.getSessions(), metrics: db.getBodyMetrics() })).toBe(snapshot);
   });
 });

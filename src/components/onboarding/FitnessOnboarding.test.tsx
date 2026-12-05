@@ -155,9 +155,9 @@ describe('routine suggestion and confirmation', () => {
     expect(p.currentWeightKg).toBeCloseTo(79.8, 1);
     expect(p.userSetFields).toEqual(expect.arrayContaining(['heightCm', 'currentWeightKg', 'preferredUnit']));
     expect(db.getActivePlanId()).toBe(STARTER_PPL_PLAN.id);
-    // targets and the scorecard flag are untouched
+    // setup is confirmed, but the nutrition targets are NOT: they stay starter values and targetsConfirmed is untouched
+    expect(p.onboardingCompleted).toBe(true);
     expect(p.targetsConfirmed).toBeUndefined();
-    expect(p.onboardingCompleted).toBe(false);
     expect(p.dailyCalorieTarget).toBe(DEFAULT_PROFILE.dailyCalorieTarget);
     expect(norm()).toContain('starter targets');
   });
@@ -209,5 +209,102 @@ describe('Skip for now', () => {
     expect(p.primaryGoal).toBe(DEFAULT_PROFILE.primaryGoal);
     expect(db.getActivePlanId()).toBeNull();
     expect(onSkipped).toHaveBeenCalled();
+  });
+});
+
+describe('template schedule and frequency are shown before confirmation (U3 refinement)', () => {
+  const schedule = () => container.querySelector('[aria-label$="weekly schedule"]');
+  const days = () => Array.from(schedule()?.querySelectorAll('li') ?? []).map((li) => li.textContent);
+
+  it('3 days: shows the real Upper/Lower schedule, its 4 days a week, and says plainly that it is not built for 3 days', async () => {
+    await mount();
+    await answerAll('Build muscle', 'Beginner', '3 days');
+    await press('Continue');
+    expect(days()).toEqual(STARTER_UPPER_LOWER_PLAN.days.map((d) => d.dayName));
+    expect(norm()).toContain(`${STARTER_UPPER_LOWER_PLAN.name}: 4 training days per week`);
+    expect(norm()).toContain('You chose 3 days a week, but this template has 4 training days a week');
+    expect(norm()).toContain('closest available starter template, not a routine generated for 3 days');
+    expect(db.getActivePlanId()).toBeNull(); // viewing the schedule activates nothing
+  });
+
+  it('2 days: still the 4-day Upper/Lower template, with the mismatch spelled out', async () => {
+    await mount();
+    await answerAll('Build muscle', 'Beginner', '2 days');
+    await press('Continue');
+    expect(norm()).toContain('You chose 2 days a week, but this template has 4 training days a week');
+  });
+
+  it('6 days: the real 6-day Push/Pull/Legs schedule; 5 days gets the mismatch note', async () => {
+    await mount();
+    await answerAll('Build muscle', 'Advanced', '6 days');
+    await press('Continue');
+    expect(days()).toEqual(STARTER_PPL_PLAN.days.map((d) => d.dayName));
+    expect(norm()).toContain('the same as the 6 you chose. It is still a ready-made template, not one generated for you');
+  });
+
+  it('5 days: Push/Pull/Legs has 6 training days, so the mismatch is stated', async () => {
+    await mount();
+    await answerAll('Build muscle', 'Advanced', '5 days');
+    await press('Continue');
+    expect(norm()).toContain('You chose 5 days a week, but this template has 6 training days a week');
+  });
+
+  it('every template option shows its own frequency, and switching template updates the schedule', async () => {
+    await mount();
+    await answerAll('Build muscle', 'Beginner', '3 days');
+    await press('Continue');
+    const group = container.querySelector('[role="radiogroup"][aria-label="Starter routine"]')!;
+    expect(group.textContent).toContain('4 training days per week');
+    expect(group.textContent).toContain('6 training days per week');
+    await press(STARTER_PPL_PLAN.name);
+    expect(days()).toEqual(STARTER_PPL_PLAN.days.map((d) => d.dayName));
+    expect(norm()).toContain('this template has 6 training days a week');
+    expect(db.getActivePlanId()).toBeNull();
+  });
+
+  it('only training days drive the suggestion, and the copy no longer claims goal or experience do', async () => {
+    await mount();
+    await answerAll('Lose fat', 'Advanced', '3 days');
+    await press('Continue');
+    expect(norm()).toContain('Only your training days decide this');
+    expect(norm()).not.toContain('Based on your goal');
+  });
+
+  it('does not alter the existing templates', async () => {
+    const before = JSON.stringify([STARTER_PPL_PLAN, STARTER_UPPER_LOWER_PLAN]);
+    await mount();
+    await answerAll('Build muscle', 'Beginner', '3 days');
+    await press('Continue');
+    await press('Confirm my routine');
+    expect(JSON.stringify([STARTER_PPL_PLAN, STARTER_UPPER_LOWER_PLAN])).toBe(before);
+  });
+});
+
+describe('setup and routine confirmation never confirm nutrition (U3 refinement)', () => {
+  it('Confirm my routine: setup + routine confirmed, onboardingCompleted true, nutrition targets untouched and still provisional', async () => {
+    await mount();
+    await answerAll('Build muscle', 'Beginner', '3 days');
+    await press('Continue');
+    await press('Confirm my routine');
+    const p = db.getProfile();
+    expect(p.setupConfirmedAt).toBeTruthy();
+    expect(p.routineConfirmed).toBe(true);
+    expect(p.onboardingCompleted).toBe(true);
+    expect(p.targetsConfirmed).toBeUndefined();
+    for (const k of ['dailyCalorieTarget', 'dailyProteinTarget', 'dailyCarbsTarget', 'dailyFatTarget'] as const) expect(p[k]).toBe(DEFAULT_PROFILE[k]);
+    const { isNutritionConfirmed } = await import('../../utils/nutritionConfirmation');
+    const { areTargetsProvisional } = await import('../../utils/firstRun');
+    expect(isNutritionConfirmed(p)).toBe(false);
+    expect(areTargetsProvisional(p)).toBe(true);
+  });
+
+  it('Skip for now sets none of the confirmation markers', async () => {
+    await mount();
+    await press('Skip for now');
+    const p = db.getProfile();
+    expect(p.onboardingCompleted).toBe(false);
+    expect(p.setupConfirmedAt).toBeUndefined();
+    expect(p.routineConfirmed).toBeUndefined();
+    expect(p.targetsConfirmed).toBeUndefined();
   });
 });

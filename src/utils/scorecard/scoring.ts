@@ -11,6 +11,23 @@ import type {
   ScorecardResult,
 } from './types';
 
+/**
+ * Nutrition is scored only for targets the person explicitly confirmed (`targetsConfirmed === true`).
+ * Read-only legacy clause for profiles saved before the first-run markers existed: `onboardingCompleted === true`
+ * with targets that differ from the starter values (untouched starter defaults are never treated as confirmed).
+ * This mirrors `isNutritionConfirmed` in utils/nutritionConfirmation.ts; this engine may import only types and the
+ * Muscle Map day helpers (see scorecard.guards.test.ts), so the rule is kept here and a parity test keeps the two equal.
+ */
+const STARTER_TARGETS_FOR_SCORING = { dailyCalorieTarget: 2600, dailyProteinTarget: 165, dailyCarbsTarget: 300, dailyFatTarget: 65 } as const;
+function nutritionTargetsConfirmed(profile: ScorecardInput['profile']): boolean {
+  if (!profile) return false;
+  if (profile.targetsConfirmed === true) return true;
+  const starter = (Object.keys(STARTER_TARGETS_FOR_SCORING) as (keyof typeof STARTER_TARGETS_FOR_SCORING)[]).every(
+    (k) => profile[k] === STARTER_TARGETS_FOR_SCORING[k]
+  );
+  return profile.targetsConfirmed === undefined && !profile.setupConfirmedAt && profile.onboardingCompleted === true && !starter;
+}
+
 /*
  * Unified Daily Health Scorecard: pure scoring engine.
  *
@@ -318,7 +335,7 @@ function scoreNutrition(input: ScorecardInput, isToday: boolean): CategoryResult
   const calTarget = profile?.dailyCalorieTarget;
   const proTarget = profile?.dailyProteinTarget;
   const targetsValid =
-    profile?.onboardingCompleted === true && isFiniteNumber(calTarget) && calTarget > 0 && isFiniteNumber(proTarget) && proTarget > 0;
+    nutritionTargetsConfirmed(profile) && isFiniteNumber(calTarget) && calTarget > 0 && isFiniteNumber(proTarget) && proTarget > 0;
   if (!targetsValid) {
     return finish(
       res,

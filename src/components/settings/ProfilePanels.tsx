@@ -55,8 +55,13 @@ export const ProfilePanel: React.FC<FormPanelProps> = ({ form, errors, setField 
         ))}
       </Select>
       <div className="col-span-2 sm:col-span-1 min-w-0">
-        <HeightField valueCm={form.heightCm} unit={form.heightUnit} error={errors.heightCm} onChange={(cm) => setField('heightCm', cm)} />
-        {starterHint(form, 'heightCm') && <p className="text-label text-zinc-500 mt-1.5">{starterHint(form, 'heightCm')}</p>}
+        <HeightField
+          valueCm={form.heightCm}
+          unit={form.heightUnit}
+          hint={starterHint(form, 'heightCm')}
+          error={errors.heightCm}
+          onChange={(cm) => setField('heightCm', cm)}
+        />
       </div>
       <Input
         label="Current body weight (kg)"

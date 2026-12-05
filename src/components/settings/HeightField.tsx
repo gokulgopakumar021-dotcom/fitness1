@@ -9,12 +9,15 @@ interface HeightFieldProps {
   unit: HeightUnit | undefined;
   onChange: (cm: number) => void;
   error?: string;
+  /** Optional hint shown under the field in either unit (e.g. the starter-value note). */
+  hint?: string;
 }
 
 const toStr = (n: number) => (n ? String(n) : '');
 
 /** Height entry in the person's chosen unit. Converts to cm on edit; untouched values are never re-rounded. */
-export const HeightField: React.FC<HeightFieldProps> = ({ valueCm, unit, onChange, error }) => {
+export const HeightField: React.FC<HeightFieldProps> = ({ valueCm, unit, onChange, error, hint }) => {
+  const hintId = React.useId();
   const u = resolveHeightUnit(unit);
   const [feet, setFeet] = useState(() => toStr(cmToFtIn(valueCm).feet));
   const [inches, setInches] = useState(() => toStr(cmToFtIn(valueCm).inches));
@@ -38,6 +41,7 @@ export const HeightField: React.FC<HeightFieldProps> = ({ valueCm, unit, onChang
         label="Height (cm)"
         mono
         value={valueCm || ''}
+        hint={hint}
         error={error}
         onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
       />
@@ -49,7 +53,7 @@ export const HeightField: React.FC<HeightFieldProps> = ({ valueCm, unit, onChang
   };
 
   return (
-    <fieldset className="min-w-0">
+    <fieldset className="min-w-0" aria-describedby={hint ? hintId : undefined}>
       <legend className="text-xs font-medium text-zinc-300 mb-1.5">Height (ft / in)</legend>
       <div className="grid grid-cols-2 gap-2">
         <Input
@@ -88,6 +92,11 @@ export const HeightField: React.FC<HeightFieldProps> = ({ valueCm, unit, onChang
       {error && (
         <p role="alert" className="text-label text-danger mt-1.5">
           {error}
+        </p>
+      )}
+      {hint && !error && (
+        <p id={hintId} className="text-label text-zinc-500 mt-1.5">
+          {hint}
         </p>
       )}
     </fieldset>

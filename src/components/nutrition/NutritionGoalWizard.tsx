@@ -175,7 +175,6 @@ export const NutritionGoalWizard: React.FC<NutritionGoalWizardProps> = ({
       dailyFatTarget: p.fatGrams,
       // The person ran the wizard and applied the result: the targets are now explicitly theirs.
       targetsConfirmed: true,
-      onboardingCompleted: true,
       userSetFields: Array.from(new Set([...(profile.userSetFields ?? []), 'age', 'heightCm', 'currentWeightKg']))
     };
 
