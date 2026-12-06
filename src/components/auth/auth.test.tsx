@@ -458,7 +458,7 @@ describe('homepage before sign in and sign up', () => {
     expect(text()).toContain('IRON LOG AI');
     expect(text()).not.toMatch(/v2\.4/);
     expect(text()).toContain('Train Smarter.');
-    expect(text()).toContain('EVERYTHING YOU NEED TO TRAIN SMARTER');
+    expect(text()).toContain('Inside Iron Log AI');
     expect(q('[data-testid="private"]')).toBeNull();
   });
 
@@ -482,7 +482,7 @@ describe('homepage before sign in and sign up', () => {
     // Click Back to Homepage
     await click('Back to Homepage');
     expect(text()).toContain('Train Smarter.');
-    expect(text()).toContain('EVERYTHING YOU NEED TO TRAIN SMARTER');
+    expect(text()).toContain('Inside Iron Log AI');
   });
 
   it('navigates from homepage to sign up and allows returning to homepage', async () => {
@@ -505,7 +505,7 @@ describe('homepage before sign in and sign up', () => {
     // Click Back to Homepage
     await click('Back to Homepage');
     expect(text()).toContain('Train Smarter.');
-    expect(text()).toContain('EVERYTHING YOU NEED TO TRAIN SMARTER');
+    expect(text()).toContain('Inside Iron Log AI');
   });
 });
 

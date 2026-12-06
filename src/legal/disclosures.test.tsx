@@ -39,9 +39,9 @@ afterEach(() => { act(() => root.unmount()); container.remove(); });
 describe('landing page', () => {
   const mount = () => act(() => root.render(<LandingPage onSignIn={() => {}} onSignUp={() => {}} />));
 
-  it('the PRIVACY navigation link opens /privacy, not an in-page marketing section', () => {
+  it('the Privacy navigation link opens /privacy, not an in-page marketing section', () => {
     mount();
-    const nav = Array.from(container.querySelectorAll('header nav a')).find((a) => a.textContent === 'PRIVACY')!;
+    const nav = Array.from(container.querySelectorAll('header nav a')).find((a) => a.textContent === 'Privacy')!;
     expect(nav.getAttribute('href')).toBe('/privacy');
     expect(hrefs(container.querySelector('header')!)).not.toContain('#security');
   });
