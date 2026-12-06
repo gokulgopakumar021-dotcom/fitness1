@@ -455,4 +455,194 @@ describe('U6-A progression assessment', () => {
       expect(JSON.stringify(sessions)).toBe(before);
     });
   });
+
+  describe('U6-A Correction 1: top_set_only evidence gates', () => {
+    const topSet = (inc?: number): OverloadAnalyticsConfig => ({
+      progressionStrategy: 'top_set_only',
+      customIncrement: inc,
+      prescribedSets: 3
+    });
+    const opts = (config: OverloadAnalyticsConfig, equipment: EquipmentType = 'barbell') => ({
+      equipment,
+      range: '6-10',
+      config
+    });
+
+    it('lead set at the maximum but only one of three prescribed sets completed: no increase', () => {
+      const a = assess(
+        [mkSession('a', '2026-10-01', 120, [10, { reps: 10, completed: false }, { reps: 10, skipped: true }], { repRange: '6-10' })],
+        opts(topSet(5))
+      );
+      expect(a.state).toBe('maintain');
+      expect(a.state).not.toBe('increase_weight');
+      expect(a.recommendation.recommendedWeight).toBe(120);
+      expect(a.recommendation.explanation).toContain('Only 1 of 3 prescribed working sets');
+      expect(a.blockers.join(' ')).toContain('Only 1 of 3');
+    });
+
+    it('lead set at the maximum but other sets use inconsistent weights: no increase', () => {
+      const a = assess(
+        [mkSession('a', '2026-10-01', 120, [10, { reps: 8, weight: 110 }, { reps: 7, weight: 100 }], { repRange: '6-10' })],
+        opts(topSet(5))
+      );
+      expect(a.state).toBe('maintain');
+      expect(a.recommendation.recommendedWeight).toBe(120);
+      expect(a.recommendation.explanation).toContain('different weights');
+    });
+
+    it('lead set at the maximum with a zero load: no increase', () => {
+      const a = assess([mkSession('a', '2026-10-01', 0, [10, 8, 7], { repRange: '6-10' })], opts(topSet(5)));
+      expect(a.state).not.toBe('increase_weight');
+      expect(a.recommendation.recommendedWeight).toBe(0);
+    });
+
+    it('lead set at the maximum, enough sets, one consistent weight and a valid increment: increases', () => {
+      const a = assess([mkSession('a', '2026-10-01', 120, [10, 8, 7], { repRange: '6-10' })], opts(topSet(5)));
+      expect(a.state).toBe('increase_weight');
+      expect(a.recommendation.recommendedWeight).toBe(125);
+      expect(a.recommendation.ruleApplied).toBe('A_TOP_REPS_ACHIEVED');
+      expect(a.recommendation.strategyUsed).toBe('top_set_only');
+    });
+
+    it('lead set at the maximum but no equipment increment: maintains and invents nothing', () => {
+      const a = assess(
+        [mkSession('a', '2026-10-01', 40, [10, 8, 7], { equipment: 'other', repRange: '6-10' })],
+        opts(topSet(), 'other')
+      );
+      expect(a.state).toBe('maintain');
+      expect(a.recommendation.recommendedWeight).toBe(40);
+      expect(a.incrementSource).toBe('unknown');
+      expect(a.blockers.join(' ')).toContain('No weight jump is known');
+    });
+
+    it('uses the Settings increment when no custom increment is set', () => {
+      const a = assess([mkSession('a', '2026-10-01', 120, [10, 8, 7], { repRange: '6-10' })], opts(topSet()));
+      expect(a.state).toBe('increase_weight');
+      expect(a.recommendation.recommendedWeight).toBe(122.5);
+    });
+
+    it('lead set does not reach the maximum: no increase', () => {
+      const a = assess([mkSession('a', '2026-10-01', 120, [9, 9, 9], { repRange: '6-10' })], opts(topSet(5)));
+      expect(a.state).not.toBe('increase_weight');
+      expect(a.recommendation.recommendedWeight).toBe(120);
+    });
+
+    it('the strategy is not silently switched', () => {
+      const a = assess(
+        [mkSession('a', '2026-10-01', 120, [10, { reps: 10, completed: false }, { reps: 10, completed: false }], { repRange: '6-10' })],
+        opts(topSet(5))
+      );
+      expect(a.recommendation.strategyUsed).toBe('top_set_only');
+    });
+  });
+
+  describe('U6-A Correction 1: warm-up-only sessions and Rule D', () => {
+    const warmupOnly = (id: string, date: string, weight = 40) =>
+      mkSession(id, date, weight, [
+        { reps: 10, type: 'warmup' },
+        { reps: 8, type: 'warmup' }
+      ]);
+
+    it('a warm-up-only session is kept in extracted history but has zero working volume', () => {
+      const h = extractExerciseHistory([warmupOnly('w', '2026-10-08')], NAME);
+      expect(h?.sessions).toHaveLength(1);
+      expect(h?.sessions[0].warmupSets).toHaveLength(2);
+      expect(h?.sessions[0].totalVolume).toBe(0);
+    });
+
+    it('a warm-up-only session does not enter the three-session volume comparison', () => {
+      const a = assess([
+        mkSession('a', '2026-10-01', 80, [10, 10, 10]),
+        mkSession('b', '2026-10-08', 80, [9, 9, 9]),
+        warmupOnly('w', '2026-10-15')
+      ]);
+      // Only two genuine sessions: Rule D must not fire.
+      expect(a.recommendation.ruleApplied).not.toBe('D_MULTI_SESSION_DECLINE');
+      expect(a.recommendation.flags.recoveryAlert).toBeFalsy();
+      expect(a.recommendation.currentWeight).toBe(80);
+    });
+
+    it('a warm-up-only session between genuine sessions cannot create a false fatigue alert', () => {
+      const a = assess([
+        mkSession('a', '2026-10-01', 80, [10, 10, 10]),
+        mkSession('w', '2026-10-08', 80, [10, 10, 10], {}),
+        mkSession('b', '2026-10-15', 80, [10, 10, 10])
+      ].map((s) => (s.id === 'w' ? warmupOnly('w', '2026-10-08') : s)));
+      expect(a.recommendation.ruleApplied).not.toBe('D_MULTI_SESSION_DECLINE');
+      expect(a.recommendation.flags.recoveryAlert).toBeFalsy();
+    });
+
+    it('a warm-up-only session as the newest entry cannot trigger Rule D on top of two genuine declines', () => {
+      const a = assess([
+        mkSession('a', '2026-10-01', 80, [12, 12, 12]),
+        mkSession('b', '2026-10-08', 80, [10, 10, 10]),
+        warmupOnly('w', '2026-10-15')
+      ]);
+      expect(a.recommendation.ruleApplied).not.toBe('D_MULTI_SESSION_DECLINE');
+      expect(a.recommendation.flags.recoveryAlert).toBeFalsy();
+    });
+
+    it('sessions with completed working sets still contribute normally', () => {
+      const a = assess([
+        mkSession('a', '2026-10-01', 80, [10, 10, 10]),
+        mkSession('b', '2026-10-08', 80, [9, 9, 9]),
+        mkSession('c', '2026-10-15', 80, [10, 9, 9])
+      ]);
+      expect(a.recommendation.currentRepsSummary).toContain('[10, 9, 9]');
+      expect(a.recommendation.previousRepsSummary).toContain('[9, 9, 9]');
+    });
+
+    it('skipped or incomplete working sets do not contribute to volume evidence', () => {
+      const emptySession = (id: string, date: string) =>
+        mkSession(id, date, 80, [
+          { reps: 10, completed: false },
+          { reps: 10, skipped: true }
+        ]);
+      const a = assess([
+        mkSession('a', '2026-10-01', 80, [10, 10, 10]),
+        mkSession('b', '2026-10-08', 80, [9, 9, 9]),
+        emptySession('x', '2026-10-15')
+      ]);
+      expect(a.recommendation.ruleApplied).not.toBe('D_MULTI_SESSION_DECLINE');
+      expect(a.recommendation.flags.recoveryAlert).toBeFalsy();
+    });
+
+    it('three genuine sessions with declining volume still trigger Rule D', () => {
+      const a = assess([
+        mkSession('a', '2026-10-01', 80, [10, 10, 10]),
+        mkSession('b', '2026-10-08', 80, [9, 9, 9]),
+        mkSession('c', '2026-10-15', 80, [7, 7, 7])
+      ]);
+      expect(a.recommendation.ruleApplied).toBe('D_MULTI_SESSION_DECLINE');
+      expect(a.recommendation.flags).toEqual({ recoveryAlert: true, volumeWarning: true });
+    });
+
+    it('genuine declining sessions still trigger Rule D with a warm-up-only session between them', () => {
+      const a = assess([
+        mkSession('a', '2026-10-01', 80, [10, 10, 10]),
+        warmupOnly('w', '2026-10-04'),
+        mkSession('b', '2026-10-08', 80, [9, 9, 9]),
+        mkSession('c', '2026-10-15', 80, [7, 7, 7])
+      ]);
+      expect(a.recommendation.ruleApplied).toBe('D_MULTI_SESSION_DECLINE');
+    });
+
+    it('abandoned and demo sessions do not feed the Rule D comparison', () => {
+      const real = [
+        mkSession('a', '2026-10-01', 80, [10, 10, 10]),
+        mkSession('b', '2026-10-08', 80, [9, 9, 9])
+      ];
+      const abandoned = mkSession('c', '2026-10-15', 80, [3, 3, 3], { status: 'abandoned' });
+      const demo = mkSession('d', '2026-10-16', 80, [3, 3, 3], { isDemo: true });
+      const a = assess(pickDataset([...real, abandoned, demo], false));
+      expect(a.recommendation.ruleApplied).not.toBe('D_MULTI_SESSION_DECLINE');
+    });
+
+    it('does not modify the input history or its warm-up sets', () => {
+      const sessions = [warmupOnly('w', '2026-10-08'), mkSession('a', '2026-10-01', 80, [10, 10, 10])];
+      const before = JSON.stringify(sessions);
+      assess(sessions);
+      expect(JSON.stringify(sessions)).toBe(before);
+    });
+  });
 });

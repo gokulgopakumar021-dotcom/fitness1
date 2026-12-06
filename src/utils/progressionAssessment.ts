@@ -315,8 +315,10 @@ export function assessProgression(
   }
 
   // --- Rule D (unchanged thresholds and behaviour) ---
-  if (history.sessions.length >= 3) {
-    const last3 = history.sessions.slice(-3);
+  // Only sessions with at least one qualifying completed working set count. A warm-up-only session has zero working
+  // volume and must not look like a volume drop. `evidence` already excludes it; warm-up history itself is untouched.
+  if (evidence.length >= 3) {
+    const last3 = evidence.slice(-3).map((e) => e.session);
     const vol1 = last3[0].totalVolume;
     const vol2 = last3[1].totalVolume;
     const vol3 = last3[2].totalVolume;
@@ -358,12 +360,27 @@ export function assessProgression(
     });
   };
 
-  // --- Strategy: top set only (semantics kept: the lead set decides) ---
+  // --- Strategy: top set only (semantics kept: the lead set decides whether the top-set target was reached) ---
+  // The same evidence gates as every other strategy still apply: enough completed prescribed working sets, one
+  // consistent positive load, and a known increment. Failing any of them never produces an increase.
   if (strategy === 'top_set_only') {
     const leadAtTop = currentReps.length > 0 && currentReps[0] >= maxReps;
-    if (leadAtTop && Number(currentSets[0].weight) > 0) {
+    if (leadAtTop) {
+      const leadText = `Your lead working set reached ${currentReps[0]} reps (target ${maxReps}).`;
+      if (!enoughSets || !loadOk) {
+        const problems = gateProblems();
+        blockers.push(...problems);
+        return build('maintain', {
+          ...common,
+          rule: 'B_REPS_IMPROVED',
+          title: 'Top set reached, evidence incomplete',
+          recommendedWeight: currentWeight,
+          recommendedRepTarget: `${maxReps} reps`,
+          explanation: `${leadText} Your plan’s top-set rule needs more evidence before suggesting more weight. ${problems.join(' ')} Repeat this weight next session.`
+        });
+      }
       if (inc.value === null) {
-        return noIncrementAssessment('A_TOP_REPS_ACHIEVED', 'Top-Set Progression Satisfied (Plan Overload Rule)', `Your lead working set reached ${currentReps[0]} reps (target ${maxReps}).`);
+        return noIncrementAssessment('A_TOP_REPS_ACHIEVED', 'Top-Set Progression Satisfied (Plan Overload Rule)', leadText);
       }
       const step = inc.value;
       const next = nextWeightOf(currentWeight, step);
@@ -373,7 +390,7 @@ export function assessProgression(
         title: 'Top-Set Progression Satisfied (Plan Overload Rule)',
         recommendedWeight: next,
         recommendedRepTarget: `${minReps} reps`,
-        explanation: `Your lead working set reached ${currentReps[0]} reps (target ${maxReps}). Under your plan’s top-set rule, consider ${SOURCE_PHRASE(step, unit, inc.source)}, to ${fmt(next)} ${unit}.`
+        explanation: `${leadText} Under your plan’s top-set rule, consider ${SOURCE_PHRASE(step, unit, inc.source)}, to ${fmt(next)} ${unit}.`
       });
     }
   }
