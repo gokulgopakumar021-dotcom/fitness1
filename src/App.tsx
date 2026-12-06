@@ -275,6 +275,7 @@ export function AppShell() {
                 onSessionUpdated={setActiveSession}
                 onNavigateToPlans={() => goTo('plans')}
                 onNavigateToMirror={() => navigate('mirror')}
+                isDemoMode={isDemoMode}
               />
             )}
 

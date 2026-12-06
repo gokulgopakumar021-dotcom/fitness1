@@ -17,6 +17,7 @@ import { notifyLocalWorkoutChange } from '../sync/syncNotify';
 import { archiveConflict, loadMeta, restoreBookkeeping, snapshotBookkeeping } from '../sync/syncMeta';
 import { emptyStats, mergeById, type MergeResult, type MergeStats } from './backupMerge';
 import { logClientError } from '../lib/clientLog';
+import { isDemoRecord } from '../utils/demoRecord';
 
 const BASE_KEYS = {
   PROFILE: 'ironlog_profile_v1',
@@ -813,16 +814,16 @@ class IronLogDB {
     ];
 
     // Save demo entries without overwriting existing real records
-    const realSessions = this.getSessions().filter((s) => !s.isDemo);
+    const realSessions = this.getSessions().filter((s) => !isDemoRecord(s));
     this.saveSessions([...realSessions, ...demoSessions]);
 
-    const realMetrics = this.getBodyMetrics().filter((m) => !m.isDemo);
+    const realMetrics = this.getBodyMetrics().filter((m) => !isDemoRecord(m));
     this.saveBodyMetrics([...realMetrics, ...demoMetrics]);
 
-    const realNutrition = this.getNutritionLogs().filter((n) => !n.isDemo);
+    const realNutrition = this.getNutritionLogs().filter((n) => !isDemoRecord(n));
     this.saveNutritionLogs([...realNutrition, demoNutrition]);
 
-    const realSleep = this.getSleepLogs().filter((s) => !s.isDemo);
+    const realSleep = this.getSleepLogs().filter((s) => !isDemoRecord(s));
     this.saveSleepLogs([...realSleep, ...demoSleepLogs]);
 
     // Activate the starter PPL plan for demo
@@ -831,16 +832,16 @@ class IronLogDB {
 
   clearDemoData(): void {
     this.setDemoModeActive(false);
-    const cleanSessions = this.getSessions().filter((s) => !s.isDemo);
+    const cleanSessions = this.getSessions().filter((s) => !isDemoRecord(s));
     this.saveSessions(cleanSessions);
 
-    const cleanMetrics = this.getBodyMetrics().filter((m) => !m.isDemo);
+    const cleanMetrics = this.getBodyMetrics().filter((m) => !isDemoRecord(m));
     this.saveBodyMetrics(cleanMetrics);
 
-    const cleanNutrition = this.getNutritionLogs().filter((n) => !n.isDemo);
+    const cleanNutrition = this.getNutritionLogs().filter((n) => !isDemoRecord(n));
     this.saveNutritionLogs(cleanNutrition);
 
-    const cleanSleep = this.getSleepLogs().filter((s) => !s.isDemo);
+    const cleanSleep = this.getSleepLogs().filter((s) => !isDemoRecord(s));
     this.saveSleepLogs(cleanSleep);
   }
 

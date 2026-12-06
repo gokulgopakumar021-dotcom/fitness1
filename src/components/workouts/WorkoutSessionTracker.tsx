@@ -80,6 +80,8 @@ interface WorkoutTrackerProps {
   onSessionUpdated: (session: WorkoutSession | null) => void;
   onNavigateToPlans: () => void;
   onNavigateToMirror?: () => void;
+  /** App's demo-mode state. Optional: when it changes while mounted, the session list is re-read. */
+  isDemoMode?: boolean;
 }
 
 export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
@@ -87,7 +89,8 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
   activeSession,
   onSessionUpdated,
   onNavigateToPlans,
-  onNavigateToMirror
+  onNavigateToMirror,
+  isDemoMode
 }) => {
   const [plans, setPlans] = useState<WorkoutPlan[]>([]);
   const [activePlanId, setActivePlanId] = useState<string | null>(null);
@@ -149,6 +152,16 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     setActivePlanId(resolveActivePlan(loadedPlans, db.getActivePlanId())?.id ?? null);
     setAllSessions(loadSessionsForMode());
   }, []);
+
+  // Demo mode can flip while this screen stays mounted (the header "Demo · Clear" chip is visible here), and the
+  // list above is read once on mount. Re-read it when the mode changes so Next Up, prefill and previous
+  // performance never keep using the other dataset. Absent prop (older callers): never changes, no extra read.
+  const lastDemoMode = useRef(isDemoMode);
+  useEffect(() => {
+    if (lastDemoMode.current === isDemoMode) return;
+    lastDemoMode.current = isDemoMode;
+    setAllSessions(loadSessionsForMode(isDemoMode));
+  }, [isDemoMode]);
 
   // "Next Up" is derived from completed history of the active routine (see utils/workoutSelection).
   // It only suggests a day; nothing is saved and no history is modified.
