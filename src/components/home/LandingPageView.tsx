@@ -147,14 +147,29 @@ export const LandingPageView: React.FC<LandingPageProps> = ({ onGoToSignIn, onGo
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-24 px-4 py-12 sm:px-8 sm:py-20">
-        {/* Hero */}
-        <section className="grid items-center gap-12 lg:grid-cols-[1fr_1.05fr] lg:gap-16">
-          <div>
-            <h1 className="font-display text-5xl font-semibold leading-[1.02] text-zinc-100 sm:text-6xl lg:text-7xl">
+      {/* Hero: a scene, with the product view rising from the bottom edge */}
+      <section className="relative isolate overflow-hidden bg-[#0b0c0a] lg:h-[816px]">
+        <img
+          src="/brand/hero-scene.webp"
+          alt=""
+          aria-hidden="true"
+          width={1536}
+          height={864}
+          fetchPriority="high"
+          decoding="async"
+          draggable={false}
+          className="absolute inset-0 -z-20 h-full w-full select-none object-cover object-[75%_center]"
+        />
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[#0b0c0a]/60 lg:bg-transparent" />
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[linear-gradient(to_right,#0b0c0a_0%,rgb(11_12_10/0.72)_38%,transparent_68%)]" />
+        <div aria-hidden="true" className="absolute inset-x-0 bottom-0 -z-10 h-32 bg-[linear-gradient(to_top,#0b0c0a,transparent)]" />
+
+        <div className="mx-auto flex h-full max-w-6xl flex-col px-4 pb-12 pt-12 sm:px-8 lg:pb-0 lg:pt-20">
+          <div className="max-w-xl">
+            <h1 className="font-display text-5xl font-semibold leading-[1.02] text-[#f2f1ea] sm:text-6xl lg:text-7xl">
               Log your sets. Get your next load.
             </h1>
-            <p className="mt-6 max-w-md text-lg leading-relaxed text-zinc-400">
+            <p className="mt-6 max-w-md text-lg leading-relaxed text-[#c6c5bb]">
               Iron Log AI tracks your strength, nutrition, recovery and body metrics, and tells you when to add weight. Workout Mirror form feedback and Body Scan run on your device.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -162,36 +177,40 @@ export const LandingPageView: React.FC<LandingPageProps> = ({ onGoToSignIn, onGo
                 <span>Create account</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
-              <button type="button" onClick={handleSignIn} className={btnSecondary}>Already a member? Sign in</button>
+              <button type="button" onClick={handleSignIn} className={`${btnSecondary} !border-[rgba(242,241,234,0.2)] !text-[#f2f1ea] hover:!bg-white/10`}>Already a member? Sign in</button>
             </div>
-            <p className="mt-6 text-sm text-zinc-500">Local-first storage. Private by design.</p>
+            <p className="mt-6 text-sm text-[#a9aba0]">Local-first storage. Private by design.</p>
           </div>
 
-          <div className="rounded-2xl border border-line bg-surface p-6">
-            <div className="flex items-baseline justify-between gap-4">
-              <p className="font-display text-xl font-semibold text-zinc-100">Barbell Back Squat</p>
-              <p className="font-mono text-sm tabular-nums text-zinc-500">3 × 8 @ 100 kg</p>
-            </div>
-            <div className="mt-6 grid grid-cols-2 gap-6 border-t border-line pt-6">
-              <div>
-                <p className="text-sm text-zinc-400">Last session</p>
-                <p className="mt-1 font-mono text-2xl font-medium tabular-nums text-zinc-100">8 / 8 / 8</p>
-                <p className="mt-1 text-sm text-success">Target hit</p>
+          <div className="mt-12 w-full max-w-[520px] lg:mt-14">
+            <div className="shrink-0 rounded-2xl border border-line bg-surface p-6">
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="font-display text-xl font-semibold text-zinc-100">Barbell Back Squat</p>
+                <p className="font-mono text-sm tabular-nums text-zinc-500">3 × 8 @ 100 kg</p>
               </div>
-              <div>
-                <p className="text-sm text-zinc-400">Next session</p>
-                <p className={`mt-1 font-mono text-2xl font-medium tabular-nums ${accentText}`}>102.5 kg</p>
-                <p className="mt-1 text-sm text-zinc-500">+2.5 kg</p>
+              <div className="mt-6 grid grid-cols-2 gap-6 border-t border-line pt-6">
+                <div>
+                  <p className="text-sm text-zinc-400">Last session</p>
+                  <p className="mt-1 font-mono text-2xl font-medium tabular-nums text-zinc-100">8 / 8 / 8</p>
+                  <p className="mt-1 text-sm text-success">Target hit</p>
+                </div>
+                <div>
+                  <p className="text-sm text-zinc-400">Next session</p>
+                  <p className={`mt-1 font-mono text-2xl font-medium tabular-nums ${accentText}`}>102.5 kg</p>
+                  <p className="mt-1 text-sm text-zinc-500">+2.5 kg</p>
+                </div>
               </div>
+              <div className="mt-6 rounded-xl border border-line bg-[var(--bg-subtle)] px-4 py-5">
+                <Barbell />
+                <p className="mt-3 text-center font-mono text-xs tabular-nums text-zinc-500">Bar 20 kg + 2 × (20 + 20 + 1.25 kg)</p>
+              </div>
+              <p className="mt-4 text-sm text-zinc-500">Worked out from your last 3 workouts.</p>
             </div>
-            <div className="mt-6 rounded-xl border border-line bg-[var(--bg-subtle)] px-4 py-5">
-              <Barbell />
-              <p className="mt-3 text-center font-mono text-xs tabular-nums text-zinc-500">Bar 20 kg + 2 × (20 + 20 + 1.25 kg)</p>
-            </div>
-            <p className="mt-4 text-sm text-zinc-500">Worked out from your last 3 workouts.</p>
           </div>
-        </section>
+        </div>
+      </section>
 
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-24 px-4 py-16 sm:px-8 sm:py-24">
         {/* Product preview */}
         <section id="interactive-preview" className="scroll-mt-20">
           <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-end">
