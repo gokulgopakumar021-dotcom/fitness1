@@ -25,6 +25,7 @@ import {
   WorkoutPlan,
   WorkoutSession
 } from '../../types';
+import { loadSessionsForMode } from '../../utils/dataset';
 import { db } from '../../storage/db';
 import { AiRoutineBuilderModal } from './AiRoutineBuilderModal';
 import { PremiumMark } from '../billing/PremiumLock';
@@ -77,7 +78,7 @@ export const PlansUploadView: React.FC<PlansUploadProps> = ({
   // Premium locks: while the account has no active trial or paid access, AI actions open billing instead of running.
   const { locked: premiumLocked, guard } = usePremiumGate();
   const openAiBuilder = guard(() => setIsAiBuilderOpen(true), 'ai-routine-builder');
-  const [allSessions] = useState<WorkoutSession[]>(() => db.getSessions());
+  const [allSessions] = useState<WorkoutSession[]>(() => loadSessionsForMode());
 
   // Active view: 'plans_list' | 'upload_file' | 'review_extracted' | 'manual_builder' | 'plan_detail'
   const [subView, setSubView] = useState<SubView>('plans_list');

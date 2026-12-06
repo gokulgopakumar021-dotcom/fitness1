@@ -60,4 +60,9 @@ describe('ProgressSectionNav', () => {
     expect(['home', 'dashboard', 'reports', 'progression', 'timeline'].every(isProgressTab)).toBe(true);
     expect(isProgressTab('workouts')).toBe(false);
   });
+  it('offers exactly one Clear action in demo mode', () => {
+    render({ isDemoMode: true });
+    const clears = [...host!.querySelectorAll('button')].filter((b) => /clear demo data/i.test(b.textContent ?? ''));
+    expect(clears).toHaveLength(1);
+  });
 });

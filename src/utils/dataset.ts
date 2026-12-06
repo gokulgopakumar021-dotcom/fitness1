@@ -1,9 +1,23 @@
+import type { WorkoutSession } from '../types';
+import { db } from '../storage/db';
+
 /**
- * U5-D: one rule for demo vs real data, shared by every progress surface.
+ * U5-D: the one rule for demo vs real data, shared by every progress and tracking surface.
  *
- * Demo records are stored beside real ones with `isDemo: true`. While demo mode is on, only demo
- * records are shown; otherwise only real ones. Nothing is deleted or modified.
+ * - A record is DEMO only when it is explicitly flagged `isDemo === true`.
+ * - Everything else (flag missing, false, or any other value) is REAL. Legacy records written before the
+ *   flag existed therefore stay visible as real data, and ambiguous records are never treated as demo.
+ * - While demo mode is on, only demo records are returned; otherwise only real ones.
+ * - Pure: returns a new array, never mutates, rewrites or deletes the stored records.
  */
+export const isDemoRecord = (r: { isDemo?: unknown } | null | undefined): boolean => !!r && r.isDemo === true;
+
 export function pickDataset<T extends { isDemo?: boolean }>(records: readonly T[], isDemoMode: boolean): T[] {
-  return records.filter((r) => (isDemoMode ? !!r.isDemo : !r.isDemo));
+  return records.filter((r) => isDemoRecord(r) === isDemoMode);
+}
+
+/** Stored sessions for the current mode. Used by workout tracking (prefill, previous performance, history). */
+export function loadSessionsForMode(isDemoMode: boolean = db.isDemoModeActive()): WorkoutSession[] {
+  const all = db.getSessions();
+  return pickDataset(Array.isArray(all) ? all : [], isDemoMode);
 }

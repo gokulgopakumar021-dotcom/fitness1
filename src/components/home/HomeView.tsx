@@ -105,12 +105,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </h1>
       </div>
       <div className="flex items-center gap-2 shrink-0 flex-wrap">
-        {isDemoMode && <Badge tone="warning">Demo data</Badge>}
-        {isDemoMode ? (
-          <Button variant="ghost" size="sm" onClick={onClearDemoData}>
-            Clear demo data
-          </Button>
-        ) : (
+        {/* In demo mode the page-level demo banner (ProgressSectionNav) is the single notice and Clear action. */}
+        {!isDemoMode && (
           <Button variant="ghost" size="sm" onClick={onLoadDemoData}>
             Load demo data
           </Button>

@@ -1,3 +1,4 @@
+import { isProgressTab } from './ProgressSectionNav';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   Flame,
@@ -311,14 +312,17 @@ export const TopHeader: React.FC<HeaderProps> = ({
             <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 h-7 rounded-full bg-warning/10 border border-warning/30 text-warning text-xs font-semibold">
               <Sparkles className="w-3 h-3" aria-hidden />
               Demo
-              <button
-                type="button"
-                onClick={onClearDemoData}
-                className="underline underline-offset-2 hover:opacity-80 transition-opacity ml-0.5"
-                title="Purge demo history"
-              >
-                Clear
-              </button>
+              {/* Progress pages carry their own banner with the Clear action: one Clear per page. */}
+              {!isProgressTab(currentTab) && (
+                <button
+                  type="button"
+                  onClick={onClearDemoData}
+                  className="underline underline-offset-2 hover:opacity-80 transition-opacity ml-0.5"
+                  title="Remove demo data (your own data is kept)"
+                >
+                  Clear
+                </button>
+              )}
             </span>
           )}
         </div>

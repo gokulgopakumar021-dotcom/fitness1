@@ -431,9 +431,10 @@ describe('Home: demo data, errors and refresh', () => {
     await click(buttonByText('Load demo data'));
     expect(onLoad).toHaveBeenCalledTimes(1);
     await render(view({ isDemoMode: true, onLoadDemoData: onLoad, onClearDemoData: onClear }));
-    expect(text()).toContain('Demo data');
-    await click(buttonByText('Clear demo data'));
-    expect(onClear).toHaveBeenCalledTimes(1);
+    // U5 Correction 1: Clear lives in the page-level demo banner, not duplicated on Home.
+    expect(buttonByText('Clear demo data')).toBeUndefined();
+    expect(buttonByText('Load demo data')).toBeUndefined();
+    expect(onClear).not.toHaveBeenCalled();
   });
 
   it('re-reads stored data when demo mode flips while Home stays mounted', async () => {

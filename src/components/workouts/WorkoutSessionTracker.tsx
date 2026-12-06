@@ -27,6 +27,7 @@ import {
 import { db } from '../../storage/db';
 import { calculateVolumeLoad } from '../../utils/calculations';
 import { extractExerciseHistory } from '../../utils/progressionEngine';
+import { loadSessionsForMode } from '../../utils/dataset';
 import { getPreviousPerformance } from '../../utils/previousPerformance';
 import {
   buildLoggedExerciseFromPicker,
@@ -146,7 +147,7 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     // Same resolver as Home: the explicitly stored active-plan id wins; without a usable one, the plan marked
     // isActive, then the first plan. Keeps Home and the Session Deck on the same routine.
     setActivePlanId(resolveActivePlan(loadedPlans, db.getActivePlanId())?.id ?? null);
-    setAllSessions(db.getSessions());
+    setAllSessions(loadSessionsForMode());
   }, []);
 
   // "Next Up" is derived from completed history of the active routine (see utils/workoutSelection).
@@ -531,7 +532,7 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     onSessionUpdated(null);
     setShowFinishModal(false);
     const stored = db.getSessions();
-    setAllSessions(stored);
+    setAllSessions(loadSessionsForMode());
     closeRestTimer();
 
     const data = buildWorkoutRecap(finalSession, stored, plans);

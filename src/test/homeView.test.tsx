@@ -129,8 +129,9 @@ describe('HomeView Homepage Component', () => {
     const { onLoadDemoData } = await renderHome();
     await click(buttonWith('Load demo data'));
     expect(onLoadDemoData).toHaveBeenCalledTimes(1);
-    const cleared = await renderHome({ isDemoMode: true });
-    await click(buttonWith('Clear demo data'));
-    expect(cleared.onClearDemoData).toHaveBeenCalledTimes(1);
+    // U5 Correction 1: in demo mode the page-level banner owns the single Clear action, so Home shows none.
+    await renderHome({ isDemoMode: true });
+    expect(buttonWith('Clear demo data')).toBeUndefined();
+    expect(buttonWith('Load demo data')).toBeUndefined();
   });
 });

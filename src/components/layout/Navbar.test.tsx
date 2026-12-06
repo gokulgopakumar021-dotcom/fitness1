@@ -189,6 +189,14 @@ describe('header and account menu', () => {
     );
   const avatar = () => container.querySelector('button[aria-haspopup="true"]') as HTMLButtonElement;
 
+  it('U5 Correction 1: header Clear appears off progress pages only, where the banner owns it', async () => {
+    const clearIn = () => buttonsIn(container).filter((b) => norm(b) === 'Clear');
+    await render(header({ isDemoMode: true, currentTab: 'nutrition' }));
+    expect(clearIn()).toHaveLength(1);
+    await render(header({ isDemoMode: true, currentTab: 'timeline' }));
+    expect(clearIn()).toHaveLength(0);
+  });
+
   it('keeps only sync status, the return-to-workout pill and the avatar in the header (no unit, theme or Bluetooth buttons)', async () => {
     await render(header({ activeSession: { id: 's', dayName: 'Push A', isPaused: false } as any, currentTab: 'nutrition' }));
     const names = buttonsIn(container).map((b) => b.getAttribute('aria-label') ?? norm(b));
