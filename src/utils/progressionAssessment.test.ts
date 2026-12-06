@@ -527,6 +527,45 @@ describe('U6-A progression assessment', () => {
       expect(a.recommendation.recommendedWeight).toBe(120);
     });
 
+    it('lead set below the maximum while later sets reach it ([9, 10, 10] at 6–10): maintains, no fall-through', () => {
+      const a = assess([mkSession('a', '2026-10-01', 120, [9, 10, 10], { repRange: '6-10' })], opts(topSet(5)));
+      expect(a.state).toBe('maintain');
+      expect(a.state).not.toBe('increase_weight');
+      expect(a.recommendation.recommendedWeight).toBe(120);
+      expect(a.recommendation.strategyUsed).toBe('top_set_only');
+      expect(a.recommendation.explanation).toContain('lead working set has not yet reached');
+      expect(a.recommendation.explanation).toContain('9 of 10 reps');
+    });
+
+    it('lead set below the maximum ([9, 9, 9] at 6–10): maintains with the top-set explanation', () => {
+      const a = assess([mkSession('a', '2026-10-01', 120, [9, 9, 9], { repRange: '6-10' })], opts(topSet(5)));
+      expect(a.state).toBe('maintain');
+      expect(a.recommendation.recommendedWeight).toBe(120);
+      expect(a.recommendation.strategyUsed).toBe('top_set_only');
+      expect(a.recommendation.explanation).toContain('lead working set has not yet reached');
+    });
+
+    it('lead set below the maximum is not overridden by generic rep or review-load logic across two sessions', () => {
+      const a = assess(
+        [
+          mkSession('a', '2026-10-01', 120, [5, 5, 5], { repRange: '6-10' }),
+          mkSession('b', '2026-10-08', 120, [5, 10, 10], { repRange: '6-10' })
+        ],
+        opts(topSet(5))
+      );
+      expect(a.state).toBe('maintain');
+      expect(a.recommendation.recommendedWeight).toBe(120);
+      expect(a.recommendation.strategyUsed).toBe('top_set_only');
+    });
+
+    it('other strategies keep their generic behaviour for the same sets', () => {
+      const a = assess([mkSession('a', '2026-10-01', 120, [9, 10, 10], { repRange: '6-10' })], {
+        range: '6-10',
+        config: { progressionStrategy: 'double_progression', customIncrement: 5, prescribedSets: 3 }
+      });
+      expect(a.state).toBe('increase_reps');
+    });
+
     it('the strategy is not silently switched', () => {
       const a = assess(
         [mkSession('a', '2026-10-01', 120, [10, { reps: 10, completed: false }, { reps: 10, completed: false }], { repRange: '6-10' })],

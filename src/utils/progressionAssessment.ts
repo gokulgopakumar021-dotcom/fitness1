@@ -393,6 +393,16 @@ export function assessProgression(
         explanation: `${leadText} Under your plan’s top-set rule, consider ${SOURCE_PHRASE(step, unit, inc.source)}, to ${fmt(next)} ${unit}.`
       });
     }
+    // Lead set below the top-set target: hold the load. Do not fall through to the generic double-progression,
+    // review-load or rep-dip logic, which judge every set and are not the top-set rule.
+    return build('maintain', {
+      ...common,
+      rule: 'B_REPS_IMPROVED',
+      title: 'Top set not yet reached',
+      recommendedWeight: currentWeight,
+      recommendedRepTarget: `${maxReps} reps`,
+      explanation: `Your lead working set has not yet reached the top-set target (${currentReps[0]} of ${maxReps} reps). Under your plan’s top-set rule, keep ${fmt(currentWeight)} ${unit} and work toward ${maxReps} reps on your lead set before adding weight.`
+    });
   }
 
   // --- Strategy: consecutive sessions (stricter, opt-in) ---
