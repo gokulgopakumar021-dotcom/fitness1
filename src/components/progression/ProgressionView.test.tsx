@@ -263,7 +263,7 @@ describe('ProgressionView (plan matrix)', () => {
     expect(bench.textContent).toContain('Last change');
     expect(bench.textContent).toContain('+2.5 kg');
     const squat = rows.find((r) => r.textContent!.includes('Squat'))!;
-    expect(squat.textContent).toContain('Baseline needed'); // no history: status is text, not colour alone
+    expect(squat.textContent).toContain('Not enough data'); // no history: status is text, not colour alone (U6-A wording)
     expect(squat.textContent).not.toContain('Last change');
   });
 
@@ -273,5 +273,145 @@ describe('ProgressionView (plan matrix)', () => {
     await click(buttonByText('Plan matrix'));
     await click(container.querySelector('button[aria-label="Analyze Squat"]'));
     expect(container.textContent).toContain('No completed sets logged for Squat');
+  });
+});
+
+describe('ProgressionView U6-A: recommendation states, user control and honesty', () => {
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    localStorage.clear();
+  });
+
+  // 3 sets of 12 at one weight: qualifies for an increase under the default strategy
+  const TOP = [session(10, exercise('Bench Press', 80, [12, 12, 12]))];
+  const snapshot = () => JSON.stringify({ sessions: db.getSessions(), plans: db.getPlans(), active: db.getActivePlanId() });
+  const prescription = () => container.querySelector('section[aria-label="Next session prescription"]');
+
+  it('shows the state and a short reason, with the RIR caveat and no RIR claim', async () => {
+    seed(TOP);
+    await render();
+    const card = prescription()!;
+    expect(card.textContent).toContain('Increase weight');
+    expect(card.textContent).toContain('82.5');
+    expect(card.textContent).toContain('top of your 8–12 rep range');
+    expect(card.textContent).toContain('barbell minimum jump from Settings');
+    expect(card.textContent).toContain('Effort (RIR) is not used');
+    expect(card.textContent!.toLowerCase()).not.toContain('logged rir');
+  });
+
+  it('says plainly that a decision does not yet change the next workout', async () => {
+    seed(TOP);
+    await render();
+    expect(prescription()!.textContent).toContain("doesn't yet change the weight prescribed for your next workout");
+    await click(buttonByText('Accept and save'));
+    expect(prescription()!.textContent).toContain("doesn't yet change your next workout's prescribed weight");
+    await click(buttonByText('Reject load'));
+    expect(prescription()!.textContent).toContain('Your plan and next workout are unchanged');
+  });
+
+  it('accept, modify and reject never touch sessions, plans or the active plan', async () => {
+    seed(TOP);
+    await render();
+    const before = snapshot();
+    await click(buttonByText('Accept and save'));
+    expect(db.getRecommendations()[0].userAction).toBe('accepted');
+    expect(snapshot()).toBe(before);
+
+    await click(buttonByText('Modify target'));
+    const dialog = document.querySelector('[role="dialog"]')!;
+    await setValue(dialog.querySelector('input[type="number"]') as HTMLInputElement, '81');
+    await click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.includes('Save target')));
+    expect(db.getRecommendations()[0]).toMatchObject({ userAction: 'modified', chosenWeight: 81 });
+    expect(snapshot()).toBe(before);
+
+    await click(buttonByText('Reject load'));
+    expect(db.getRecommendations()[0]).toMatchObject({ userAction: 'rejected', chosenWeight: 80 });
+    expect(snapshot()).toBe(before); // completed history and programmed exercises are never rewritten
+  });
+
+  it('accepting a keep-weight state records "keep this weight", not an increase', async () => {
+    seed([session(10, exercise('Bench Press', 80, [10, 9, 10]))]);
+    await render();
+    expect(prescription()!.textContent).toContain('Increase reps');
+    expect(prescription()!.textContent).toContain('Keep weight at');
+    await click(buttonByText('Accept and save'));
+    expect(db.getRecommendations()[0]).toMatchObject({ userAction: 'accepted', chosenWeight: 80 });
+  });
+
+  it('with no completed history there is no recommendation to accept and no invented weight', async () => {
+    seed([]);
+    await render();
+    const card = prescription()!;
+    expect(card.textContent).toContain('Not enough completed workout data to recommend a change');
+    expect(buttonByText('Accept and save')).toBeUndefined();
+    expect(buttonByText('Reject load')).toBeUndefined();
+    expect(buttonByText('Modify target')).toBeUndefined();
+    expect(card.textContent).not.toContain('Suggested weight');
+    expect(db.getRecommendations()).toEqual([]);
+  });
+
+  it('abandoned and demo sessions do not produce a recommendation for a real user', async () => {
+    seed([
+      { ...session(10, exercise('Bench Press', 80, [12, 12, 12])), status: 'abandoned' },
+      { ...session(5, exercise('Bench Press', 80, [12, 12, 12])), isDemo: true }
+    ]);
+    await render();
+    expect(prescription()!.textContent).toContain('Not enough completed workout data');
+  });
+
+  it('lbs users see lbs in the explanation and the Settings jump is used unchanged', async () => {
+    seed(TOP);
+    const lbs = { ...DEFAULT_PROFILE, preferredUnit: 'lbs' as const, minBarbellIncrement: 5 };
+    await act(async () => {
+      root.render(<ProgressionView profile={lbs} />);
+    });
+    const card = prescription()!;
+    expect(card.textContent).toContain('lbs');
+    expect(card.textContent).not.toContain(' kg');
+    expect(card.textContent).toContain('85'); // 80 + 5 lbs, not converted
+  });
+
+  it('the load-jump field starts empty (Settings applies) and saving rules does not write a universal 2.5', async () => {
+    seed(TOP);
+    await render();
+    await click(buttonByText('Adjust rules'));
+    const jump = container.querySelector('input[placeholder="2.5"]') as HTMLInputElement;
+    expect(jump).not.toBeNull();
+    expect(jump.value).toBe('');
+    await click(buttonByText('Save for Bench Press'));
+    const bench = db.getPlans()[0].days[0].exercises.find((e) => e.name === 'Bench Press')!;
+    expect(bench.customIncrement).toBeUndefined();
+  });
+
+  it('an explicit jump typed by the user is saved and used', async () => {
+    seed(TOP);
+    await render();
+    await click(buttonByText('Adjust rules'));
+    const jump = container.querySelector('input[placeholder="2.5"]') as HTMLInputElement;
+    await setValue(jump, '1.25');
+    expect(prescription()!.textContent).toContain('81.25');
+    await click(buttonByText('Save for Bench Press'));
+    const bench = db.getPlans()[0].days[0].exercises.find((e) => e.name === 'Bench Press')!;
+    expect(bench.customIncrement).toBe(1.25);
+  });
+
+  it('the matrix shows a state per exercise, keeps the weight for non-increase states and shows no weight when data is missing', async () => {
+    seed(TOP);
+    await render();
+    await click(buttonByText('Plan matrix'));
+    const rows = Array.from(container.querySelectorAll('[role="row"]')).filter((r) => r.querySelector('[role="cell"]'));
+    const bench = rows.find((r) => r.textContent!.includes('Bench Press'))!;
+    expect(bench.textContent).toContain('Increase weight');
+    expect(bench.textContent).toContain('82.5 kg');
+    const squat = rows.find((r) => r.textContent!.includes('Squat'))!;
+    expect(squat.textContent).toContain('Not enough data');
+    expect(squat.textContent).toContain('Next: —');
+    expect(squat.textContent).not.toMatch(/\b(20|25|10) kg/);
   });
 });

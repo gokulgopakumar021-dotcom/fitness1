@@ -34,11 +34,14 @@ import {
 import { db } from '../../storage/db';
 import { pickDataset } from '../../utils/dataset';
 import { LineChart, BarChart } from '../common/Charts';
+import { extractExerciseHistory, OverloadAnalyticsConfig } from '../../utils/progressionEngine';
 import {
-  extractExerciseHistory,
-  generateProgressionRecommendation,
-  OverloadAnalyticsConfig
-} from '../../utils/progressionEngine';
+  assessProgression,
+  PROGRESSION_STATE_LABEL,
+  resolveIncrement,
+  type ProgressionAssessment,
+  type ProgressionState
+} from '../../utils/progressionAssessment';
 import {
   Badge,
   Button,
@@ -113,6 +116,8 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
 
   // Recommendation state
   const [currentRec, setCurrentRec] = useState<ProgressiveOverloadRecommendation | null>(null);
+  // U6-A: decision state and notes for the recommendation on screen. Computed, never stored.
+  const [currentAssessment, setCurrentAssessment] = useState<ProgressionAssessment | null>(null);
   const [savedRecommendations, setSavedRecommendations] = useState<
     ProgressiveOverloadRecommendation[]
   >([]);
@@ -123,7 +128,8 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
   const [ruleSets, setRuleSets] = useState<number>(3);
   const [ruleRir, setRuleRir] = useState<number>(2);
   const [ruleStrategy, setRuleStrategy] = useState<ProgressionStrategy>('double_progression');
-  const [ruleIncrement, setRuleIncrement] = useState<number>(2.5);
+  // U6-A: undefined = no explicit jump for this exercise, so the Settings minimum for its equipment applies.
+  const [ruleIncrement, setRuleIncrement] = useState<number | undefined>(undefined);
   const [rulePhase, setRulePhase] = useState<TrainingPhase>(profile.trainingPhase || 'hypertrophy');
   const [rulesSavedNotice, setRulesSavedNotice] = useState<boolean>(false);
   const [applyToAllExercisesInPlan, setApplyToAllExercisesInPlan] = useState<boolean>(false);
@@ -226,14 +232,14 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
       setRuleSets(currentPlannedEx.workingSets || 3);
       setRuleRir(currentPlannedEx.targetRir ?? 2);
       setRuleStrategy(currentPlannedEx.progressionStrategy || selectedPlan?.defaultStrategy || 'double_progression');
-      setRuleIncrement(currentPlannedEx.customIncrement || (currentPlannedEx.equipment === 'dumbbell' ? profile.minDumbbellIncrement : profile.minBarbellIncrement) || 2.5);
+      setRuleIncrement(currentPlannedEx.customIncrement && currentPlannedEx.customIncrement > 0 ? currentPlannedEx.customIncrement : undefined);
       setRulePhase(selectedPlan?.progressionPhase || profile.trainingPhase || 'hypertrophy');
     } else {
       setRuleRepRange('8-12');
       setRuleSets(3);
       setRuleRir(2);
       setRuleStrategy('double_progression');
-      setRuleIncrement(2.5);
+      setRuleIncrement(undefined);
       setRulePhase(profile.trainingPhase || 'hypertrophy');
     }
   }, [selectedExercise, selectedPlanId, currentPlannedEx]);
@@ -242,6 +248,7 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
   useEffect(() => {
     if (!selectedExercise) {
       setCurrentRec(null);
+      setCurrentAssessment(null);
       return;
     }
 
@@ -259,7 +266,7 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
       trainingPhase: rulePhase
     };
 
-    const rec = generateProgressionRecommendation(
+    const assessment = assessProgression(
       history,
       profile,
       selectedExercise,
@@ -268,7 +275,9 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
       ruleRir,
       planConfig
     );
+    const rec = assessment.recommendation;
 
+    setCurrentAssessment(assessment);
     setCurrentRec(rec);
     setModifiedWeight(rec.recommendedWeight);
     setModifiedReps(rec.recommendedRepTarget);
@@ -300,7 +309,7 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
           workingSets: ruleSets,
           targetRir: ruleRir,
           progressionStrategy: ruleStrategy,
-          customIncrement: ruleIncrement
+          customIncrement: ruleIncrement ?? e.customIncrement
         }))
       }));
     } else {
@@ -525,6 +534,8 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
   const prevSession = history && history.sessions.length > 1 ? history.sessions[history.sessions.length - 2] : null;
 
   const unit = profile.preferredUnit;
+  const rulesEquipment: EquipmentType = currentPlannedEx?.equipment || history?.equipment || 'barbell';
+  const rulesDefaultIncrement = resolveIncrement(rulesEquipment, profile, undefined);
   const rangeOptions: { value: TimeRange; label: string }[] = [
     { value: '30d', label: '30 days' },
     { value: '90d', label: '90 days' },
@@ -535,17 +546,20 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
   const prList = history ? weightPrHistory(history.sessions) : [];
   const recentPrs = [...prList].reverse().slice(0, 5);
 
-  const overloadStatus = (rec: ProgressiveOverloadRecommendation) => {
-    if (rec.ruleApplied === 'A_TOP_REPS_ACHIEVED') {
-      return { label: 'Ready to advance', tone: 'accent' as const, icon: <ArrowUpRight className="w-3 h-3" aria-hidden /> };
+  const overloadStatus = (state: ProgressionState) => {
+    const label = PROGRESSION_STATE_LABEL[state];
+    switch (state) {
+      case 'increase_weight':
+        return { label, tone: 'accent' as const, icon: <ArrowUpRight className="w-3 h-3" aria-hidden /> };
+      case 'increase_reps':
+        return { label, tone: 'info' as const, icon: <TrendingUp className="w-3 h-3" aria-hidden /> };
+      case 'review_load':
+        return { label, tone: 'warning' as const, icon: <ShieldAlert className="w-3 h-3" aria-hidden /> };
+      case 'insufficient_data':
+        return { label, tone: 'neutral' as const, icon: <HelpCircle className="w-3 h-3" aria-hidden /> };
+      default:
+        return { label, tone: 'neutral' as const, icon: <RotateCcw className="w-3 h-3" aria-hidden /> };
     }
-    if (rec.ruleApplied === 'C_REPS_DECLINED' || rec.ruleApplied === 'D_MULTI_SESSION_DECLINE') {
-      return { label: 'Repeat load', tone: 'warning' as const, icon: <RotateCcw className="w-3 h-3" aria-hidden /> };
-    }
-    if (rec.flags.isProvisional) {
-      return { label: 'Baseline needed', tone: 'neutral' as const, icon: <HelpCircle className="w-3 h-3" aria-hidden /> };
-    }
-    return { label: 'Accumulating reps', tone: 'info' as const, icon: <TrendingUp className="w-3 h-3" aria-hidden /> };
   };
 
   const matrixRows =
@@ -560,21 +574,22 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
             prescribedSets: pEx?.workingSets || 3,
             prescribedRir: pEx?.targetRir ?? 2,
             progressionStrategy: pEx?.progressionStrategy || selectedPlan?.defaultStrategy || 'double_progression',
-            customIncrement: pEx?.customIncrement || 2.5,
+            customIncrement: pEx?.customIncrement,
             trainingPhase: selectedPlan?.progressionPhase || profile.trainingPhase
           };
-          const rec = generateProgressionRecommendation(
+          const assessment = assessProgression(
             exHistory,
             profile,
             exName,
-            pEx?.equipment || 'barbell',
+            pEx?.equipment || exHistory?.equipment || 'barbell',
             pEx?.repRange || '8-12',
             pEx?.targetRir ?? 2,
             pConfig
           );
+          const rec = assessment.recommendation;
           const hs = exHistory?.sessions ?? [];
           const lastChange = hs.length > 1 ? compareSessions(hs[hs.length - 1], hs[hs.length - 2]).topWeight : null;
-          return { exName, pEx, rec, lastChange };
+          return { exName, pEx, rec, state: assessment.state, lastChange };
         })
       : [];
 
@@ -696,11 +711,11 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
                 setRuleSets(3);
                 setRuleRir(2);
                 setRuleStrategy('double_progression');
-                setRuleIncrement(2.5);
+                setRuleIncrement(undefined);
                 setRulePhase('hypertrophy');
               }}
             >
-              Hypertrophy (8-12 reps, +2.5kg)
+              Hypertrophy (8-12 reps)
             </Button>
             <Button
               size="sm"
@@ -710,11 +725,11 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
                 setRuleSets(4);
                 setRuleRir(2);
                 setRuleStrategy('double_progression');
-                setRuleIncrement(2.5);
+                setRuleIncrement(undefined);
                 setRulePhase('strength');
               }}
             >
-              Strength (5-8 reps, +2.5kg)
+              Strength (5-8 reps)
             </Button>
             <Button
               size="sm"
@@ -728,7 +743,7 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
                 setRulePhase('hypertrophy');
               }}
             >
-              High-Rep Pump (10-15 reps, +1.25kg)
+              High-Rep Pump (10-15 reps, +1.25 {unit})
             </Button>
             <Button
               size="sm"
@@ -739,7 +754,7 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
                 setRuleSets(2);
                 setRuleRir(3);
                 setRuleStrategy('linear_load');
-                setRuleIncrement(2.5);
+                setRuleIncrement(undefined);
                 setRulePhase('deload');
               }}
             >
@@ -813,8 +828,17 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
                 mono
                 type="number"
                 step="0.5"
-                value={ruleIncrement}
-                onChange={(e) => setRuleIncrement(parseFloat(e.target.value) || 2.5)}
+                value={ruleIncrement ?? ''}
+                placeholder={rulesDefaultIncrement.value !== null ? String(rulesDefaultIncrement.value) : 'Not set'}
+                hint={
+                  rulesDefaultIncrement.value !== null
+                    ? `Leave blank to use your Settings minimum jump for this equipment (${rulesDefaultIncrement.value} ${unit}).`
+                    : 'No minimum jump is known for this equipment, so only rep targets are suggested until you set one.'
+                }
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  setRuleIncrement(Number.isFinite(v) && v > 0 ? v : undefined);
+                }}
               />
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {[1.25, 2.0, 2.5, 5.0].map((inc) => (
@@ -907,8 +931,8 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
                 </span>
               </div>
 
-              {matrixRows.map(({ exName, pEx, rec, lastChange }) => {
-                const status = overloadStatus(rec);
+              {matrixRows.map(({ exName, pEx, rec, state, lastChange }) => {
+                const status = overloadStatus(state);
                 return (
                   <Card
                     key={exName}
@@ -945,7 +969,13 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
                     </div>
                     <div role="cell" className="text-sm font-semibold text-accent tabular">
                       <span className="md:hidden text-xs font-normal text-zinc-500">Next: </span>
-                      {rec.recommendedWeight} {unit} ({rec.recommendedRepTarget})
+                      {state === 'insufficient_data' ? (
+                        <span className="text-zinc-500">—</span>
+                      ) : state === 'increase_weight' || rec.recommendedWeight !== rec.currentWeight ? (
+                        `${rec.recommendedWeight} ${unit} (${rec.recommendedRepTarget})`
+                      ) : (
+                        `Keep ${rec.currentWeight} ${unit} (${rec.recommendedRepTarget})`
+                      )}
                     </div>
                     <div role="cell" className="flex items-center gap-2 md:justify-end">
                       <Button
@@ -996,7 +1026,9 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
             <Card as="section" tone="accent" pad="lg" aria-label="Next session prescription" className="space-y-4">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="min-w-0">
-                  <Badge tone="accent">Next session · {currentRec.ruleTitle}</Badge>
+                  <Badge tone="accent">
+                    Next session · {PROGRESSION_STATE_LABEL[currentAssessment?.state ?? 'maintain']}
+                  </Badge>
                   <h2 className="text-xl sm:text-2xl font-bold text-white mt-2 tracking-tight break-words">
                     {currentRec.exerciseName}
                   </h2>
@@ -1008,9 +1040,12 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
                   </p>
                 </div>
 
+                {currentAssessment?.state !== 'insufficient_data' && (
                 <div className="flex items-center gap-5 bg-surface-2 border border-line rounded-control px-5 py-3 self-start md:self-auto">
                   <div>
-                    <p className="text-label text-zinc-400">Suggested weight</p>
+                    <p className="text-label text-zinc-400">
+                      {currentRec.recommendedWeight !== currentRec.currentWeight ? 'Suggested weight' : 'Keep weight at'}
+                    </p>
                     <p className="text-2xl font-bold text-accent tabular">
                       {currentRec.recommendedWeight}{' '}
                       <span className="text-xs font-normal text-zinc-400">{unit}</span>
@@ -1022,11 +1057,17 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
                     <p className="text-base font-bold text-white tabular">{currentRec.recommendedRepTarget}</p>
                   </div>
                 </div>
+                )}
               </div>
 
               <p className="text-sm text-zinc-300 leading-relaxed bg-surface-2 border border-line rounded-control p-4">
                 {currentRec.explanation}
               </p>
+              {currentAssessment && currentAssessment.notes.length > 0 && (
+                <p role="note" className="text-xs text-zinc-500">
+                  {currentAssessment.notes.join(' ')}
+                </p>
+              )}
 
               {currentRec.flags.recoveryAlert && (
                 <div
@@ -1041,6 +1082,7 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
                 </div>
               )}
 
+              {currentAssessment?.state !== 'insufficient_data' && (
               <div className="pt-4 border-t border-line flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-xs">
                   <span className="text-zinc-400">Your status</span>
@@ -1090,12 +1132,13 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
                 </div>
                 <p role="note" className="basis-full text-xs text-zinc-400">
                   {currentRec.userAction === 'pending'
-                    ? "Your choice is saved here for review. It doesn't change your next workout, so enter the weight yourself when you log it."
+                    ? "Accepting, modifying or rejecting records your decision here. It doesn't yet change the weight prescribed for your next workout, and your last session's weights still prefill as before. Enter the weight you want when you log it."
                     : currentRec.userAction === 'rejected'
-                    ? 'Decision saved for review. Enter the weight you want to use when you log your next workout.'
-                    : 'Recommendation saved. Enter the suggested weight manually when you log your next workout.'}
+                    ? 'Decision recorded. Your plan and next workout are unchanged. Enter the weight you want to use when you log it.'
+                    : "Decision recorded. It doesn't yet change your next workout's prescribed weight, so enter the weight yourself when you log it."}
                 </p>
               </div>
+              )}
             </Card>
           )}
 
@@ -1286,7 +1329,7 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
         open={isModifyingDecision}
         onClose={() => setIsModifyingDecision(false)}
         title="Modify prescribed load"
-        description="Save your own target weight and reps for review. Enter the weight manually when you log your next workout."
+        description="Record your own target weight and reps. This does not yet change your next workout, so enter the weight manually when you log it."
         size="sm"
         footer={
           <>

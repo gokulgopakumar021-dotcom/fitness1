@@ -5,6 +5,7 @@ import {
   WorkoutPlan,
   WorkoutSession
 } from '../../types';
+import { isDemoRecord } from '../demoRecord';
 import { extractExerciseHistory, generateProgressionRecommendation } from '../progressionEngine';
 import { calculateLocalRecoveryInsights, inferMuscleGroup } from '../recoveryAnalytics';
 import { CoachingContext, ExerciseEvidence, ProgressionEvidence } from './types';
@@ -88,8 +89,11 @@ export function buildCoachingContext(inputs: CoachingInputs): CoachingContext {
       if (rows.length === 0) continue;
       exerciseHistory[ex.name] = { sessions: rows.slice(-MAX_SESSIONS_PER_EXERCISE) };
 
-      // Reuse the existing deterministic progression engine on real history only.
-      const history = extractExerciseHistory(completed, ex.name);
+      // Reuse the existing deterministic progression engine on real history only (U6-A: demo sessions never feed it).
+      const history = extractExerciseHistory(
+        completed.filter((s) => !isDemoRecord(s)),
+        ex.name
+      );
       if (history && history.sessions.length > 0) {
         const rec = generateProgressionRecommendation(history, profile, ex.name, ex.equipment, ex.repRange, ex.targetRir, {
           planId: plan.id,
