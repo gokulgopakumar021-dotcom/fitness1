@@ -16,6 +16,7 @@ import {
   WorkoutSession
 } from '../../types';
 import { db } from '../../storage/db';
+import { pickDataset } from '../../utils/dataset';
 import { calculateEpley1RM, calculateVolumeLoad, formatWeight } from '../../utils/calculations';
 import { toDisplayWeight } from '../../utils/bodyPresentation';
 import { LineChart } from '../common/Charts';
@@ -31,21 +32,23 @@ import {
 
 interface ReportsViewProps {
   profile: UserProfile;
+  /** Demo mode shows only demo records; otherwise only real ones. */
+  isDemoMode?: boolean;
 }
 
 type FilterPeriod = '7d' | '30d' | '90d' | 'all';
 
-export const ReportsView: React.FC<ReportsViewProps> = ({ profile }) => {
+export const ReportsView: React.FC<ReportsViewProps> = ({ profile, isDemoMode = false }) => {
   const [sessions, setSessions] = useState<WorkoutSession[]>([]);
   const [nutritionLogs, setNutritionLogs] = useState<DailyNutritionLog[]>([]);
   const [metrics, setMetrics] = useState<BodyMetricEntry[]>([]);
   const [filterPeriod, setFilterPeriod] = useState<FilterPeriod>('30d');
 
   useEffect(() => {
-    setSessions(db.getSessions().filter((s) => s.status === 'completed'));
-    setNutritionLogs(db.getNutritionLogs());
-    setMetrics(db.getBodyMetrics());
-  }, []);
+    setSessions(pickDataset(db.getSessions(), isDemoMode).filter((s) => s.status === 'completed'));
+    setNutritionLogs(pickDataset(db.getNutritionLogs(), isDemoMode));
+    setMetrics(pickDataset(db.getBodyMetrics(), isDemoMode));
+  }, [isDemoMode]);
 
   const daysBack = useMemo(() => {
     if (filterPeriod === '7d') return 7;

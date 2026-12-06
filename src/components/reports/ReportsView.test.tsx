@@ -131,4 +131,24 @@ describe('ReportsView Component', () => {
     expect(container.textContent).toContain('TOP LOAD');
     expect(container.textContent).toContain('EST. 1RM');
   });
+
+  it('U5-D: demo sessions never reach real analytics or personal records', async () => {
+    const now = new Date();
+    const mk = (id: string, name: string, isDemo: boolean): WorkoutSession => ({
+      id, dayName: 'D', date: now.toISOString().split('T')[0], startTime: now.toISOString(), status: 'completed', isDemo,
+      exercises: [{
+        id: id + 'e', name, muscleGroup: 'chest', equipment: 'barbell', repRange: '8-12', targetRir: 2, restSeconds: 90,
+        sets: [{ id: id + 's', setNumber: 1, type: 'working', weight: 100, reps: 8, completed: true, timestamp: now.toISOString() }]
+      }]
+    } as unknown as WorkoutSession);
+    db.saveSessions([mk('r', 'Real Press', false), mk('d', 'Sample Demo Press', true)]);
+    await renderReports();
+    expect(container.textContent).toContain('Real Press');
+    expect(container.textContent).not.toContain('Sample Demo Press');
+    await act(async () => {
+      root.render(<ReportsView profile={mockProfile} isDemoMode />);
+    });
+    expect(container.textContent).toContain('Sample Demo Press');
+    expect(container.textContent).not.toContain('Real Press');
+  });
 });

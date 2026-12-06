@@ -439,9 +439,26 @@ describe('Home: demo data, errors and refresh', () => {
   it('re-reads stored data when demo mode flips while Home stays mounted', async () => {
     await render(view());
     expect(text()).toContain('No workouts logged yet');
-    db.saveSessions([makeSession('demo', shiftDayKey(today, 1), [set(60, 8)])]);
+    // U5-D: demo mode shows demo records only, so the stored session must carry the demo flag.
+    db.saveSessions([makeSession('demo', shiftDayKey(today, 1), [set(60, 8)], { isDemo: true })]);
     await render(view({ isDemoMode: true }));
     expect(text()).toContain('1 session logged in total');
+  });
+
+  it('U5-D: never mixes demo and real sessions on Home', async () => {
+    db.saveSessions([
+      makeSession('real', shiftDayKey(today, -1), [set(60, 8)]),
+      makeSession('demo', shiftDayKey(today, -2), [set(60, 8)], { isDemo: true })
+    ]);
+    await render(view({ isDemoMode: false }));
+    expect(text()).toContain('1 session logged in total');
+    await render(view({ isDemoMode: true }));
+    expect(text()).toContain('1 session logged in total');
+    // Only a real session stored, then demo mode switched on: the real session must not be shown as demo.
+    db.saveSessions([makeSession('real', shiftDayKey(today, -1), [set(60, 8)])]);
+    await render(view({ isDemoMode: false }));
+    await render(view({ isDemoMode: true }));
+    expect(text()).not.toContain('session logged in total');
   });
 
   it('shows a retryable error state when stored data cannot be read', async () => {

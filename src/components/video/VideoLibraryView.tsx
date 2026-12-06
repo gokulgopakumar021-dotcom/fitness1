@@ -3,6 +3,8 @@ import { Folder, FolderOpen, Loader2, PlayCircle, RefreshCw, Search, SearchX, Vi
 import { useVideoLibrary } from '../../hooks/useVideoLibrary';
 import { VideoPlayer, formatDuration } from './ExerciseVideoSection';
 import { EmptyState, Modal, PageHeader } from '../ui';
+import { MyExercisesPanel } from './MyExercisesPanel';
+import type { UserProfile } from '../../types';
 import { VIDEO_FOLDERS, folderLabel } from '../../data/videoFolders';
 import type { ExerciseVideo } from '../../types/video';
 
@@ -46,13 +48,33 @@ const ResultRow: React.FC<{ video: ExerciseVideo; onOpen: (v: ExerciseVideo) => 
   );
 };
 
-export const VideoLibraryView: React.FC = () => {
+export const VideoLibraryView: React.FC<{ profile?: UserProfile }> = ({ profile }) => {
   const { input, setInput, area, setArea, state, loadingMore, loadMoreError, loadMore, submit, retry } = useVideoLibrary();
   const [selected, setSelected] = useState<ExerciseVideo | null>(null);
+  const [mode, setMode] = useState<'videos' | 'mine'>('videos');
 
   return (
     <div className="max-w-2xl mx-auto w-full min-w-0">
-      <PageHeader title="Video Library" description="Open a body-area folder or search by name, then tap a video to watch." />
+      <PageHeader title="Exercises" description="Watch exercise videos, or look up the exercises in your routines and workouts." />
+
+      <div role="group" aria-label="Exercises view" className="flex gap-1 rounded-xl bg-white/5 p-1 mb-4">
+        {([['videos', 'Video library'], ['mine', 'My exercises']] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={mode === id}
+            onClick={() => setMode(id)}
+            className={`flex-1 min-h-11 rounded-lg px-2 text-sm font-semibold ${mode === id ? 'bg-white text-black' : 'text-zinc-300 hover:bg-white/10'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {mode === 'mine' ? (
+        <MyExercisesPanel profile={profile} />
+      ) : (
+      <>
 
       <form
         role="search"
@@ -178,6 +200,9 @@ export const VideoLibraryView: React.FC = () => {
             </button>
           )}
         </>
+      )}
+
+      </>
       )}
 
       {/* Mounted only while a video is open, so closing it unmounts the player and releases the media element. */}

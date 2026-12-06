@@ -23,6 +23,7 @@ import {
   UserProfile,
   WorkoutSession
 } from '../../types';
+import { pickDataset } from '../../utils/dataset';
 import { db } from '../../storage/db';
 import {
   TimeRangePreset,
@@ -94,10 +95,10 @@ export const ProgressTimelineView: React.FC<ProgressTimelineViewProps> = ({
 
   // Load all recorded history once on mount and when demo mode changes
   useEffect(() => {
-    const loadedMetrics = db.getBodyMetrics();
-    const loadedSessions = db.getSessions();
-    const loadedNutrition = db.getNutritionLogs();
-    const loadedSleep = db.getSleepLogs();
+    const loadedMetrics = pickDataset(db.getBodyMetrics(), isDemoMode);
+    const loadedSessions = pickDataset(db.getSessions(), isDemoMode);
+    const loadedNutrition = pickDataset(db.getNutritionLogs(), isDemoMode);
+    const loadedSleep = pickDataset(db.getSleepLogs(), isDemoMode);
 
     setMetrics(loadedMetrics);
     setSessions(loadedSessions);

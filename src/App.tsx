@@ -10,6 +10,7 @@ import {
 import { HomeView } from './components/home/HomeView';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { WorkoutSessionTracker } from './components/workouts/WorkoutSessionTracker';
+import { ProgressSectionNav, isProgressTab } from './components/layout/ProgressSectionNav';
 import { ProgressionView } from './components/progression/ProgressionView';
 import { NutritionView } from './components/nutrition/NutritionView';
 import { BodyMetricsView } from './components/body/BodyMetricsView';
@@ -236,6 +237,14 @@ export function AppShell() {
             className="flex-1 px-4 sm:px-6 lg:px-8 pt-5 lg:pt-7 min-w-0 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-12 overflow-x-clip outline-none"
           >
             <React.Fragment key={viewKey}>
+            {isProgressTab(currentTab) && (
+              <ProgressSectionNav
+                currentTab={currentTab}
+                onNavigate={navigate}
+                isDemoMode={isDemoMode}
+                onClearDemoData={handleClearDemoData}
+              />
+            )}
             {currentTab === 'home' && (
               <HomeView
                 profile={profile}
@@ -286,12 +295,13 @@ export function AppShell() {
               />
             )}
 
-            {currentTab === 'videos' && <VideoLibraryView />}
+            {currentTab === 'videos' && <VideoLibraryView profile={profile} />}
 
             {currentTab === 'progression' && (
               <ProgressionView
                 profile={profile}
                 initialPlanId={progressionPlanId}
+                isDemoMode={isDemoMode}
               />
             )}
 
@@ -321,7 +331,7 @@ export function AppShell() {
             )}
 
             {currentTab === 'reports' && (
-              <ReportsView profile={profile} />
+              <ReportsView profile={profile} isDemoMode={isDemoMode} />
             )}
 
             {currentTab === 'timeline' && (

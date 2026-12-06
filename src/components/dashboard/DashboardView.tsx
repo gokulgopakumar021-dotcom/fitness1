@@ -214,20 +214,6 @@ export const DashboardView: React.FC<DashboardProps> = ({
     featured?: boolean;
   }[] = [
     {
-      key: 'workouts',
-      title: 'Workouts',
-      description: 'Log your sets, reps and weight, with a rest timer. Also called Session Deck.',
-      icon: <Dumbbell className="w-5 h-5" />,
-      onClick: () => onNavigate('workouts')
-    },
-    {
-      key: 'progression',
-      title: 'Strength progression',
-      description: 'Overload Engine: suggests when to add weight or reps, based on the sets you log.',
-      icon: <TrendingUp className="w-5 h-5" />,
-      onClick: () => onNavigate('progression')
-    },
-    {
       key: 'nutrition',
       title: 'Macro Food Diary & Barcode',
       description: 'Live barcode scanning, Open Food Facts normalization, bodybuilding staples, and protein tracking.',
@@ -263,14 +249,6 @@ export const DashboardView: React.FC<DashboardProps> = ({
       onClick: () => setPostureModalExercise('Barbell Back Squat'),
       badge: <Badge tone="info">Biomechanics</Badge>
     },
-    {
-      key: 'timeline',
-      title: 'Timeline',
-      description: 'Your progress history: body changes and strength trends over months.',
-      icon: <History className="w-5 h-5" />,
-      onClick: () => onNavigate('timeline'),
-      badge: <Badge tone="accent">Timeline</Badge>
-    }
   ];
 
   const tileBase =
@@ -279,19 +257,15 @@ export const DashboardView: React.FC<DashboardProps> = ({
   return (
     <div className="space-y-8 max-w-5xl mx-auto">
       <PageHeader
-        eyebrow="Overview"
-        title={profile.name ? profile.name : 'Your overview'}
-        description="Your workouts, strength progress, recovery and nutrition at a glance."
+        eyebrow="Insights"
+        title={profile.name ? profile.name : 'Your insights'}
+        description="Recovery, consistency and muscle balance from the workouts you have logged. Start a workout from Today."
         actions={
           activeSession ? (
             <Button size="lg" onClick={onResumeActiveSession} icon={<Play className="w-4 h-4 fill-current" />}>
               Resume workout
             </Button>
-          ) : (
-            <Button size="lg" onClick={() => onNavigate('workouts')} icon={<Dumbbell className="w-4 h-4" />}>
-              Start workout
-            </Button>
-          )
+          ) : undefined
         }
       />
 
@@ -303,10 +277,14 @@ export const DashboardView: React.FC<DashboardProps> = ({
             <HeartPulse className="w-4 h-4 text-volt-adaptive" aria-hidden />
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="text-3xl font-bold tracking-tight text-[var(--text-primary)] tabular">{readinessScore}</span>
-            <span className="text-xs text-[var(--text-muted)] tabular">/ 100</span>
+            <span className="text-3xl font-bold tracking-tight text-[var(--text-primary)] tabular">
+              {hasCompletedSession ? readinessScore : '—'}
+            </span>
+            {hasCompletedSession && <span className="text-xs text-[var(--text-muted)] tabular">/ 100</span>}
           </div>
-          <div className="text-xs text-[var(--text-secondary)]">Estimate from recent training</div>
+          <div className="text-xs text-[var(--text-secondary)]">
+            {hasCompletedSession ? 'Rough estimate from recent training' : 'Log a workout to see this'}
+          </div>
         </button>
 
         <button type="button" onClick={() => onNavigate('reports')} className={`${tileBase} space-y-2`}>

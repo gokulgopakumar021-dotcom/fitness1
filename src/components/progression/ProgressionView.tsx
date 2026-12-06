@@ -32,6 +32,7 @@ import {
   WorkoutSession
 } from '../../types';
 import { db } from '../../storage/db';
+import { pickDataset } from '../../utils/dataset';
 import { LineChart, BarChart } from '../common/Charts';
 import {
   extractExerciseHistory,
@@ -90,11 +91,14 @@ const DeltaChip: React.FC<{ value: number; suffix?: string }> = ({ value, suffix
 interface ProgressionViewProps {
   profile: UserProfile;
   initialPlanId?: string;
+  /** Demo mode shows only demo sessions; otherwise only real ones. */
+  isDemoMode?: boolean;
 }
 
 export const ProgressionView: React.FC<ProgressionViewProps> = ({
   profile,
-  initialPlanId
+  initialPlanId,
+  isDemoMode = false
 }) => {
   const [plans, setPlans] = useState<WorkoutPlan[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('all');
@@ -151,11 +155,11 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({
       setIsAdjustingPlanRules(true);
     }
 
-    const all = db.getSessions();
+    const all = pickDataset(db.getSessions(), isDemoMode);
     setSessions(all);
     setSavedRecommendations(db.getRecommendations());
     setLoaded(true);
-  }, [initialPlanId]);
+  }, [initialPlanId, isDemoMode]);
 
   // Update exercise list whenever selectedPlanId or plans change
   useEffect(() => {

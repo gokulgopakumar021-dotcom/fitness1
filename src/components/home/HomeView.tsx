@@ -8,6 +8,7 @@ import type {
   WorkoutPlan,
   WorkoutSession
 } from '../../types';
+import { pickDataset } from '../../utils/dataset';
 import { db } from '../../storage/db';
 import { getCurrentDayKey } from '../../storage/nutritionTargetCommit';
 import type { NavTab } from '../layout/Navbar';
@@ -52,14 +53,16 @@ interface HomeData {
 const asList = <T,>(value: T[] | null | undefined): T[] => (Array.isArray(value) ? value : []);
 
 /** One synchronous read of the existing local stores. No new queries or calculations live here. */
-const loadHomeData = (todayKey: string): HomeData => {
+const loadHomeData = (todayKey: string, isDemoMode: boolean): HomeData => {
   const plans = asList(db.getPlans());
-  const metrics = asList(db.getBodyMetrics());
+  const metrics = pickDataset(asList(db.getBodyMetrics()), isDemoMode);
+  const todayLog = db.getNutritionLogForDate(todayKey);
   return {
     activePlan: resolveActivePlan(plans, db.getActivePlanId()),
-    completed: completedOnly(asList(db.getSessions())),
+    completed: completedOnly(pickDataset(asList(db.getSessions()), isDemoMode)),
     pendingRecommendations: asList(db.getRecommendations()).filter((r) => r.userAction === 'pending'),
-    todayNutrition: db.getNutritionLogForDate(todayKey),
+    // A demo log is not today's real intake (and vice versa).
+    todayNutrition: todayLog && !!todayLog.isDemo === isDemoMode ? todayLog : null,
     latestMetric: metrics.length > 0 ? [...metrics].sort((a, b) => b.date.localeCompare(a.date))[0] : null
   };
 };
@@ -81,7 +84,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // Re-read when demo data is loaded or cleared from this screen (the parent flips isDemoMode while Home stays mounted).
   const loaded = useMemo<{ data: HomeData } | { error: true }>(() => {
     try {
-      return { data: loadHomeData(todayKey) };
+      return { data: loadHomeData(todayKey, isDemoMode) };
     } catch {
       return { error: true };
     }
