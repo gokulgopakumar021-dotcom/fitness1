@@ -1,5 +1,7 @@
 import { MuscleGroupRecovery, SystemicRecoveryData, UserProfile, WorkoutPlan, WorkoutSession } from '../types';
 import { addDays, compareSessionsChronologically, dayKeyToLocalDate, sessionDayKey, sessionStartInstantMs, todayKey } from './localDate';
+import { isDemoRecord } from './demoRecord';
+import { countConsecutiveTrainingDays, isQualifyingSet, sessionHasQualifyingSet } from './readiness';
 
 // Map common exercises to muscle groups if not explicitly marked
 export function inferMuscleGroup(exerciseName: string, explicitMuscle?: string): string {
@@ -51,13 +53,28 @@ const TRACKED_MUSCLE_GROUPS = [
   'Core & Lower Back'
 ];
 
+export interface RecoveryInsightOptions {
+  /**
+   * Which records to use. 'real' (default) ignores demo sessions; 'demo' uses only demo sessions. The two are never
+   * mixed, matching the muscle map. Added in U6-C R1: before it, demo sessions were included in real calculations.
+   */
+  dataset?: 'real' | 'demo';
+}
+
 /**
  * Calculates evidence-based muscle recovery trends, systemic fatigue, and optimal rest days.
+ *
+ * U6-C R1: consecutive training days are distinct local days ending today or yesterday; sessions and training days
+ * are counted separately; skipped and warm-up sets do not count towards sets or volume; demo sessions are excluded
+ * by default; and the calendar weekday no longer makes a rest day "recommended" (`recommendedRestDays` is still
+ * returned as a schedule suggestion, but it is not a recovery signal). `overallReadiness` and the other fields keep
+ * their shape for existing consumers; the status-based model lives in `readiness.ts`.
  */
 export function calculateLocalRecoveryInsights(
   sessions: WorkoutSession[],
   profile: UserProfile,
-  activePlan: WorkoutPlan | null
+  activePlan: WorkoutPlan | null,
+  options: RecoveryInsightOptions = {}
 ): SystemicRecoveryData {
   const now = new Date();
   // The 7-day window is whole local calendar days: today and the six days before it.
@@ -75,8 +92,10 @@ export function calculateLocalRecoveryInsights(
     return day > today ? null : { day, startMs: null };
   };
   const timings = new Map<WorkoutSession, { day: string; startMs: number | null }>();
+  const wantDemo = options.dataset === 'demo';
   const completedSessions = sessions
     .filter((s) => {
+      if (isDemoRecord(s) !== wantDemo) return false;
       if (s.status !== 'completed') return false;
       const t = timingOf(s);
       if (t) timings.set(s, t);
@@ -105,7 +124,7 @@ export function calculateLocalRecoveryInsights(
         const assignedGroup = inferMuscleGroup(ex.name, ex.muscleGroup);
         if (assignedGroup === group) {
           exercisesFound.add(ex.name);
-          const completedWorkingSets = (ex.sets || []).filter((s) => s.completed && s.type !== 'warmup').length;
+          const completedWorkingSets = (ex.sets || []).filter((s) => isQualifyingSet(s)).length;
           if (completedWorkingSets > 0) {
             sessionHitGroup = true;
             if (inLast7Days(session)) {
@@ -179,7 +198,7 @@ export function calculateLocalRecoveryInsights(
         return (
           eSum +
           (e.sets || []).reduce((sSum, st) => {
-            if (!st.completed) return sSum;
+            if (!isQualifyingSet(st)) return sSum;
             return sSum + (st.weight || 0) * (st.reps || 0);
           }, 0)
         );
@@ -187,29 +206,28 @@ export function calculateLocalRecoveryInsights(
     );
   }, 0);
 
-  // Check consecutive days trained
-  let consecutiveDays = 0;
+  // Consecutive training days: distinct local days with real training, ending today or yesterday, so a rest day
+  // today does not erase the streak. A day only counts when the session has at least one qualifying set.
   const trainedDays = new Set<string>();
   for (const s of completedSessions) {
     const day = sessionDayKey(s);
-    if (day) trainedDays.add(day);
+    if (day && sessionHasQualifyingSet(s)) trainedDays.add(day);
   }
-  for (let i = 0; i < 7; i++) {
-    if (trainedDays.has(addDays(today, -i))) {
-      consecutiveDays++;
-    } else {
-      break;
-    }
-  }
+  const consecutiveDays = countConsecutiveTrainingDays(trainedDays, today, 7);
 
   const daysPerWeek = profile.trainingDaysPerWeek || 4;
+  // Sessions and training days are different things: two workouts on one day are one training day. The weekly
+  // target is a number of days, so it is compared with distinct training days; the session count is kept for text.
   const sessionsThisWeek = recentSessions7d.length;
+  const trainingDaysThisWeek = new Set(
+    recentSessions7d.filter((s) => sessionHasQualifyingSet(s)).map((s) => sessionDayKey(s) as string)
+  ).size;
 
   let systemicFatigueScore = 20; // baseline
   if (consecutiveDays >= 3) systemicFatigueScore += 35;
   else if (consecutiveDays >= 2) systemicFatigueScore += 20;
 
-  if (sessionsThisWeek >= daysPerWeek) systemicFatigueScore += 25;
+  if (trainingDaysThisWeek >= daysPerWeek) systemicFatigueScore += 25;
   if (totalVolume7d > 25000) systemicFatigueScore += 20;
   else if (totalVolume7d > 15000) systemicFatigueScore += 10;
 
@@ -242,10 +260,8 @@ export function calculateLocalRecoveryInsights(
     recommendedRestDays = ['Sunday'];
   }
 
-  const isRestRecommendedToday =
-    consecutiveDays >= 3 ||
-    (systemicFatigueScore >= 70 && consecutiveDays >= 2) ||
-    recommendedRestDays.includes(todayDayName);
+  // The calendar weekday is deliberately not a signal: a fixed weekday list says nothing about how much was trained.
+  const isRestRecommendedToday = consecutiveDays >= 3 || (systemicFatigueScore >= 70 && consecutiveDays >= 2);
 
   let todayAdvice = '';
   if (isRestRecommendedToday) {

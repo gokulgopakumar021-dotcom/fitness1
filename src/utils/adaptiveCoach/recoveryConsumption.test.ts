@@ -67,9 +67,10 @@ describe('characterization: Coach Iron context.recovery (from existing recovery 
     expect(ctx.recovery.available).toBe(false);
   });
 
-  it('projects the existing model: today\'s Chest work is "fatigued" and Sunday is a fixed rest day', () => {
+  // U6-C R1: the weekday is no longer a rest signal, so Sunday with one session today does not recommend rest.
+  it('projects the existing model: today\'s Chest work is "fatigued" and Sunday is no longer a rest signal (U6-C R1)', () => {
     expect(build(SUNDAY, [session('a', daysBefore(SUNDAY, 0))]).recovery).toEqual({
-      available: true, overallReadiness: 86, fatigueLevel: 'Low', restRecommendedToday: true, fatiguedMuscleGroups: ['Chest']
+      available: true, overallReadiness: 86, fatigueLevel: 'Low', restRecommendedToday: false, fatiguedMuscleGroups: ['Chest']
     });
   });
 
@@ -101,8 +102,10 @@ describe('characterization: Coach Iron rules react to the real recovery output',
   // Two earlier Pull-day sessions give the engine enough history for status "ok".
   const history = (now: string) => [session('a', daysBefore(now, 3)), session('b', daysBefore(now, 0), { date: now.slice(0, 10) })];
 
-  it('recommends a lighter session when the rest-day signal and a fatigued Push-day muscle coincide (Sunday)', () => {
-    const review = generateAdaptiveReview(build(SUNDAY, history(SUNDAY)));
+  // U6-C R1: the rest-day signal now needs real training (here three consecutive training days ending today).
+  it('recommends a lighter session when a real rest signal and a fatigued Push-day muscle coincide (Sunday)', () => {
+    const streak = [session('a', daysBefore(SUNDAY, 2)), session('c', daysBefore(SUNDAY, 1)), session('b', daysBefore(SUNDAY, 0))];
+    const review = generateAdaptiveReview(build(SUNDAY, streak));
     expect(review.status).toBe('ok');
     expect(review.verdict).toBe('lighter_session');
     expect(review.adjustments.map((a) => [a.kind, a.exerciseId, a.from, a.to])).toEqual([
@@ -110,7 +113,7 @@ describe('characterization: Coach Iron rules react to the real recovery output',
       ['reduce_sets', 'e2', 3, 2]
     ]);
     expect(review.evidence.map((e) => e.detail)).toEqual([
-      'Systemic fatigue is Low (readiness 86%); the recovery model recommends rest today.',
+      'Systemic fatigue is Optimal (readiness 62%); the recovery model recommends rest today.',
       'Still fatigued from recent training: Chest.'
     ]);
   });

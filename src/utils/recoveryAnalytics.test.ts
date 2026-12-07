@@ -183,16 +183,18 @@ describe('characterization: calculateLocalRecoveryInsights, empty history', () =
     }
   });
 
-  it('reports baseline systemic values and a rest day on a Sunday', () => {
+  // U6-C R1: the calendar weekday is no longer a rest signal, so an empty history on a Sunday is no longer a "rest day".
+  // The legacy numeric fields keep their values; the status-based model in readiness.ts is what reports "not enough data".
+  it('reports baseline systemic values; the weekday alone no longer recommends rest (U6-C R1)', () => {
     const r = run(SUNDAY, []);
     expect(r.systemicFatigueScore).toBe(20);
     expect(r.systemicFatigueLevel).toBe('Low');
     expect(r.overallReadiness).toBe(86);
-    expect(r.headline).toBe('Muscle Recovery In Progress — Strategic Rest Day Recommended');
-    expect(r.optimalRestDays.recommendedRestDays).toEqual(['Wednesday', 'Saturday', 'Sunday']);
-    expect(r.optimalRestDays.isRestRecommendedToday).toBe(true);
+    expect(r.headline).toBe('Systemic Readiness at 86% — Primed for Performance');
+    expect(r.optimalRestDays.recommendedRestDays).toEqual(['Wednesday', 'Saturday', 'Sunday']); // schedule suggestion only
+    expect(r.optimalRestDays.isRestRecommendedToday).toBe(false);
     expect(r.optimalRestDays.todayAdvice).toBe(
-      'Optimal Rest Day (Sunday) — Prioritize sleep, light active recovery walking, and 165g protein to consolidate muscle tissue adaptations.'
+      'Readiness is 86% (Low fatigue) — Fully primed for a high-intensity session with progressive overload.'
     );
     expect(r.suggestedNextWorkout).toBeUndefined();
     expect(r.recoveryTips).toHaveLength(3);
@@ -285,9 +287,10 @@ describe('characterization: which sets and sessions are counted', () => {
     expect(group(run(SUNDAY, [session('a', '2026-10-24', [ex])]), 'Chest').totalSetsLast7Days).toBe(3);
   });
 
-  it('KNOWN DEFECT (pinned): the "skipped" flag is ignored when a set is also marked completed', () => {
+  it('FIXED in U6-C R1: a skipped set is not counted even when it is also marked completed', () => {
     const ex = exercise('Barbell Bench Press', 'Chest', setsOf(1, { skipped: true }));
-    expect(group(run(SUNDAY, [session('a', '2026-10-24', [ex])]), 'Chest').totalSetsLast7Days).toBe(1);
+    const r = run(SUNDAY, [session('a', '2026-10-24', [ex])]);
+    expect(group(r, 'Chest')).toMatchObject({ totalSetsLast7Days: 0, recoveryPercentage: 100, exercisesTrained: [] });
   });
 
   it('counts drop and failure sets, and bodyweight sets with zero weight, as sets', () => {
@@ -307,9 +310,12 @@ describe('characterization: which sets and sessions are counted', () => {
     expect(group(r, 'Chest')).toMatchObject({ recoveryPercentage: 100, totalSetsLast7Days: 0, exercisesTrained: [] });
   });
 
-  it('KNOWN DEFECT (pinned): demo sessions are counted like real ones', () => {
-    const r = run(SUNDAY, [session('a', '2026-10-24', [bench(4)], { isDemo: true })]);
-    expect(group(r, 'Chest')).toMatchObject({ recoveryPercentage: 71, totalSetsLast7Days: 4 });
+  it('FIXED in U6-C R1: demo sessions are excluded from real calculations (and used alone with dataset "demo")', () => {
+    const demo = session('a', '2026-10-24', [bench(4)], { isDemo: true });
+    expect(group(run(SUNDAY, [demo]), 'Chest')).toMatchObject({ recoveryPercentage: 100, totalSetsLast7Days: 0 });
+    vi.setSystemTime(new Date(SUNDAY));
+    const asDemo = calculateLocalRecoveryInsights([demo, session('b', '2026-10-24', [bench(4)])], profile, null, { dataset: 'demo' });
+    expect(group(asDemo, 'Chest')).toMatchObject({ recoveryPercentage: 71, totalSetsLast7Days: 4 });
   });
 
   it('KNOWN DEFECT (pinned): exercisesTrained lists names from all completed history, not just the last 7 days', () => {
@@ -390,10 +396,11 @@ describe('characterization: systemic fatigue and rest-day rules', () => {
     expect(sys(heavy)).toEqual({ score: 100, level: 'High', readiness: 30, rest: true });
   });
 
-  it('recommends rest on the fixed rest days of a 4-day split regardless of history', () => {
+  it('FIXED in U6-C R1: a fixed rest weekday of a 4-day split is not a recovery signal on its own', () => {
     const wed = run('2026-10-28T10:00:00.000Z', []);
-    expect(wed.optimalRestDays.isRestRecommendedToday).toBe(true);
-    expect(wed.optimalRestDays.todayAdvice).toContain('Optimal Rest Day (Wednesday)');
+    expect(wed.optimalRestDays.recommendedRestDays).toContain('Wednesday'); // still a schedule suggestion
+    expect(wed.optimalRestDays.isRestRecommendedToday).toBe(false);
+    expect(wed.optimalRestDays.todayAdvice).not.toContain('Optimal Rest Day');
   });
 });
 
