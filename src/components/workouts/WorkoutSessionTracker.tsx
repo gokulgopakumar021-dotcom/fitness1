@@ -73,6 +73,7 @@ import {
 } from '../ui';
 import { ExerciseCard } from './ExerciseCard';
 import { apiFetch } from '../../lib/apiFetch';
+import { todayKey as localToday } from '../../utils/localDate';
 
 interface WorkoutTrackerProps {
   profile: UserProfile;
@@ -339,7 +340,7 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
       chosenDay = plans[0].days[0];
     }
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = localToday();
     const initialExercises: LoggedExercise[] = chosenDay
       ? chosenDay.exercises.map((pEx) => {
           const history = extractExerciseHistory(allSessions, pEx.name);
@@ -816,7 +817,7 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
           <Button
             variant="secondary"
             onClick={() => {
-              const todayStr = new Date().toISOString().split('T')[0];
+              const todayStr = localToday();
               const customSession: WorkoutSession = {
                 id: `session-${Date.now()}`,
                 dayName: 'Open Gym / Freestyle Session',

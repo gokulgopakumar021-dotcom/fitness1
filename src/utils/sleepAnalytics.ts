@@ -1,5 +1,6 @@
 import { DailySleepLog, WorkoutSession } from '../types';
 import { calculateVolumeLoad } from './calculations';
+import { compareDayKeys, sessionDayKey } from './localDate';
 
 export interface SleepPerformancePair {
   date: string;
@@ -29,7 +30,7 @@ export function analyzeSleepPerformanceCorrelation(
   sleepLogs: DailySleepLog[],
   sessions: WorkoutSession[]
 ): SleepCorrelationSummary {
-  const sortedSleep = [...sleepLogs].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  const sortedSleep = [...sleepLogs].sort((a, b) => compareDayKeys(a.date, b.date));
   const completedSessions = sessions.filter((s) => s.status === 'completed');
 
   if (sortedSleep.length === 0) {
@@ -47,7 +48,7 @@ export function analyzeSleepPerformanceCorrelation(
 
   const pairedData: SleepPerformancePair[] = sortedSleep.map((sleep) => {
     // Find workout on the same day or day after sleep
-    const workout = completedSessions.find((s) => s.date === sleep.date);
+    const workout = completedSessions.find((s) => sessionDayKey(s) === sleep.date);
 
     let volume = 0;
     let rpeSum = 0;

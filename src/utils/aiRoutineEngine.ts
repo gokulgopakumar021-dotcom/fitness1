@@ -2,6 +2,7 @@ import { EquipmentType, LoggedExercise, PlannedExercise, UserProfile, WorkoutDay
 import { MUSCLE_REGIONS, MuscleRegionId, isMuscleRegionId } from './muscleMap/regions';
 import { buildMuscleMapSummary, LoadStatus } from './muscleMap/trainingLoad';
 import { inferMuscleGroup } from './recoveryAnalytics';
+import { todayKey as localToday } from './localDate';
 
 export type RecoveryLevel = 'fresh' | 'recovered' | 'recovering' | 'fatigued';
 export type RoutineActionRecommendation = 'primary_target' | 'secondary_volume' | 'active_recovery' | 'rest_deload';
@@ -749,7 +750,7 @@ export function convertAiRoutineToActiveSession(
   routine: AiGeneratedRoutine,
   activePlanId?: string
 ): WorkoutSession {
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = localToday();
   const sessionId = `session-${Date.now()}`;
 
   const exercises: LoggedExercise[] = routine.exercises.map((ex, exIndex) => {

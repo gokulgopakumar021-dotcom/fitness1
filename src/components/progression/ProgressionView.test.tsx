@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ProgressionView } from './ProgressionView';
 import { db, DEFAULT_PROFILE } from '../../storage/db';
 import { LoggedExercise, WorkoutPlan, WorkoutSession } from '../../types';
+import { addDays, todayKey } from '../../utils/localDate';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -12,11 +13,8 @@ let root: Root;
 
 const profile = { ...DEFAULT_PROFILE, preferredUnit: 'kg' as const };
 
-const daysAgo = (n: number) => {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() - n);
-  return d.toISOString().slice(0, 10);
-};
+// Local calendar day n days ago (U6-B: the app counts days in local time, so the fixture must too).
+const daysAgo = (n: number) => addDays(todayKey(), -n);
 
 const exercise = (name: string, weight: number, reps: number[]): LoggedExercise => ({
   id: `ex-${name}-${weight}`,
@@ -41,7 +39,8 @@ const session = (daysBack: number, ex: LoggedExercise): WorkoutSession => ({
   id: `s-${daysBack}`,
   dayName: 'Push',
   date: daysAgo(daysBack),
-  startTime: new Date().toISOString(),
+  // U6-B: a session's day is derived from its start time, so the fixture's start time must fall on its date.
+  startTime: new Date(`${daysAgo(daysBack)}T12:00:00`).toISOString(),
   status: 'completed',
   exercises: [ex]
 });

@@ -1,4 +1,5 @@
 import { MuscleGroupRecovery, SystemicRecoveryData, UserProfile, WorkoutPlan, WorkoutSession } from '../types';
+import { addDays, compareSessionsChronologically, sessionDayKey, todayKey } from './localDate';
 
 // Map common exercises to muscle groups if not explicitly marked
 export function inferMuscleGroup(exerciseName: string, explicitMuscle?: string): string {
@@ -60,10 +61,16 @@ export function calculateLocalRecoveryInsights(
 ): SystemicRecoveryData {
   const completedSessions = sessions
     .filter((s) => s.status === 'completed')
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    .sort((a, b) => compareSessionsChronologically(b, a));
 
   const now = new Date();
-  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  // The 7-day window is whole local calendar days: today and the six days before it.
+  const today = todayKey();
+  const windowStartKey = addDays(today, -6);
+  const inLast7Days = (s: WorkoutSession): boolean => {
+    const day = sessionDayKey(s);
+    return day !== null && day >= windowStartKey;
+  };
 
   // Analyze each muscle group
   const muscleRecovery: MuscleGroupRecovery[] = TRACKED_MUSCLE_GROUPS.map((group) => {
@@ -83,7 +90,7 @@ export function calculateLocalRecoveryInsights(
           const completedWorkingSets = (ex.sets || []).filter((s) => s.completed && s.type !== 'warmup').length;
           if (completedWorkingSets > 0) {
             sessionHitGroup = true;
-            if (sessionDate >= sevenDaysAgo) {
+            if (inLast7Days(session)) {
               totalSets7d += completedWorkingSets;
             }
           }
@@ -136,7 +143,7 @@ export function calculateLocalRecoveryInsights(
   });
 
   // Calculate Systemic Fatigue
-  const recentSessions7d = completedSessions.filter((s) => new Date(s.date) >= sevenDaysAgo);
+  const recentSessions7d = completedSessions.filter(inLast7Days);
   const totalVolume7d = recentSessions7d.reduce((sum, s) => {
     return (
       sum +
@@ -154,13 +161,14 @@ export function calculateLocalRecoveryInsights(
 
   // Check consecutive days trained
   let consecutiveDays = 0;
-  const checkDate = new Date();
+  const trainedDays = new Set<string>();
+  for (const s of completedSessions) {
+    const day = sessionDayKey(s);
+    if (day) trainedDays.add(day);
+  }
   for (let i = 0; i < 7; i++) {
-    const dStr = checkDate.toISOString().split('T')[0];
-    const hasWorkout = completedSessions.some((s) => s.date.startsWith(dStr));
-    if (hasWorkout) {
+    if (trainedDays.has(addDays(today, -i))) {
       consecutiveDays++;
-      checkDate.setDate(checkDate.getDate() - 1);
     } else {
       break;
     }

@@ -9,9 +9,9 @@ import { isDemoRecord } from '../demoRecord';
 import { extractExerciseHistory, generateProgressionRecommendation } from '../progressionEngine';
 import { calculateLocalRecoveryInsights, inferMuscleGroup } from '../recoveryAnalytics';
 import { CoachingContext, ExerciseEvidence, ProgressionEvidence } from './types';
+import { compareSessionsChronologically, diffDays, sessionDayKey, todayKey } from '../localDate';
 
 export const LOOKBACK_DAYS = 42;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_SESSIONS_PER_EXERCISE = 4;
 
 export interface CoachingInputs {
@@ -24,10 +24,17 @@ export interface CoachingInputs {
   now?: Date;
 }
 
-function daysBetween(dateStr: string, now: Date): number {
-  const t = new Date(dateStr).getTime();
-  if (Number.isNaN(t)) return Number.POSITIVE_INFINITY;
-  return Math.floor((now.getTime() - t) / DAY_MS);
+/** Whole local calendar days from a day key to today; Infinity when the key is invalid. */
+function daysSinceDay(day: string, now: Date): number {
+  const age = diffDays(day, todayKey(now));
+  return age === null ? Number.POSITIVE_INFINITY : age;
+}
+
+/** Whole local calendar days from a session's day to today; Infinity when the session has no usable day. */
+function daysBetween(session: Pick<WorkoutSession, 'startTime' | 'date'>, now: Date): number {
+  const day = sessionDayKey(session);
+  const age = day === null ? null : diffDays(day, todayKey(now));
+  return age === null ? Number.POSITIVE_INFINITY : age;
 }
 
 /** The day after the most recently completed session of this plan, wrapping; the first day if none. */
@@ -36,7 +43,7 @@ export function pickTargetDayId(plan: WorkoutPlan, sessions: WorkoutSession[]): 
   if (days.length === 0) return null;
   const last = sessions
     .filter((s) => s.status === 'completed' && s.planId === plan.id && s.dayId && days.some((d) => d.id === s.dayId))
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+    .sort((a, b) => compareSessionsChronologically(b, a))[0];
   if (!last) return days[0].id;
   const idx = days.findIndex((d) => d.id === last.dayId);
   return days[(idx + 1) % days.length].id;
@@ -54,8 +61,8 @@ export function buildCoachingContext(inputs: CoachingInputs): CoachingContext {
     plans.find((p) => p.id === inputs.activePlanId) ?? plans.find((p) => p.isActive) ?? null;
 
   const completed = sessions
-    .filter((s) => s.status === 'completed' && daysBetween(s.date, now) <= LOOKBACK_DAYS)
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    .filter((s) => s.status === 'completed' && daysBetween(s, now) <= LOOKBACK_DAYS)
+    .sort(compareSessionsChronologically);
   const lastSession = completed[completed.length - 1];
 
   const targetDayId = plan ? pickTargetDayId(plan, sessions) : null;
@@ -138,7 +145,7 @@ export function buildCoachingContext(inputs: CoachingInputs): CoachingContext {
 
   // Sleep: last 5 days, real (non-demo) logs only
   const recentSleep = inputs.sleepLogs.filter(
-    (l) => !l.isDemo && daysBetween(l.date, now) >= 0 && daysBetween(l.date, now) <= 5 && l.hoursSlept > 0
+    (l) => !l.isDemo && daysSinceDay(l.date, now) >= 0 && daysSinceDay(l.date, now) <= 5 && l.hoursSlept > 0
   );
   const sleep: CoachingContext['sleep'] = {
     nightsLogged: recentSleep.length,
@@ -196,7 +203,7 @@ export function buildCoachingContext(inputs: CoachingInputs): CoachingContext {
     dataQuality: {
       completedSessions: completed.length,
       lastSessionDate: lastSession?.date ?? null,
-      daysSinceLastSession: lastSession ? daysBetween(lastSession.date, now) : null,
+      daysSinceLastSession: lastSession ? daysBetween(lastSession, now) : null,
       usesDemoData: completed.some((s) => s.isDemo)
     }
   };

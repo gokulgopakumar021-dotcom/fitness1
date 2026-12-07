@@ -52,6 +52,8 @@ import { DynamicWarmupModal } from '../trainer/DynamicWarmupModal';
 import { DreamPhysiqueModal } from '../trainer/DreamPhysiqueModal';
 import { PremiumMark } from '../billing/PremiumLock';
 import { useBluetoothGadget } from '../../context/BluetoothGadgetContext';
+import { todayKey as localToday } from '../../utils/localDate';
+import { addDays, sessionDayKey } from '../../utils/localDate';
 
 interface DashboardProps {
   profile: UserProfile;
@@ -106,7 +108,7 @@ export const DashboardView: React.FC<DashboardProps> = ({
     const sessions = db.getSessions().filter((s) => s.status === 'completed');
     setRecentSessions(sessions);
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = localToday();
     setTodayNutrition(db.getNutritionLogForDate(todayStr));
 
     setMetrics(db.getBodyMetrics());
@@ -168,9 +170,11 @@ export const DashboardView: React.FC<DashboardProps> = ({
   const weeklyAvg = calculateWeeklyAverageWeight(metrics);
 
   // Weekly consistency (last 7 days sessions count)
-  const sevenDaysAgo = new Date();
-  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-  const sessionsLast7Days = recentSessions.filter((s) => new Date(s.date) >= sevenDaysAgo).length;
+  const last7DaysStart = addDays(localToday(), -6); // today and the six days before it
+  const sessionsLast7Days = recentSessions.filter((s) => {
+    const day = sessionDayKey(s);
+    return day !== null && day >= last7DaysStart;
+  }).length;
 
   // Total lifetime volume for athletic level progression
   const totalLifetimeVolume = recentSessions.reduce((acc, s) => {

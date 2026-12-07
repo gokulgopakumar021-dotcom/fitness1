@@ -10,6 +10,7 @@ import {
 } from '../types';
 import { calculateEpley1RM, calculateVolumeLoad } from './calculations';
 import { assessProgression } from './progressionAssessment';
+import { compareSessionsChronologically, sessionDayKey } from './localDate';
 
 export interface ExerciseHistorySummary {
   exerciseName: string;
@@ -55,7 +56,7 @@ export function extractExerciseHistory(
   // Filter completed sessions, sort chronologically ascending
   const sortedSessions = [...sessions]
     .filter((s) => s.status === 'completed')
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    .sort(compareSessionsChronologically);
 
   for (const session of sortedSessions) {
     const exercise = session.exercises.find(
@@ -88,7 +89,7 @@ export function extractExerciseHistory(
 
     matchingSessions.push({
       sessionId: session.id,
-      date: session.date,
+      date: sessionDayKey(session) ?? session.date,
       workingSets,
       warmupSets,
       totalVolume,

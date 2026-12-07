@@ -1,5 +1,6 @@
 import { DailyNutritionLog, UserProfile } from '../types';
 import { DateRange } from './timelineEngine';
+import { dayRange } from './localDate';
 
 export interface MacroVariance {
   actual: number;
@@ -147,17 +148,7 @@ export function calculateNutritionConsistency(
 
   // Determine all days in range chronologically
   const dayList: string[] = [];
-  const start = new Date(range.startDate + 'T00:00:00');
-  const end = new Date(range.endDate + 'T00:00:00');
-  const current = new Date(start);
-
-  while (current <= end) {
-    const year = current.getFullYear();
-    const month = String(current.getMonth() + 1).padStart(2, '0');
-    const day = String(current.getDate()).padStart(2, '0');
-    dayList.push(`${year}-${month}-${day}`);
-    current.setDate(current.getDate() + 1);
-  }
+  dayList.push(...dayRange(range.startDate, range.endDate));
 
   const dailyRecords: DayNutritionConsistency[] = [];
   let loggedDaysCount = 0;

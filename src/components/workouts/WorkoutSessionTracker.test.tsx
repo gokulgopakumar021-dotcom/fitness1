@@ -178,7 +178,8 @@ describe('exercise cards', () => {
       id: 'past',
       dayName: 'Push A',
       date: '2026-10-22',
-      startTime: ts(),
+      // U6-B: the session's day comes from its start time, so it must fall on the stored date.
+      startTime: new Date('2026-10-22T12:00:00').toISOString(),
       endTime: ts(),
       status: 'completed',
       exercises: [

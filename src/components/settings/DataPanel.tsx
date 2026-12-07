@@ -11,6 +11,7 @@ import { getClaimState, readLegacyWorkoutData } from '../../storage/legacyData';
 import { SettingRow, SettingRows, SettingsCard } from './SettingsParts';
 import { SyncStatusCard } from '../sync/SyncStatusCard';
 import { LegalLinks } from '../legal/LegalLinks';
+import { todayKey as localToday } from '../../utils/localDate';
 
 interface DataPanelProps {
   isDemoMode: boolean;
@@ -20,7 +21,7 @@ interface DataPanelProps {
   onProfileReplaced: (profile: UserProfile) => void;
 }
 
-const today = () => new Date().toISOString().split('T')[0];
+const today = () => localToday();
 
 const download = (content: string, type: string, filename: string) => {
   const blob = new Blob([content], { type });

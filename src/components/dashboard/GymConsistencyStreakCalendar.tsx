@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { WorkoutSession, UserProfile } from '../../types';
 import { calculateVolumeLoad } from '../../utils/calculations';
+import { addDays, dayKeyToLocalDate, diffDays, sessionDayKey, todayKey } from '../../utils/localDate';
 
 interface GymConsistencyProps {
   sessions: WorkoutSession[];
@@ -40,7 +41,9 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
     sessions
       .filter((s) => s.status === 'completed')
       .forEach((s) => {
-        const dStr = s.date ? s.date.slice(0, 10) : new Date(s.startTime).toISOString().slice(0, 10);
+        // Local day of the session (start time), falling back to the stored date for old records.
+        const dStr = sessionDayKey(s);
+        if (!dStr) return; // cannot be placed on a day: left out rather than guessed
         const existing = map.get(dStr) || [];
         existing.push(s);
         map.set(dStr, existing);
@@ -64,40 +67,31 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
       };
     }
 
-    const today = new Date();
-    const todayStr = today.toISOString().slice(0, 10);
-    const yesterday = new Date(Date.now() - 86400000);
-    const yesterdayStr = yesterday.toISOString().slice(0, 10);
+    const todayStr = todayKey();
+    const yesterdayStr = addDays(todayStr, -1);
 
     const isTrainedToday = sessionsByDate.has(todayStr);
     const trainedYesterday = sessionsByDate.has(yesterdayStr);
 
-    // Calculate current streak
+    // Calculate current streak (whole local calendar days, walking back from today or yesterday)
     let currentStreak = 0;
-    let checkDate = isTrainedToday ? new Date(today) : trainedYesterday ? new Date(yesterday) : null;
+    let checkKey: string | null = isTrainedToday ? todayStr : trainedYesterday ? yesterdayStr : null;
 
-    if (checkDate) {
-      while (true) {
-        const dateStr = checkDate.toISOString().slice(0, 10);
-        if (sessionsByDate.has(dateStr)) {
-          currentStreak++;
-          checkDate.setDate(checkDate.getDate() - 1);
-        } else {
-          break;
-        }
+    if (checkKey) {
+      while (sessionsByDate.has(checkKey)) {
+        currentStreak++;
+        checkKey = addDays(checkKey, -1);
       }
     }
 
     // Calculate longest historical streak
     let longestStreak = 0;
     let tempStreak = 0;
-    let prevDate: Date | null = null;
+    let prevKey: string | null = null;
 
     for (const dStr of uniqueDates) {
-      const cur = new Date(dStr + 'T00:00:00');
-      if (prevDate) {
-        const diffDays = Math.round((cur.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24));
-        if (diffDays === 1) {
+      if (prevKey) {
+        if (diffDays(prevKey, dStr) === 1) {
           tempStreak++;
         } else {
           tempStreak = 1;
@@ -108,7 +102,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
       if (tempStreak > longestStreak) {
         longestStreak = tempStreak;
       }
-      prevDate = cur;
+      prevKey = dStr;
     }
 
     // Monthly stats for the current viewed month
@@ -188,7 +182,7 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
       });
     }
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = todayKey();
 
     for (let day = 1; day <= daysInMonth; day++) {
       const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -209,11 +203,10 @@ export const GymConsistencyStreakCalendar: React.FC<GymConsistencyProps> = ({
   // Recent 14-day consistency strip
   const recent14Days = useMemo(() => {
     const arr = [];
-    const today = new Date();
+    const todayStr = todayKey();
     for (let i = 13; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      const dStr = d.toISOString().slice(0, 10);
+      const dStr = addDays(todayStr, -i);
+      const d = dayKeyToLocalDate(dStr) as Date;
       const dayName = d.toLocaleDateString('en-US', { weekday: 'narrow' });
       const dayNum = d.getDate();
       const hasWorkout = sessionsByDate.has(dStr);

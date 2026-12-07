@@ -1,4 +1,5 @@
 import type { ExerciseHistorySummary } from './progressionEngine';
+import { diffDays, todayKey } from './localDate';
 
 /**
  * Presentation helpers for the Progression screen.
@@ -15,11 +16,15 @@ export function filterSessionsByRange(
   range: TimeRange,
   now: Date = new Date()
 ): HistorySession[] {
+  const today = todayKey(now);
   return sessions.filter((s) => {
     if (range === 'all') return true;
-    const diffDays = (now.getTime() - new Date(s.date).getTime()) / (1000 * 3600 * 24);
-    if (range === '30d') return diffDays <= 30;
-    if (range === '90d') return diffDays <= 90;
+    // Whole calendar days between the session's day and today. A session with no usable date is kept out
+    // of a bounded range (it cannot be placed in time), as before.
+    const age = diffDays(s.date, today);
+    if (age === null) return false;
+    if (range === '30d') return age <= 30;
+    if (range === '90d') return age <= 90;
     return true;
   });
 }

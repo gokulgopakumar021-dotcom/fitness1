@@ -1,5 +1,6 @@
 import type { BodyMetricEntry, PreferredUnit } from '../types';
 import { kgToLbs, lbsToKg } from './calculations';
+import { diffDays, todayKey } from './localDate';
 
 /**
  * Presentation helpers for the Body Metrics screen.
@@ -57,14 +58,11 @@ export function latestComparison(series: MetricPoint[]): LatestComparison | null
   return { latest, previous, delta: previous ? latest.value - previous.value : null };
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Whole days from `date` (YYYY-MM-DD) to `now`, by UTC day key, like the rest of the app. Never negative. */
+/** Whole calendar days from `date` (YYYY-MM-DD) to today's LOCAL day. Never negative; 0 for an invalid date. */
 export function daysSince(date: string, now: Date = new Date()): number {
-  const today = Date.parse(now.toISOString().slice(0, 10));
-  const then = Date.parse(date);
-  if (Number.isNaN(then)) return 0;
-  return Math.max(0, Math.round((today - then) / DAY_MS));
+  const age = diffDays(date, todayKey(now));
+  if (age === null) return 0;
+  return Math.max(0, age);
 }
 
 /** Keeps points whose age in days is within the range. Same rule the Progression screen uses. */

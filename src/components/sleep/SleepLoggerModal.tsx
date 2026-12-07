@@ -2,6 +2,7 @@ import React, { useId, useState } from 'react';
 import { DailySleepLog } from '../../types';
 import { db } from '../../storage/db';
 import { Button, Input, Modal } from '../ui';
+import { todayKey as localToday } from '../../utils/localDate';
 
 interface SleepLoggerModalProps {
   isOpen: boolean;
@@ -19,7 +20,7 @@ export const SleepLoggerModal: React.FC<SleepLoggerModalProps> = ({
   const formId = useId();
   const hoursId = useId();
   const qualityId = useId();
-  const todayStr = defaultDate || new Date().toISOString().split('T')[0];
+  const todayStr = defaultDate || localToday();
   const existing = db.getSleepLogForDate(todayStr);
 
   const [date, setDate] = useState<string>(todayStr);

@@ -1,4 +1,5 @@
 import { LoggedSet } from '../types';
+import { addDays, isValidDayKey, todayKey } from './localDate';
 
 /**
  * Calculates Body Mass Index (BMI).
@@ -108,13 +109,12 @@ export function calculateWeeklyAverageWeight(
   targetDateStr?: string
 ): number | null {
   if (!entries || entries.length === 0) return null;
-  const targetDate = targetDateStr ? new Date(targetDateStr) : new Date();
-  const sevenDaysAgo = new Date(targetDate);
-  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+  // Day keys, not instants: a date-only 'YYYY-MM-DD' must never be read as UTC midnight.
+  const targetKey = isValidDayKey(targetDateStr) ? targetDateStr : todayKey();
+  const windowStartKey = addDays(targetKey, -7);
 
   const windowEntries = entries.filter((e) => {
-    const d = new Date(e.date);
-    return d >= sevenDaysAgo && d <= targetDate;
+    return isValidDayKey(e.date) && e.date >= windowStartKey && e.date <= targetKey;
   });
 
   if (windowEntries.length === 0) {

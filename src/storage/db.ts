@@ -18,6 +18,8 @@ import { archiveConflict, loadMeta, restoreBookkeeping, snapshotBookkeeping } fr
 import { emptyStats, mergeById, type MergeResult, type MergeStats } from './backupMerge';
 import { logClientError } from '../lib/clientLog';
 import { isDemoRecord } from '../utils/demoRecord';
+import { todayKey as localToday } from '../utils/localDate';
+import { compareDayKeys } from '../utils/localDate';
 
 const BASE_KEYS = {
   PROFILE: 'ironlog_profile_v1',
@@ -321,7 +323,7 @@ class IronLogDB {
       if (data) {
         const parsed = JSON.parse(data);
         if (Array.isArray(parsed)) {
-          return parsed.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+          return parsed.sort((a, b) => compareDayKeys(a.date, b.date));
         }
       }
     } catch (e) {
@@ -379,7 +381,7 @@ class IronLogDB {
       }
       next = list.map((m, i) => (i === idx ? merged : m));
     }
-    next = [...next].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    next = [...next].sort((a, b) => compareDayKeys(a.date, b.date));
     return this.saveBodyMetrics(next);
   }
 
@@ -395,7 +397,7 @@ class IronLogDB {
       if (data) {
         const parsed = JSON.parse(data);
         if (Array.isArray(parsed)) {
-          return parsed.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+          return parsed.sort((a, b) => compareDayKeys(a.date, b.date));
         }
       }
     } catch (e) {
@@ -425,7 +427,7 @@ class IronLogDB {
     } else {
       list.push(entry);
     }
-    list.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    list.sort((a, b) => compareDayKeys(a.date, b.date));
     this.saveSleepLogs(list);
   }
 
@@ -696,7 +698,7 @@ class IronLogDB {
     ];
 
     // Seed Demo Nutrition for today
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = localToday();
     const demoNutrition: DailyNutritionLog = {
       id: `demo-nutr-${todayStr}`,
       isDemo: true,

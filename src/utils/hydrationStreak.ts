@@ -1,4 +1,5 @@
 import { DailyNutritionLog } from '../types';
+import { addDays, dayKeyToLocalDate, diffDays } from './localDate';
 
 export interface HydrationStreakResult {
   currentStreak: number;
@@ -38,13 +39,10 @@ export function calculateHydrationStreak(
   // 1. Calculate Recent 7 Days (rolling 7 days ending today)
   const recent7Days = [];
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const todayDate = new Date(todayStr + 'T12:00:00');
-
   let weeklyHitCount = 0;
   for (let i = 6; i >= 0; i--) {
-    const d = new Date(todayDate);
-    d.setDate(d.getDate() - i);
-    const dateKey = d.toISOString().split('T')[0];
+    const dateKey = addDays(todayStr, -i);
+    const d = dayKeyToLocalDate(dateKey) as Date;
     const water = map.get(dateKey) || 0;
     const isHit = water >= goal;
     if (isHit) weeklyHitCount++;
@@ -63,19 +61,15 @@ export function calculateHydrationStreak(
   let currentStreak = 0;
   const isTodayHit = currentTodayWaterMl >= goal;
 
-  let checkDate = new Date(todayDate);
-  if (!isTodayHit) {
-    // If today is not hit yet, check if streak from yesterday is active
-    checkDate.setDate(checkDate.getDate() - 1);
-  }
+  // If today is not hit yet, check if the streak from yesterday is still active
+  let checkKey = isTodayHit ? todayStr : addDays(todayStr, -1);
 
-  // Count backwards
+  // Count backwards by whole calendar days
   while (true) {
-    const dateKey = checkDate.toISOString().split('T')[0];
-    const water = map.get(dateKey) || 0;
+    const water = map.get(checkKey) || 0;
     if (water >= goal) {
       currentStreak++;
-      checkDate.setDate(checkDate.getDate() - 1);
+      checkKey = addDays(checkKey, -1);
     } else {
       break;
     }
@@ -95,10 +89,7 @@ export function calculateHydrationStreak(
         running = 1;
       } else {
         // Check if previous date is strictly consecutive (1 day prior)
-        const prevDate = new Date(allDates[i - 1] + 'T12:00:00');
-        const currDate = new Date(dateStr + 'T12:00:00');
-        const diffDays = Math.round((currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24));
-        if (diffDays === 1) {
+        if (diffDays(allDates[i - 1], dateStr) === 1) {
           running++;
         } else {
           running = 1;

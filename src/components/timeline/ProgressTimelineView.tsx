@@ -51,6 +51,7 @@ import {
   PageHeader,
   SectionHeading
 } from '../ui';
+import { todayKey as localToday } from '../../utils/localDate';
 
 interface ProgressTimelineViewProps {
   profile: UserProfile;
@@ -274,7 +275,7 @@ export const ProgressTimelineView: React.FC<ProgressTimelineViewProps> = ({
               <span className="text-zinc-400 font-mono">From:</span>
               <input
                 type="date"
-                max={new Date().toISOString().split('T')[0]}
+                max={localToday()}
                 value={customStartDate}
                 onChange={(e) => setCustomStartDate(e.target.value)}
                 className="px-2.5 py-1.5 text-xs font-mono bg-surface-2 border border-line rounded-control text-white focus:outline-none focus:border-line-strong"
@@ -284,7 +285,7 @@ export const ProgressTimelineView: React.FC<ProgressTimelineViewProps> = ({
               <span className="text-zinc-400 font-mono">To:</span>
               <input
                 type="date"
-                max={new Date().toISOString().split('T')[0]}
+                max={localToday()}
                 value={customEndDate}
                 onChange={(e) => setCustomEndDate(e.target.value)}
                 className="px-2.5 py-1.5 text-xs font-mono bg-surface-2 border border-line rounded-control text-white focus:outline-none focus:border-line-strong"

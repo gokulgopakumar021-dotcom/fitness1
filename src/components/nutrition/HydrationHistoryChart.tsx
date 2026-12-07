@@ -26,6 +26,8 @@ import {
 import { db } from '../../storage/db';
 import { UserProfile } from '../../types';
 import { WaterUnit } from './WaterIntakeLogger';
+import { todayKey as localToday } from '../../utils/localDate';
+import { addDays, dayKeyToLocalDate, isValidDayKey } from '../../utils/localDate';
 
 // 1 US fluid ounce = 29.5735296 ml
 const ML_PER_FL_OZ = 29.5735296;
@@ -165,17 +167,16 @@ export const HydrationHistoryChart: React.FC<HydrationHistoryChartProps> = ({
   const [hoveredDate, setHoveredDate] = useState<string | null>(null);
   const [isPopulatingSample, setIsPopulatingSample] = useState(false);
 
-  const todayKey = new Date().toISOString().split('T')[0];
+  const todayKey = localToday();
 
   // Build the 7-day window ending at selectedDate or today
   // If selectedDate is in the past, center or end around selectedDate so user sees context
   const days: HydrationDayPoint[] = [];
-  const referenceDate = new Date(selectedDate + 'T12:00:00');
+  const referenceKey = isValidDayKey(selectedDate) ? selectedDate : todayKey;
 
   for (let i = 6; i >= 0; i--) {
-    const d = new Date(referenceDate);
-    d.setDate(d.getDate() - i);
-    const dateStr = d.toISOString().split('T')[0];
+    const dateStr = addDays(referenceKey, -i);
+    const d = dayKeyToLocalDate(dateStr) as Date;
 
     // Determine water intake: if it's the currently viewed selectedDate, use currentWaterMl
     let dayWaterMl = 0;

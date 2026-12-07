@@ -8,6 +8,7 @@ import {
   WorkoutSession
 } from '../types';
 import { calculateEpley1RM, calculateVolumeLoad, kgToLbs } from './calculations';
+import { addDays, compareSessionsChronologically, diffDays, localDayKey, sessionDayKey } from './localDate';
 
 export type TimeRangePreset = '7d' | '30d' | '90d' | '6m' | '1y' | 'all' | 'custom';
 
@@ -115,10 +116,7 @@ export interface TimelineOverviewSummary {
  * Normalizes a date to YYYY-MM-DD in local time
  */
 export function formatLocalDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return localDayKey(date) ?? '';
 }
 
 /**
@@ -152,11 +150,8 @@ export function resolveDateRange(
   };
 
   const days = daysMap[preset as keyof typeof daysMap] || 30;
-  const start = new Date(referenceDate.getTime());
-  start.setDate(start.getDate() - (days - 1));
-
   return {
-    startDate: formatLocalDate(start),
+    startDate: addDays(todayStr, -(days - 1)),
     endDate: todayStr
   };
 }
@@ -165,18 +160,16 @@ export function resolveDateRange(
  * Calculates the previous period of identical day length for comparison
  */
 export function getPreviousComparisonRange(currentRange: DateRange): DateRange {
-  const currentStart = new Date(currentRange.startDate + 'T00:00:00');
-  const currentEnd = new Date(currentRange.endDate + 'T23:59:59');
+  // Whole calendar days, inclusive of both ends. Never milliseconds, so a DST change cannot shift a day.
+  const span = diffDays(currentRange.startDate, currentRange.endDate);
+  const dayCount = Math.max(1, (span ?? 0) + 1);
 
-  const diffMs = currentEnd.getTime() - currentStart.getTime();
-  const diffDays = Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)));
-
-  const prevEnd = new Date(currentStart.getTime() - 24 * 60 * 60 * 1000);
-  const prevStart = new Date(prevEnd.getTime() - (diffDays - 1) * 24 * 60 * 60 * 1000);
+  const prevEnd = addDays(currentRange.startDate, -1);
+  const prevStart = addDays(prevEnd, -(dayCount - 1));
 
   return {
-    startDate: formatLocalDate(prevStart),
-    endDate: formatLocalDate(prevEnd)
+    startDate: prevStart,
+    endDate: prevEnd
   };
 }
 
@@ -255,10 +248,11 @@ export function getFilteredCompletedWorkouts(
 ): WorkoutSession[] {
   return sessions
     .filter((s) => {
-      if (s.status !== 'completed' || !s.date) return false;
-      return s.date >= range.startDate && s.date <= range.endDate;
+      if (s.status !== 'completed') return false;
+      const day = sessionDayKey(s);
+      return day !== null && day >= range.startDate && day <= range.endDate;
     })
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .sort(compareSessionsChronologically);
 }
 
 /**
@@ -308,7 +302,7 @@ export function getExerciseProgressionHistory(
           const best1RMDisplay = unit === 'lbs' ? kgToLbs(best1RM) : best1RM;
 
           points.push({
-            date: session.date,
+            date: sessionDayKey(session) ?? session.date,
             sessionId: session.id,
             exerciseName: ex.name,
             bestWeight,
@@ -421,9 +415,7 @@ export function buildTimelineOverview(
   const comparisonRange = includeComparison ? getPreviousComparisonRange(range) : undefined;
 
   // Day count in current range
-  const startMs = new Date(range.startDate + 'T00:00:00').getTime();
-  const endMs = new Date(range.endDate + 'T23:59:59').getTime();
-  const totalDaysInRange = Math.max(1, Math.round((endMs - startMs) / (1000 * 60 * 60 * 24)));
+  const totalDaysInRange = Math.max(1, (diffDays(range.startDate, range.endDate) ?? 0) + 1);
 
   // 1. Body Weight
   const currentMetrics = getFilteredBodyMetrics(metrics, range, unit);

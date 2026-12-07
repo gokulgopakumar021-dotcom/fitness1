@@ -2,35 +2,30 @@ import type { DailyNutritionLog, UserProfile, WorkoutPlan, WorkoutSession } from
 import { calculateHydrationGoal, calculateVolumeLoad } from './calculations';
 import { extractExerciseHistory } from './progressionEngine';
 import { weightPrHistory } from './progressionPresentation';
+import { compareSessionsChronologically, safeAddDays, sessionDayKey, weekStartKey as weekStartOf } from './localDate';
 
 /**
  * Presentation helpers for the Home screen.
  * They only filter, group and sum values the app already stores or calculates (volume load, the progression
- * engine's exercise history, the hydration goal). Day keys follow the app-wide convention (YYYY-MM-DD, UTC,
- * see getCurrentDayKey), so Home agrees with the Workout and Nutrition screens about what "today" is.
+ * engine's exercise history, the hydration goal). Day keys are LOCAL calendar days (YYYY-MM-DD, see
+ * utils/localDate), so Home agrees with the Workout, Nutrition and Dashboard screens about what "today" is.
+ * A session's day comes from its start time (local), falling back to its stored date for old records.
  */
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-const keyToUtcMs = (key: string): number => {
-  const [y, m, d] = key.split('-').map(Number);
-  return Date.UTC(y, (m || 1) - 1, d || 1);
-};
-const utcMsToKey = (ms: number): string => new Date(ms).toISOString().split('T')[0];
-
-/** Day key `days` before `todayKey` (negative = after). */
+/** Day key `days` before `todayKey` (negative = after). An invalid key is returned unchanged. */
 export function shiftDayKey(todayKey: string, days: number): string {
-  return utcMsToKey(keyToUtcMs(todayKey) - days * DAY_MS);
+  return safeAddDays(todayKey, -days) ?? todayKey;
 }
 
 /** Monday of the week containing `todayKey` (same Monday-start rule the old Home screen used). */
 export function weekStartKey(todayKey: string): string {
-  const dow = new Date(keyToUtcMs(todayKey)).getUTCDay(); // 0 = Sunday
-  return shiftDayKey(todayKey, dow === 0 ? 6 : dow - 1);
+  return weekStartOf(todayKey) ?? todayKey;
 }
 
-const byNewest = (a: WorkoutSession, b: WorkoutSession) =>
-  b.date.localeCompare(a.date) || (b.startTime || '').localeCompare(a.startTime || '');
+/** Local day of a session, '' when it has none (so it never matches a real day). */
+const dayOf = (s: WorkoutSession): string => sessionDayKey(s) ?? '';
+
+const byNewest = (a: WorkoutSession, b: WorkoutSession) => compareSessionsChronologically(b, a);
 
 export const completedOnly = (sessions: WorkoutSession[]): WorkoutSession[] =>
   sessions.filter((s) => s.status === 'completed');
@@ -38,7 +33,10 @@ export const completedOnly = (sessions: WorkoutSession[]): WorkoutSession[] =>
 /** Completed sessions dated on or after the Monday of this week, and up to today. */
 export function completedThisWeek(completed: WorkoutSession[], todayKey: string): WorkoutSession[] {
   const start = weekStartKey(todayKey);
-  return completed.filter((s) => s.date >= start && s.date <= todayKey);
+  return completed.filter((s) => {
+    const day = dayOf(s);
+    return day !== '' && day >= start && day <= todayKey;
+  });
 }
 
 /** Newest-first completed sessions, capped at `limit`. */
@@ -64,7 +62,7 @@ export interface VolumePoint {
 /** Volume per session for the latest `limit` sessions, oldest first, skipping sessions with no volume. */
 export function volumeTrend(completed: WorkoutSession[], limit = 6): VolumePoint[] {
   return latestSessions(completed, limit)
-    .map((s) => ({ date: s.date, value: sessionVolume(s) }))
+    .map((s) => ({ date: dayOf(s) || s.date, value: sessionVolume(s) }))
     .filter((p) => p.value > 0)
     .reverse()
     .map((p) => ({ ...p, label: p.date.slice(5) }));
@@ -79,7 +77,7 @@ export function todayWorkoutStatus(
   todayKey: string
 ): TodayWorkoutStatus {
   if (activeSession) return 'in_progress';
-  return completed.some((s) => s.date === todayKey) ? 'completed' : 'none';
+  return completed.some((s) => dayOf(s) === todayKey) ? 'completed' : 'none';
 }
 
 /** Most recent completed date per plan day, for the routine card ("Last done"). */
@@ -87,7 +85,9 @@ export function lastDoneByDay(completed: WorkoutSession[], planId: string): Reco
   const out: Record<string, string> = {};
   for (const s of completed) {
     if (s.planId !== planId || !s.dayId) continue;
-    if (!out[s.dayId] || s.date > out[s.dayId]) out[s.dayId] = s.date;
+    const day = dayOf(s);
+    if (!day) continue;
+    if (!out[s.dayId] || day > out[s.dayId]) out[s.dayId] = day;
   }
   return out;
 }
@@ -121,7 +121,8 @@ export function recentWeightPrs(
   const cutoff = shiftDayKey(todayKey, windowDays);
   const names = new Set<string>();
   for (const s of completed) {
-    if (s.date < cutoff) continue;
+    const day = dayOf(s);
+    if (day === '' || day < cutoff) continue;
     for (const ex of s.exercises) names.add(ex.name);
   }
   const prs: RecentPr[] = [];

@@ -11,6 +11,7 @@ import { WeeklyStreakBadge } from './WeeklyStreakBadge';
 import { HydrationCelebrationModal } from './HydrationCelebrationModal';
 import { QuickAddPresetBar } from './QuickAddPresetBar';
 import { Badge, Button, Card, Input, ProgressBar, SegmentedControl } from '../ui';
+import { todayKey as localToday } from '../../utils/localDate';
 
 export type WaterUnit = 'ml' | 'oz';
 
@@ -35,7 +36,7 @@ export const WaterIntakeLogger: React.FC<WaterIntakeLoggerProps> = ({
   selectedDate,
   onSelectDate
 }) => {
-  const activeDate = selectedDate || new Date().toISOString().split('T')[0];
+  const activeDate = selectedDate || localToday();
   const [historyRefreshKey, setHistoryRefreshKey] = useState<number>(0);
 
   // Unit preference (default to imperial 'oz' if profile preferredUnit is lbs, otherwise check localStorage)

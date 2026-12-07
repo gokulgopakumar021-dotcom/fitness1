@@ -46,6 +46,8 @@ import { AiNotice } from '../legal/AiNotice';
 import { PremiumMark } from '../billing/PremiumLock';
 import { usePremiumAccess } from '../../context/EntitlementContext';
 import { requestPremiumPreview } from '../../lib/billingGate';
+import { todayKey as localToday } from '../../utils/localDate';
+import { addDays, safeAddDays } from '../../utils/localDate';
 
 interface NutritionViewProps {
   profile: UserProfile;
@@ -73,10 +75,10 @@ export const mealForTime = (now: Date): MealCategory => {
 
 export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfileUpdated }) => {
   const [selectedDate, setSelectedDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    localToday()
   );
   const [currentLog, setCurrentLog] = useState<DailyNutritionLog>(() =>
-    db.getNutritionLogForDate(new Date().toISOString().split('T')[0])
+    db.getNutritionLogForDate(localToday())
   );
   const [foodDatabase, setFoodDatabase] = useState<FoodItem[]>([]);
 
@@ -186,9 +188,8 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
   const changeDate = (daysDelta: number) => {
     setPendingRemoveId(null);
     setCopyNotice(null);
-    const curr = new Date(selectedDate);
-    curr.setDate(curr.getDate() + daysDelta);
-    setSelectedDate(curr.toISOString().split('T')[0]);
+    const next = safeAddDays(selectedDate, daysDelta);
+    if (next) setSelectedDate(next);
   };
 
   const totalCalories = currentLog.entries.reduce((acc, curr) => acc + (curr.calories || 0), 0);
@@ -365,9 +366,8 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
   };
 
   const handleDuplicateYesterday = () => {
-    const yesterday = new Date(selectedDate);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = yesterday.toISOString().split('T')[0];
+    const yesterdayStr = safeAddDays(selectedDate, -1);
+    if (!yesterdayStr) return;
     const prevLog = db.getNutritionLogForDate(yesterdayStr);
 
     if (!prevLog || prevLog.entries.length === 0) {
@@ -395,11 +395,7 @@ export const NutritionView: React.FC<NutritionViewProps> = ({ profile, onProfile
     saveLog(updated);
   };
 
-  const yesterdayKey = (() => {
-    const d = new Date(todayKey);
-    d.setDate(d.getDate() - 1);
-    return d.toISOString().split('T')[0];
-  })();
+  const yesterdayKey = addDays(todayKey, -1);
   const dateLabel =
     selectedDate === todayKey
       ? 'Today'

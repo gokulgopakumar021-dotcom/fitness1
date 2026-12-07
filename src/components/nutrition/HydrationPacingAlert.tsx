@@ -30,6 +30,7 @@ import {
 } from './SmartAlertsConfigModal';
 import { Select } from '../ui';
 import { logClientError, logClientWarn } from '../../lib/clientLog';
+import { todayKey as localToday } from '../../utils/localDate';
 
 const ML_PER_FL_OZ = 29.5735296;
 
@@ -108,7 +109,7 @@ export const HydrationPacingAlert: React.FC<HydrationPacingAlertProps> = ({
     }
   };
 
-  const todayKey = new Date().toISOString().split('T')[0];
+  const todayKey = localToday();
   const isViewingToday = selectedDate === todayKey;
 
   const [smartConfig, setSmartConfig] = useState<SmartAlertsConfig>(() => getStoredSmartAlertsConfig());

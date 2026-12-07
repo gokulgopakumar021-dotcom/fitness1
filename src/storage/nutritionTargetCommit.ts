@@ -1,10 +1,11 @@
 import type { BodyMetricEntry, DailyNutritionLog, UserProfile } from '../types';
+import { todayKey as localToday } from '../utils/localDate';
 
 /**
- * The app's current-day key convention: UTC date (YYYY-MM-DD) from toISOString().
- * Same expression NutritionView, DashboardView and the wizard already use. Intentionally unchanged.
+ * The app's current-day key: the user's LOCAL calendar date (YYYY-MM-DD), from the shared localDate helper.
+ * (Before U6-B this was the UTC date, which was a day behind local time for part of every day outside UTC.)
  */
-export const getCurrentDayKey = (): string => new Date().toISOString().split('T')[0];
+export const getCurrentDayKey = (): string => localToday();
 
 /** Subset of the db API the commit needs. Write methods must return true only on real success. */
 export interface NutritionTargetStore {

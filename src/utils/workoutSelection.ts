@@ -1,4 +1,5 @@
 import type { WorkoutDay, WorkoutPlan, WorkoutSession } from '../types';
+import { dayKeyToLocalDate, formatDayKey, sessionDayKey } from './localDate';
 
 /**
  * Workout selection helpers (U4-A): "Next Up", "Last done" and "Repeat last workout".
@@ -47,8 +48,12 @@ const validTime = (iso: string | undefined): number | null => {
 export function sessionTimeMs(session: WorkoutSession): number {
   const exact = validTime(session.endTime) ?? validTime(session.startTime);
   if (exact !== null) return exact;
-  const day = Date.parse(`${session.date}T00:00:00Z`);
-  return Number.isFinite(day) ? day : 0;
+  // Date-only fallback: the start of that LOCAL calendar day (never UTC midnight, which can be the day before).
+  const fallback = sessionDayKey(session);
+  const start = fallback ? dayKeyToLocalDate(fallback) : null;
+  if (!start) return 0;
+  start.setHours(0, 0, 0, 0);
+  return start.getTime();
 }
 
 /** Newest first. Equal times keep their stored order reversed, so a later-saved session wins. */
@@ -106,13 +111,8 @@ export function suggestNextUp(sessions: WorkoutSession[], plan: WorkoutPlan | nu
  * session shows the day the person lived it; falls back to the stored calendar day when there is no usable time.
  */
 export function formatSessionDate(session: WorkoutSession, locale?: string): string {
-  const exact = validTime(session.endTime) ?? validTime(session.startTime);
-  if (exact !== null) {
-    return new Date(exact).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
-  }
-  const [y, m, d] = (session.date || '').split('-').map(Number);
-  if (y && m && d) {
-    return new Date(y, m - 1, d).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
-  }
+  // Same local day the History, Dashboard and Analytics group this session under (see getSessionDay).
+  const day = sessionDayKey(session);
+  if (day) return formatDayKey(day, locale);
   return session.date || '';
 }

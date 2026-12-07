@@ -29,6 +29,7 @@ import {
   SectionHeading,
   SegmentedControl
 } from '../ui';
+import { addDays, isValidDayKey, sessionDayKey, todayKey } from '../../utils/localDate';
 
 interface ReportsViewProps {
   profile: UserProfile;
@@ -57,22 +58,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ profile, isDemoMode = 
     return 365;
   }, [filterPeriod]);
 
-  const cutoffDate = useMemo(() => {
-    const now = new Date();
-    return new Date(now.getTime() - daysBack * 24 * 3600 * 1000);
-  }, [daysBack]);
+  // First local calendar day inside the window (today counts as day one).
+  const cutoffDate = useMemo(() => addDays(todayKey(), -(daysBack - 1)), [daysBack]);
 
   // Filtered collections
   const filteredSessions = useMemo(
-    () => sessions.filter((s) => new Date(s.date) >= cutoffDate),
+    () => sessions.filter((s) => {
+      const day = sessionDayKey(s);
+      return day !== null && day >= cutoffDate;
+    }),
     [sessions, cutoffDate]
   );
   const filteredNutrition = useMemo(
-    () => nutritionLogs.filter((n) => new Date(n.date) >= cutoffDate),
+    () => nutritionLogs.filter((n) => isValidDayKey(n.date) && n.date >= cutoffDate),
     [nutritionLogs, cutoffDate]
   );
   const filteredMetrics = useMemo(
-    () => metrics.filter((m) => new Date(m.date) >= cutoffDate),
+    () => metrics.filter((m) => isValidDayKey(m.date) && m.date >= cutoffDate),
     [metrics, cutoffDate]
   );
 
@@ -87,7 +89,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ profile, isDemoMode = 
       );
       const vol = calculateVolumeLoad(workingSets, false);
       return {
-        date: s.date,
+        date: sessionDayKey(s) ?? s.date,
         value: vol,
         label: `${vol.toLocaleString()} ${profile.preferredUnit}`
       };
@@ -128,7 +130,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ profile, isDemoMode = 
           const e1rm = calculateEpley1RM(set.weight, set.reps);
           const existing = prMap.get(ex.name);
           if (!existing) {
-            prMap.set(ex.name, { maxWeight: set.weight, best1RM: e1rm, date: s.date });
+            prMap.set(ex.name, { maxWeight: set.weight, best1RM: e1rm, date: sessionDayKey(s) ?? s.date });
           } else {
             if (set.weight > existing.maxWeight) existing.maxWeight = set.weight;
             if (e1rm > existing.best1RM) existing.best1RM = e1rm;

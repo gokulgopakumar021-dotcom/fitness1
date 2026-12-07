@@ -36,13 +36,14 @@ import {
   SectionHeading,
   SegmentedControl
 } from '../ui';
+import { todayKey as localToday } from '../../utils/localDate';
 
 interface BodyMetricsProps {
   profile: UserProfile;
   onProfileUpdated: (p: UserProfile) => void;
 }
 
-const todayKey = () => new Date().toISOString().split('T')[0];
+const todayKey = () => localToday();
 const HISTORY_PAGE = 20;
 
 /** Direction is icon + signed text + screen-reader words, never colour alone. */
