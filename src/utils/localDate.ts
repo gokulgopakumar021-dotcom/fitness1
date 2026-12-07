@@ -159,8 +159,12 @@ export interface SessionDay {
  * off for part of every day outside UTC. When `startTime` is missing or unusable the stored date is used as
  * written (precision 'date-only'); it is never reinterpreted or guessed. Returns null when neither is usable.
  */
-export function getSessionDay(session: Pick<WorkoutSession, 'startTime' | 'date'>): SessionDay | null {
-  const start = session?.startTime;
+export function getSessionDay(
+  session: Pick<WorkoutSession, 'startTime' | 'date'> & { originalStartTime?: string }
+): SessionDay | null {
+  // The original start (when Resume / Reset Timer has moved the clock anchor) decides the day, so a reset after
+  // midnight cannot move the workout to another day.
+  const start = dayKeyFromInstant(session?.originalStartTime) ? session.originalStartTime : session?.startTime;
   const fromStart = dayKeyFromInstant(start);
   if (fromStart) return { day: fromStart, precision: 'start-time' };
   if (isValidDayKey(session?.date)) return { day: session.date, precision: 'date-only' };
@@ -169,8 +173,18 @@ export function getSessionDay(session: Pick<WorkoutSession, 'startTime' | 'date'
 }
 
 /** The session's local day key, or null when it cannot be determined. */
-export function sessionDayKey(session: Pick<WorkoutSession, 'startTime' | 'date'>): string | null {
+export function sessionDayKey(
+  session: Pick<WorkoutSession, 'startTime' | 'date'> & { originalStartTime?: string }
+): string | null {
   return getSessionDay(session)?.day ?? null;
+}
+
+/**
+ * The real moment a session started, in epoch ms: `originalStartTime` when present and usable, else `startTime`.
+ * Null when neither is a usable instant (a date-only value is never read as an instant).
+ */
+export function sessionStartInstantMs(session: Pick<WorkoutSession, 'startTime'> & { originalStartTime?: string }): number | null {
+  return instantMs(session?.originalStartTime) ?? instantMs(session?.startTime);
 }
 
 const instantMs = (value: unknown): number | null => {
@@ -184,8 +198,8 @@ const instantMs = (value: unknown): number | null => {
  * usable day sort first (they cannot be placed). Equal sessions compare 0, so a stable sort keeps stored order.
  */
 export function compareSessionsChronologically(
-  a: Pick<WorkoutSession, 'startTime' | 'date'>,
-  b: Pick<WorkoutSession, 'startTime' | 'date'>
+  a: Pick<WorkoutSession, 'startTime' | 'date'> & { originalStartTime?: string },
+  b: Pick<WorkoutSession, 'startTime' | 'date'> & { originalStartTime?: string }
 ): number {
   const da = sessionDayKey(a);
   const db = sessionDayKey(b);
@@ -194,8 +208,8 @@ export function compareSessionsChronologically(
     if (db === null) return 1;
     return dayNumber(da) - dayNumber(db);
   }
-  const sa = instantMs(a?.startTime);
-  const sb = instantMs(b?.startTime);
+  const sa = sessionStartInstantMs(a);
+  const sb = sessionStartInstantMs(b);
   if (sa !== null && sb !== null) return sa - sb;
   return 0;
 }

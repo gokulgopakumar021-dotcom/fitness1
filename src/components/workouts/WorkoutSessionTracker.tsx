@@ -244,6 +244,8 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
       const updated: WorkoutSession = {
         ...activeSession,
         isPaused: false,
+        // Resume re-anchors the clock; keep the real start so the session's day cannot move.
+        originalStartTime: activeSession.originalStartTime ?? activeSession.startTime,
         startTime: newStartTime,
         pausedElapsedSeconds: undefined
       };
@@ -268,6 +270,8 @@ export const WorkoutSessionTracker: React.FC<WorkoutTrackerProps> = ({
     const nowIso = new Date().toISOString();
     const updated: WorkoutSession = {
       ...activeSession,
+      // Reset re-anchors the clock to now; the original start (first one ever recorded) is kept across resets.
+      originalStartTime: activeSession.originalStartTime ?? activeSession.startTime,
       startTime: nowIso,
       pausedElapsedSeconds: activeSession.isPaused ? 0 : undefined
     };

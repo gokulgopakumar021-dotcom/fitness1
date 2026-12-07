@@ -140,7 +140,13 @@ export interface WorkoutSession {
   dayId?: string;
   dayName: string;
   date: string; // YYYY-MM-DD
-  startTime: string; // ISO string
+  startTime: string; // ISO string. Also the elapsed-clock anchor: Resume and Reset Timer move it.
+  /**
+   * The instant the workout first started. Written the first time Resume or Reset Timer moves `startTime`, and
+   * never changed afterwards, so the session keeps its original calendar day and real start moment. Absent on
+   * sessions that never had their clock moved (then `startTime` is the original). Optional, local-only JSON.
+   */
+  originalStartTime?: string;
   endTime?: string; // ISO string
   status: 'in_progress' | 'completed' | 'abandoned';
   notes?: string;
@@ -319,8 +325,14 @@ export interface MuscleGroupRecovery {
   muscleGroup: string;
   recoveryPercentage: number; // 0 to 100
   status: 'fresh' | 'recovering' | 'fatigued';
-  lastTrainedDate?: string;
-  hoursSinceLastTrained?: number;
+  lastTrainedDate?: string; // local calendar day (YYYY-MM-DD) of the last session that trained this muscle
+  hoursSinceLastTrained?: number; // only set when the session has a real start instant
+  /**
+   * 'exact': elapsed time comes from a real start instant. 'date-only': the record only has a calendar day, so
+   * hoursSinceLastTrained is left out and the recovery estimate assumes the workout ended at the end of that day
+   * (never more recovered than reality). Absent when the muscle has no trained session.
+   */
+  timingPrecision?: 'exact' | 'date-only';
   totalSetsLast7Days: number;
   recoveryTrend: 'improving' | 'stable' | 'needs_rest';
   recoveryHoursRemaining: number;

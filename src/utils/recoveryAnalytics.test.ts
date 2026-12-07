@@ -24,8 +24,10 @@ const exercise = (name: string, muscleGroup: string, sets: LoggedSet[]): LoggedE
   id: `e-${name}`, name, muscleGroup, equipment: 'barbell', repRange: '8-12', targetRir: 2, restSeconds: 90, sets
 });
 
+// U6-B correction 1: elapsed time now comes from a real start instant. These fixtures start at UTC midnight of
+// their date, which is exactly the instant the old code assumed, so every pinned number below is unchanged.
 const session = (id: string, date: string, exercises: LoggedExercise[], over: Partial<WorkoutSession> = {}): WorkoutSession => ({
-  id, dayName: 'Day', date, startTime: '', status: 'completed', exercises, ...over
+  id, dayName: 'Day', date, startTime: `${date}T00:00:00.000Z`, status: 'completed', exercises, ...over
 });
 
 const bench = (n: number) => exercise('Barbell Bench Press', 'Chest', setsOf(n));
@@ -36,8 +38,12 @@ const run = (now: string, sessions: WorkoutSession[], plan: WorkoutPlan | null =
 };
 const group = (r: ReturnType<typeof run>, name: string) => r.muscleRecovery.find((m) => m.muscleGroup === name)!;
 
-beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(SUNDAY)); });
-afterEach(() => { vi.useRealTimers(); });
+const ORIGINAL_TZ = process.env.TZ;
+beforeEach(() => { process.env.TZ = 'UTC'; vi.useFakeTimers(); vi.setSystemTime(new Date(SUNDAY)); });
+afterEach(() => {
+  vi.useRealTimers();
+  if (ORIGINAL_TZ === undefined) delete process.env.TZ; else process.env.TZ = ORIGINAL_TZ;
+});
 
 describe('characterization: inferMuscleGroup', () => {
   it('maps explicit labels used by starter plans and the add-exercise dropdown', () => {

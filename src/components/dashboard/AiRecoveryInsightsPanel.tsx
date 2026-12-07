@@ -29,6 +29,7 @@ import {
   WorkoutSession
 } from '../../types';
 import { calculateLocalRecoveryInsights } from '../../utils/recoveryAnalytics';
+import { formatDayKey } from '../../utils/localDate';
 import { NavTab } from '../layout/Navbar';
 import { apiFetch } from '../../lib/apiFetch';
 import { logClientWarn } from '../../lib/clientLog';
@@ -390,7 +391,9 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
                     <Clock className="w-3 h-3 text-zinc-500" />
                     {muscle.hoursSinceLastTrained !== undefined
                       ? `${muscle.hoursSinceLastTrained}h ago`
-                      : 'Not trained recently'}
+                      : muscle.timingPrecision === 'date-only' && muscle.lastTrainedDate
+                        ? `Trained ${formatDayKey(muscle.lastTrainedDate)} (time not recorded)`
+                        : 'Not trained recently'}
                   </span>
                   <span>
                     {muscle.recoveryHoursRemaining > 0

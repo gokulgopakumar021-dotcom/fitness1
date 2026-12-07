@@ -1,5 +1,5 @@
 import { MuscleGroupRecovery, SystemicRecoveryData, UserProfile, WorkoutPlan, WorkoutSession } from '../types';
-import { addDays, compareSessionsChronologically, sessionDayKey, todayKey } from './localDate';
+import { addDays, compareSessionsChronologically, dayKeyToLocalDate, sessionDayKey, sessionStartInstantMs, todayKey } from './localDate';
 
 // Map common exercises to muscle groups if not explicitly marked
 export function inferMuscleGroup(exerciseName: string, explicitMuscle?: string): string {
@@ -59,13 +59,30 @@ export function calculateLocalRecoveryInsights(
   profile: UserProfile,
   activePlan: WorkoutPlan | null
 ): SystemicRecoveryData {
-  const completedSessions = sessions
-    .filter((s) => s.status === 'completed')
-    .sort((a, b) => compareSessionsChronologically(b, a));
-
   const now = new Date();
   // The 7-day window is whole local calendar days: today and the six days before it.
-  const today = todayKey();
+  const today = todayKey(now);
+
+  // When each session happened. A real start instant gives exact elapsed time; a record with only a calendar day
+  // (legacy) gives a day, never a made-up time. Sessions that cannot be placed, or that sit in the future, are
+  // left out so they cannot produce negative elapsed time or false fatigue.
+  const FUTURE_TOLERANCE_MS = 5 * 60 * 1000; // absorbs small clock differences for a workout finished just now
+  const timingOf = (s: WorkoutSession): { day: string; startMs: number | null } | null => {
+    const day = sessionDayKey(s);
+    if (!day) return null;
+    const startMs = sessionStartInstantMs(s);
+    if (startMs !== null) return startMs > now.getTime() + FUTURE_TOLERANCE_MS ? null : { day, startMs };
+    return day > today ? null : { day, startMs: null };
+  };
+  const timings = new Map<WorkoutSession, { day: string; startMs: number | null }>();
+  const completedSessions = sessions
+    .filter((s) => {
+      if (s.status !== 'completed') return false;
+      const t = timingOf(s);
+      if (t) timings.set(s, t);
+      return t !== null;
+    })
+    .sort((a, b) => compareSessionsChronologically(b, a));
   const windowStartKey = addDays(today, -6);
   const inLast7Days = (s: WorkoutSession): boolean => {
     const day = sessionDayKey(s);
@@ -75,12 +92,13 @@ export function calculateLocalRecoveryInsights(
   // Analyze each muscle group
   const muscleRecovery: MuscleGroupRecovery[] = TRACKED_MUSCLE_GROUPS.map((group) => {
     let lastTrainedTime: number | null = null;
+    let lastTrainedExact = false;
     let lastTrainedDateStr: string | undefined = undefined;
     let totalSets7d = 0;
     const exercisesFound = new Set<string>();
 
     for (const session of completedSessions) {
-      const sessionDate = new Date(session.date);
+      const timing = timings.get(session)!;
       let sessionHitGroup = false;
 
       for (const ex of session.exercises || []) {
@@ -98,8 +116,17 @@ export function calculateLocalRecoveryInsights(
       }
 
       if (sessionHitGroup && lastTrainedTime === null) {
-        lastTrainedTime = sessionDate.getTime();
-        lastTrainedDateStr = session.date;
+        if (timing.startMs !== null) {
+          lastTrainedTime = timing.startMs;
+          lastTrainedExact = true;
+        } else {
+          // Date only: assume the workout ended at the end of that local day. That is the shortest elapsed time
+          // the record allows, so recovery is never overstated and no exact hours are claimed.
+          const nextDay = dayKeyToLocalDate(addDays(timing.day, 1)) as Date;
+          nextDay.setHours(0, 0, 0, 0);
+          lastTrainedTime = nextDay.getTime();
+        }
+        lastTrainedDateStr = timing.day;
       }
     }
 
@@ -134,7 +161,8 @@ export function calculateLocalRecoveryInsights(
       recoveryPercentage,
       status,
       lastTrainedDate: lastTrainedDateStr,
-      hoursSinceLastTrained: hoursSince,
+      hoursSinceLastTrained: lastTrainedExact ? hoursSince : undefined,
+      timingPrecision: lastTrainedExact ? 'exact' : 'date-only',
       totalSetsLast7Days: totalSets7d,
       recoveryTrend,
       recoveryHoursRemaining: hoursRemaining,

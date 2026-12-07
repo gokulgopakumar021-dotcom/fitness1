@@ -39,7 +39,7 @@ const rowAsChest = (): LoggedExercise => ({
   sets: [{ id: 's0', setNumber: 1, type: 'working', weight: 60, reps: 10, completed: true, timestamp: '' }]
 });
 const session = (id: string, date: string, over: Partial<WorkoutSession> = {}): WorkoutSession => ({
-  id, planId: 'plan-1', dayId: 'd2', dayName: 'd2', date, startTime: '', status: 'completed', exercises: [rowAsChest()], ...over
+  id, planId: 'plan-1', dayId: 'd2', dayName: 'd2', date, startTime: `${date}T00:00:00.000Z`, status: 'completed', exercises: [rowAsChest()], ...over
 });
 
 const build = (now: string, sessions: WorkoutSession[]) => {
@@ -47,8 +47,12 @@ const build = (now: string, sessions: WorkoutSession[]) => {
   return buildCoachingContext({ profile, plans: [plan], activePlanId: 'plan-1', sessions, activeSession: null, sleepLogs: [], now: new Date(now) });
 };
 
-beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(SUNDAY)); });
-afterEach(() => { vi.useRealTimers(); });
+const ORIGINAL_TZ = process.env.TZ;
+beforeEach(() => { process.env.TZ = 'UTC'; vi.useFakeTimers(); vi.setSystemTime(new Date(SUNDAY)); });
+afterEach(() => {
+  vi.useRealTimers();
+  if (ORIGINAL_TZ === undefined) delete process.env.TZ; else process.env.TZ = ORIGINAL_TZ;
+});
 
 describe('characterization: Coach Iron context.recovery (from existing recovery analytics)', () => {
   it('is unavailable, with no fatigued muscles, when there is no completed history', () => {
