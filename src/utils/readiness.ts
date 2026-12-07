@@ -63,6 +63,8 @@ export type ReadinessLoadState =
   | 'insufficient_baseline'
   /** Work in exercises that could not be matched to a muscle region was left out, so lighter/typical cannot be concluded. */
   | 'incomplete_mapping'
+  /** Some regions have recent work but no earlier work to compare with, so no overall lighter/typical conclusion is made. */
+  | 'partial_baseline'
   | 'no_recent_work'
   | 'no_baseline'
   | 'lighter'
@@ -119,7 +121,7 @@ export interface ReadinessResult {
   load: ReadinessLoadContext;
   dataAvailability: {
     training: 'available' | 'none';
-    load: 'available' | 'insufficient_baseline' | 'incomplete_mapping' | 'no_recent_work' | 'no_baseline' | 'not_evaluated';
+    load: 'available' | 'insufficient_baseline' | 'incomplete_mapping' | 'partial_baseline' | 'no_recent_work' | 'no_baseline' | 'not_evaluated';
     /** Sleep is not read or scored in R1, so absence is never inferred from stored (possibly pre-filled) logs. */
     sleep: 'not_evaluated';
   };
@@ -211,6 +213,9 @@ function evaluateLoad(sessions: readonly WorkoutSession[], now: Date): Readiness
   if (unmappedCurrentSets > 0 || unmappedBaselineSets > 0) return { ...detail, state: 'incomplete_mapping' };
   if (currentSets === 0) return { ...detail, state: 'no_recent_work' };
   if (baselineSum === 0) return { ...detail, state: 'no_baseline' };
+  // Some mapped regions cannot be compared with earlier training: they are neither heavier nor lighter, and the
+  // all-regions total includes them, so no overall lighter/typical conclusion is drawn.
+  if (regionsWithoutBaseline.length > 0) return { ...detail, state: 'partial_baseline' };
   // `ratio` is the all-regions total: it may describe a lighter week, but never overrides a heavier region.
   return { ...detail, state: (ratio as number) < LIGHTER_BELOW_RATIO ? 'lighter' : 'typical' };
 }
@@ -257,7 +262,7 @@ export function calculateReadiness(sessions: readonly WorkoutSession[], now: Dat
   }
   if (load.regionsWithoutBaseline.length > 0) {
     limitations.push(
-      `No earlier training to compare against for: ${load.regionsWithoutBaseline.map((id) => getRegionLabel(id)).join(', ')}.`
+      `Some regions cannot yet be compared with your historical training. No earlier training to compare against for: ${load.regionsWithoutBaseline.map((id) => getRegionLabel(id)).join(', ')}.`
     );
   }
 
@@ -299,7 +304,12 @@ export function calculateReadiness(sessions: readonly WorkoutSession[], now: Dat
     });
   }
 
-  const provisional = load.state === 'insufficient_baseline' || load.state === 'incomplete_mapping' || unmappedTotal > 0;
+  const provisional =
+    load.state === 'insufficient_baseline' ||
+    load.state === 'incomplete_mapping' ||
+    load.state === 'partial_baseline' ||
+    unmappedTotal > 0 ||
+    load.regionsWithoutBaseline.length > 0;
   if (load.state === 'insufficient_baseline') {
     limitations.push('Not enough earlier training history yet to compare this week with your usual load, so only your recent training days are checked.');
   }
@@ -307,14 +317,21 @@ export function calculateReadiness(sessions: readonly WorkoutSession[], now: Dat
   const status: ReadinessStatusId =
     signals.length >= 2 ? 'consider_lighter_session' : signals.length === 1 ? 'one_thing_to_watch' : 'no_strain_signals';
 
+  const gaps: string[] = [];
+  if (load.state === 'insufficient_baseline') gaps.push('there is not yet enough earlier training to compare this week with');
+  if (unmappedTotal > 0) gaps.push('some logged exercises could not be matched to a muscle group');
+  if (load.regionsWithoutBaseline.length > 0) gaps.push('some muscle regions cannot yet be compared with your historical training');
+  const provisionalNote = provisional ? ` This is provisional: ${gaps.join(', and ')}.` : '';
+  const disclaimer = 'This is an estimate from your logs, not a measurement of recovery.';
+
   const explanation =
     status === 'consider_lighter_session'
-      ? `${signals.map((s) => s.detail).join(' ')} Consider a lighter session or a rest day if you feel run down. This is an estimate from your logs, not a measurement of recovery.`
+      ? `${signals.map((s) => s.detail).join(' ')} Consider a lighter session or a rest day if you feel run down.${provisionalNote} ${disclaimer}`
       : status === 'one_thing_to_watch'
-        ? `${signals[0].detail} This is an estimate from your logs, not a measurement of recovery.`
+        ? `${signals[0].detail}${provisionalNote} ${disclaimer}`
         : provisional
-          ? 'No strain signals were found in the logged work that could be evaluated, but part of the picture is missing (see limitations), so this is provisional. This is an estimate from your logs, not a measurement of recovery.'
-          : 'Your logged training shows no signs of unusually heavy recent work. This is an estimate from your logs, not a measurement of recovery.';
+          ? `No strain signals were found in the logged work that could be compared.${provisionalNote} Absence of signals is not conclusive. ${disclaimer}`
+          : `Your logged training shows no signs of unusually heavy recent work. ${disclaimer}`;
 
   return {
     status,

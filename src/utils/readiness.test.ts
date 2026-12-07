@@ -461,6 +461,75 @@ describe.each(ZONES)('regional load and unmapped work in %s', (zone) => {
   });
 });
 
+// ---- U6-C R1 Correction 2: uncomparable regions make the result provisional -------------------------------------
+describe.each(ZONES)('regions without a baseline in %s', (zone) => {
+  beforeEach(() => { process.env.TZ = zone; });
+  afterEach(() => { if (ORIGINAL_TZ === undefined) delete process.env.TZ; else process.env.TZ = ORIGINAL_TZ; });
+
+  it('a typical region plus a region with recent work but no baseline: provisional, never conclusive', () => {
+    const r = calculateReadiness([...regionBaseline(4, 0), exSession(-3, [chestEx(4), backEx(9)])], NOW());
+    expect(r.load.regionsWithoutBaseline).toEqual(['back']);
+    expect(r.load.heavierRegions).toEqual([]); // a region with no baseline is never heavier ...
+    expect(r.load.state).toBe('partial_baseline'); // ... nor lighter / typical overall
+    expect(r.signals).toEqual([]);
+    expect(r.status).toBe('no_strain_signals');
+    expect(r.provisional).toBe(true);
+    expect(r.dataAvailability.load).toBe('partial_baseline');
+    expect(r.explanation).toContain('provisional');
+    expect(r.explanation).toContain('cannot yet be compared with your historical training');
+    expect(r.explanation).toContain('not conclusive');
+    expect(r.limitations.join(' ')).toContain('Some regions cannot yet be compared with your historical training');
+    expect(r.limitations.join(' ')).toContain('Back / Lats');
+  });
+
+  it('keeps a valid heavier-region signal and stays provisional when another region has no baseline', () => {
+    const r = calculateReadiness([...regionBaseline(4, 0), exSession(-3, [chestEx(10), backEx(3)])], NOW());
+    expect(r.load.state).toBe('heavier');
+    expect(r.load.heavierRegions).toEqual(['chest']);
+    expect(r.load.regionsWithoutBaseline).toEqual(['back']);
+    expect(r.signals.map((x) => x.id)).toEqual(['heavier_than_usual_load']);
+    expect(r.signals[0].regions).toEqual(['chest']);
+    expect(r.status).toBe('one_thing_to_watch');
+    expect(r.provisional).toBe(true);
+    expect(r.explanation).toContain('cannot yet be compared with your historical training');
+  });
+
+  it('two signals plus an uncomparable region still gives "consider a lighter session", provisionally', () => {
+    const sessions = [...regionBaseline(4, 0), exSession(-3, [chestEx(10)]), exSession(-2, [chestEx(2), backEx(2)]), exSession(-1, [chestEx(2)])];
+    const r = calculateReadiness(sessions, NOW());
+    expect(r.status).toBe('consider_lighter_session');
+    expect(r.provisional).toBe(true);
+  });
+
+  it('all regions comparable and no unmapped work stays non-provisional and conclusive', () => {
+    const r = calculateReadiness([...regionBaseline(4, 4), exSession(-3, [chestEx(4), backEx(4)])], NOW());
+    expect(r.load.regionsWithoutBaseline).toEqual([]);
+    expect(r.load.state).toBe('typical');
+    expect(r.status).toBe('no_strain_signals');
+    expect(r.provisional).toBe(false);
+    expect(r.limitations).toEqual(['Sleep is not part of this estimate yet.']);
+    expect(r.explanation).not.toContain('provisional');
+  });
+
+  it('no recent work and no baseline keeps the existing insufficient-data behaviour', () => {
+    for (const sessions of [[], [exSession(-40, [chestEx(4)])]]) {
+      const r = calculateReadiness(sessions, NOW());
+      expect(r.status).toBe('insufficient_data');
+      expect(r.label).toBe('Not enough data');
+      expect(r.signals).toEqual([]);
+      expect(r.provisional).toBe(true);
+      expect(r.load.regionsWithoutBaseline).toEqual([]);
+      expect(r.dataAvailability.load).toBe('not_evaluated');
+    }
+  });
+
+  it('no baseline anywhere (all recent work is new) is provisional, not a conclusive "no strain"', () => {
+    const r = calculateReadiness([exSession(-60, [unmappedEx(1)]), exSession(-3, [chestEx(5)])], NOW());
+    expect(r.load.state).toBe('no_baseline');
+    expect(r.provisional).toBe(true);
+  });
+});
+
 describe('set and session predicates', () => {
   it('qualifying sets are completed, not skipped and not warm-ups', () => {
     expect(isQualifyingSet(set())).toBe(true);

@@ -246,8 +246,6 @@ export function calculateLocalRecoveryInsights(
   const overallReadiness = Math.round(100 - systemicFatigueScore * 0.7);
 
   // Optimal Rest Days
-  const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const todayDayName = daysOfWeek[now.getDay()];
 
   // Recommended rest days based on frequency
   let recommendedRestDays: string[] = [];
@@ -264,34 +262,38 @@ export function calculateLocalRecoveryInsights(
   // The calendar weekday is deliberately not a signal: a fixed weekday list says nothing about how much was trained.
   const isRestRecommendedToday = consecutiveDays >= 3 || (systemicFatigueScore >= 70 && consecutiveDays >= 2);
 
-  // Evidence check (Correction 4): with no real training day in the recent window there is nothing to base a
-  // readiness statement on, so no text may say the person is primed, recovered or ready. The numeric fields above
-  // are kept only for existing consumers; they are not evidence. The status-based model decides the wording so the
-  // two cannot contradict each other (demo data is not part of the real-data model, so it only gets the evidence check).
-  const recentWindowStart = addDays(today, -(RECENT_HISTORY_DAYS - 1));
+  // Wording comes ONLY from the status-based readiness model (readiness.ts), so the headline, advice and rationale
+  // cannot contradict its status or signals. The legacy rest heuristic (`isRestRecommendedToday`) and the weekday
+  // schedule (`recommendedRestDays`) are kept as fields for existing consumers but are never presented as a
+  // recovery finding: the heuristic is not used for wording at all, and the schedule is labelled as a suggestion.
+  // - Demo data is sample data and is never described as a readiness assessment.
+  // - With no real training day in the last 28 days there is no evidence, so the result says so (never "primed").
   const readiness = wantDemo ? null : calculateReadiness(sessions, now);
-  const insufficientEvidence = readiness
-    ? readiness.status === 'insufficient_data'
-    : ![...trainedDays].some((d) => d >= recentWindowStart);
-  const NOT_ENOUGH_DATA_ADVICE =
-    'Not enough recent training data to estimate readiness. Log a workout and an estimate from your logs will appear here.';
+  const insufficientEvidence = readiness !== null && readiness.status === 'insufficient_data';
+  const scheduleSentence = `Schedule suggestion (based on your ${daysPerWeek}-day target, not a recovery result): suggested rest days are ${recommendedRestDays.join(', ')}.`;
 
-  let todayAdvice = '';
-  if (insufficientEvidence) {
-    todayAdvice = NOT_ENOUGH_DATA_ADVICE;
-  } else if (isRestRecommendedToday) {
-    todayAdvice = `Optimal Rest Day (${todayDayName}) — Prioritize sleep, light active recovery walking, and ${profile.dailyProteinTarget || 160}g protein to consolidate muscle tissue adaptations.`;
-  } else if (readiness && readiness.signals.length > 0) {
-    todayAdvice = `${readiness.label} — ${readiness.signals.map((sig) => sig.detail).join(' ')} This is an estimate from your logs, not a measurement of recovery.`;
-  } else if (readiness) {
-    todayAdvice = `${readiness.label}. This is an estimate from your logs, not a measurement of recovery.${readiness.provisional ? ' It is provisional because some information is missing.' : ''}`;
+  let todayAdvice: string;
+  let headline: string;
+  let rationale: string;
+  if (readiness === null) {
+    headline = 'Demo data — not a readiness assessment';
+    todayAdvice = 'This is sample demo data, not an assessment of your readiness. Switch off demo mode to see an estimate from your own logs.';
+    rationale = 'Demo sessions are sample data, so no readiness estimate is made from them.';
+  } else if (insufficientEvidence) {
+    headline = 'Not enough data to estimate readiness';
+    todayAdvice = 'Not enough recent training data to estimate readiness. Log a workout and an estimate from your logs will appear here.';
+    rationale = `No completed workout was found in the last ${RECENT_HISTORY_DAYS} days, so no readiness estimate is made. The numeric fields in this result are placeholders for older screens, not measurements.`;
   } else {
-    todayAdvice = 'Demo data: no strain signals are evaluated for demo sessions.';
+    headline = `Training estimate: ${readiness.label}${readiness.provisional ? ' (provisional)' : ''}`;
+    todayAdvice = `${readiness.label} — ${readiness.explanation}`;
+    const signalText = readiness.signals.length
+      ? `Signals found: ${readiness.signals.map((sig) => sig.label.toLowerCase()).join('; ')}.`
+      : 'No strain signals were found.';
+    rationale =
+      `Status: ${readiness.label}${readiness.provisional ? ' (provisional)' : ''}. ` +
+      `Counted from your logs: ${readiness.training.consecutiveTrainingDays} consecutive training days, and ${sessionsThisWeek} sessions completed over the last 7 days. ` +
+      `${signalText} ${readiness.limitations.join(' ')} ${scheduleSentence}`;
   }
-
-  const rationale = insufficientEvidence
-    ? `No completed workout was found in the last ${RECENT_HISTORY_DAYS} days, so no readiness estimate is made. The numeric fields in this result are placeholders for older screens, not measurements.`
-    : `Based on your ${daysPerWeek}-day target split, ${consecutiveDays} consecutive training days, and ${sessionsThisWeek} sessions completed over the last 7 days. Muscle protein synthesis peaks 24-36h post-workout, requiring designated non-lifting rest periods for CNS recovery and joint deloading.`;
 
   // Suggested next workout based on muscle group freshness
   let suggestedNextWorkout: { splitDay: string; reasoning: string } | undefined;
@@ -321,14 +323,6 @@ export function calculateLocalRecoveryInsights(
       reasoning: `Targeted muscles (${bestDay.exercises?.slice(0, 3).map((e) => inferMuscleGroup(e.name, e.muscleGroup)).join(', ')}) average ${Math.round(bestScore)}% recovery readiness.`
     };
   }
-
-  const headline = insufficientEvidence
-    ? 'Not enough data to estimate readiness'
-    : isRestRecommendedToday
-      ? 'Muscle Recovery In Progress — Strategic Rest Day Recommended'
-      : readiness
-        ? `Training estimate: ${readiness.label}`
-        : 'Demo training data';
 
   const recoveryTips = [
     `Ensure 1.6-2.2g of protein per kg of bodyweight (${profile.dailyProteinTarget || 160}g) to support myofibrillar repair.`,

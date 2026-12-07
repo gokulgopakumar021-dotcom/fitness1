@@ -320,3 +320,111 @@ describe.each(ZONES)('recoveryAnalytics U6-C R1 Correction 4 and 5 in %s', (zone
     });
   });
 });
+
+// ---- Correction 2 (final): readiness wording is driven only by the status-based model -----------------------------
+describe.each(ZONES)('recoveryAnalytics readiness consistency in %s', (zone) => {
+  beforeEach(() => { process.env.TZ = zone; vi.useFakeTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+    if (ORIGINAL_TZ === undefined) delete process.env.TZ; else process.env.TZ = ORIGINAL_TZ;
+  });
+  const text = (r: ReturnType<typeof run>): string => `${r.headline} ${r.optimalRestDays.todayAdvice} ${r.optimalRestDays.rationale}`;
+  const NO_PRIMED = /primed|fully recovered|ready for|high-intensity|progressive overload/i;
+  const NO_REST_FINDING = /optimal rest day|strategic rest day|recovery in progress/i;
+  const NO_PHYSIOLOGY = /protein synthesis|CNS|joint deloading|growth hormone|muscle tissue|consolidate/i;
+  const earlier = (): WorkoutSession[] => [-35, -28, -21, -14].map((o) => train(day(o), 4));
+
+  it('1. the legacy rest heuristic fires, but the readiness model has no strain signals: wording follows the model', () => {
+    // Two consecutive heavy days against a 2-day target: legacy fatigue = 20 + 20 + 25 + 20 = 85 and rest "recommended".
+    const heavyDay = (o: number) => train(day(o), 15);
+    const sessions = [heavyDay(-2), heavyDay(-1)];
+    const r = run(sessions, 12, profile2);
+    expect(r.systemicFatigueScore).toBe(85);
+    expect(r.optimalRestDays.isRestRecommendedToday).toBe(true); // legacy field kept for compatibility
+    const readiness = calculateReadiness(sessions, localInstant(TODAY, 12));
+    expect(readiness.status).toBe('no_strain_signals');
+    expect(r.headline).toContain('No strain signals in your logs');
+    expect(r.optimalRestDays.todayAdvice).toContain('No strain signals in your logs');
+    expect(r.optimalRestDays.rationale).toContain('No strain signals were found');
+    expect(text(r)).not.toMatch(NO_REST_FINDING);
+    expect(text(r)).not.toMatch(NO_PRIMED);
+    expect(text(r)).not.toMatch(NO_PHYSIOLOGY);
+    // The schedule suggestion is kept but labelled as a schedule suggestion, not a recovery result.
+    expect(r.optimalRestDays.recommendedRestDays.length).toBeGreaterThan(0);
+    expect(r.optimalRestDays.rationale).toContain('Schedule suggestion (based on your 2-day target, not a recovery result)');
+  });
+
+  it('2. a heavier regional load is reported even though the legacy rest heuristic does not fire', () => {
+    const sessions = [...earlier(), train(day(-5), 10)];
+    const readiness = calculateReadiness(sessions, localInstant(TODAY, 12));
+    expect(readiness.status).toBe('one_thing_to_watch');
+    const r = run(sessions);
+    expect(r.optimalRestDays.isRestRecommendedToday).toBe(false);
+    expect(r.headline).toContain('One thing to watch');
+    expect(r.optimalRestDays.todayAdvice).toContain('One thing to watch');
+    expect(r.optimalRestDays.todayAdvice).toContain('Chest');
+    expect(r.optimalRestDays.rationale).toContain('heavier training than usual');
+    expect(text(r)).not.toMatch(NO_PRIMED);
+    expect(text(r)).not.toMatch(NO_PHYSIOLOGY);
+  });
+
+  it('3. multiple signals: headline, advice and rationale all name the lighter-session status and both signals', () => {
+    const sessions = [...earlier(), train(day(-5), 10), train(day(-3), 2), train(day(-2), 2), train(day(-1), 2)];
+    const readiness = calculateReadiness(sessions, localInstant(TODAY, 12));
+    expect(readiness.status).toBe('consider_lighter_session');
+    expect(readiness.signals.map((x) => x.id).sort()).toEqual(['consecutive_training_days', 'heavier_than_usual_load']);
+    const r = run(sessions);
+    expect(r.optimalRestDays.isRestRecommendedToday).toBe(true);
+    expect(r.headline).toContain('Consider a lighter session');
+    expect(r.optimalRestDays.todayAdvice).toContain('Consider a lighter session');
+    expect(r.optimalRestDays.todayAdvice).toContain('3 consecutive training days');
+    expect(r.optimalRestDays.todayAdvice).toContain('Chest');
+    expect(r.optimalRestDays.rationale).toContain('several training days in a row');
+    expect(r.optimalRestDays.rationale).toContain('heavier training than usual');
+    expect(text(r)).not.toMatch(NO_REST_FINDING);
+    expect(text(r)).not.toMatch(NO_PRIMED);
+    expect(text(r)).not.toMatch(NO_PHYSIOLOGY);
+  });
+
+  it('4. insufficient data stays an insufficient-data result in every field, whatever the legacy heuristic says', () => {
+    for (const sessions of [[], [train(day(-40))], [train(day(-1), 4, { isDemo: true })]]) {
+      const r = run(sessions);
+      expect(r.headline).toBe('Not enough data to estimate readiness');
+      expect(r.optimalRestDays.todayAdvice).toMatch(/^Not enough recent training data to estimate readiness/);
+      expect(r.optimalRestDays.rationale).toContain('No completed workout was found');
+      expect(r.optimalRestDays.isRestRecommendedToday).toBe(false);
+      expect(text(r)).not.toMatch(NO_PRIMED);
+      expect(text(r)).not.toMatch(NO_REST_FINDING);
+      expect(text(r)).not.toMatch(NO_PHYSIOLOGY);
+    }
+  });
+
+  it('5. demo data is never described as a real readiness assessment', () => {
+    const demo = (o: number) => train(day(o), 15, { isDemo: true });
+    const demoSessions = [demo(-3), demo(-2), demo(-1)]; // would trigger the legacy rest heuristic
+    for (const sessions of [demoSessions, []]) {
+      const r = run(sessions, 12, profile4, { dataset: 'demo' });
+      expect(r.headline).toBe('Demo data — not a readiness assessment');
+      expect(r.optimalRestDays.todayAdvice).toContain('sample demo data');
+      expect(r.optimalRestDays.todayAdvice).toContain('not an assessment of your readiness');
+      expect(r.optimalRestDays.rationale).toContain('no readiness estimate is made');
+      expect(text(r)).not.toMatch(/consider a lighter|one thing to watch|no strain signals|training estimate/i);
+      expect(text(r)).not.toMatch(NO_REST_FINDING);
+      expect(text(r)).not.toMatch(NO_PRIMED);
+    }
+    // Demo sessions never reach the real readiness wording either.
+    const real = run(demoSessions);
+    expect(real.headline).toBe('Not enough data to estimate readiness');
+  });
+
+  it('keeps every legacy field and its type for existing consumers', () => {
+    const r = run([train(day(-2)), train(day(-1))]);
+    expect(typeof r.overallReadiness).toBe('number');
+    expect(typeof r.systemicFatigueScore).toBe('number');
+    expect(['Low', 'Optimal', 'Elevated', 'High']).toContain(r.systemicFatigueLevel);
+    expect(typeof r.optimalRestDays.isRestRecommendedToday).toBe('boolean');
+    expect(Array.isArray(r.optimalRestDays.recommendedRestDays)).toBe(true);
+    expect(r.muscleRecovery).toHaveLength(7);
+    expect(r.recoveryTips).toHaveLength(3);
+  });
+});
