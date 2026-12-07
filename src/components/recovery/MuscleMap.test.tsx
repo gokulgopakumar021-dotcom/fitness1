@@ -29,7 +29,9 @@ const ex = (name: string, group: string, n: number, o: Partial<LoggedSet> = {}):
 const sess = (k: string, exercises: LoggedExercise[], o: Partial<WorkoutSession> = {}): WorkoutSession => ({
   id: `sess${++seq}`, dayName: 'T', date: k, startTime: startOf(k), status: 'completed', exercises, ...o,
 });
-const anchor = () => sess(day(-60), [ex('Barbell Bench Press', 'Chest', 1, { type: 'warmup' })]);
+// U6-C R1 Correction 3: history is only established by a session with a qualifying set, so the anchor is a genuine working
+// set in an exercise that maps to no region and lies outside both windows (it touches no region and no window count).
+const anchor = () => sess(day(-60), [ex('Burpees', 'General', 1)]);
 
 /** Sufficient history. Chest 3 vs 4/wk (75% = typical), Shoulders 6 vs 4/wk (heavier), Calves 2 vs 4/wk (lighter), 5 unmapped sets. */
 const rich = (extra: Partial<WorkoutSession> = {}): WorkoutSession[] => {
@@ -366,7 +368,7 @@ describe('disclaimer, demo data, clock', () => {
   it('demo mode uses only demo sessions and says so; real mode ignores demo sessions', async () => {
     const realChest = [anchor(), sess(day(-2), [ex('Barbell Bench Press', 'Chest', 3)])];
     const demoShoulders = [
-      sess(day(-60), [ex('Cable Lateral Raise', 'Shoulders', 1, { type: 'warmup' })], { isDemo: true }),
+      sess(day(-60), [ex('Burpees', 'General', 1)], { isDemo: true }),
       sess(day(-2), [ex('Cable Lateral Raise', 'Shoulders', 7)], { isDemo: true }),
     ];
     await section([...realChest, ...demoShoulders], { isDemoMode: true });

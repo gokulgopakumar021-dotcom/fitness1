@@ -184,30 +184,31 @@ describe('characterization: calculateLocalRecoveryInsights, empty history', () =
   });
 
   // U6-C R1: the calendar weekday is no longer a rest signal, so an empty history on a Sunday is no longer a "rest day".
-  // The legacy numeric fields keep their values; the status-based model in readiness.ts is what reports "not enough data".
-  it('reports baseline systemic values; the weekday alone no longer recommends rest (U6-C R1)', () => {
+  // U6-C R1 Correction 4: the legacy numeric fields keep their values, but with no recent training evidence the text
+  // must say there is not enough data and must never claim the person is primed, recovered or ready.
+  it('keeps baseline numeric fields but reports not-enough-data text; the weekday alone no longer recommends rest (U6-C R1)', () => {
     const r = run(SUNDAY, []);
     expect(r.systemicFatigueScore).toBe(20);
     expect(r.systemicFatigueLevel).toBe('Low');
     expect(r.overallReadiness).toBe(86);
-    expect(r.headline).toBe('Systemic Readiness at 86% — Primed for Performance');
+    expect(r.headline).toBe('Not enough data to estimate readiness');
     expect(r.optimalRestDays.recommendedRestDays).toEqual(['Wednesday', 'Saturday', 'Sunday']); // schedule suggestion only
     expect(r.optimalRestDays.isRestRecommendedToday).toBe(false);
     expect(r.optimalRestDays.todayAdvice).toBe(
-      'Readiness is 86% (Low fatigue) — Fully primed for a high-intensity session with progressive overload.'
+      'Not enough recent training data to estimate readiness. Log a workout and an estimate from your logs will appear here.'
     );
+    expect(`${r.headline} ${r.optimalRestDays.todayAdvice} ${r.optimalRestDays.rationale}`).not.toMatch(/primed|recovered|ready for|high-intensity/i);
     expect(r.suggestedNextWorkout).toBeUndefined();
     expect(r.recoveryTips).toHaveLength(3);
     expect(r.lastCalculated).toBe(SUNDAY);
   });
 
-  it('reports "ready" advice on a non-rest weekday with no history', () => {
+  it('reports not-enough-data advice (never "ready") on a non-rest weekday with no history', () => {
     const r = run('2026-10-26T10:00:00.000Z', []); // Monday
     expect(r.optimalRestDays.isRestRecommendedToday).toBe(false);
-    expect(r.optimalRestDays.todayAdvice).toBe(
-      'Readiness is 86% (Low fatigue) — Fully primed for a high-intensity session with progressive overload.'
-    );
-    expect(r.headline).toBe('Systemic Readiness at 86% — Primed for Performance');
+    expect(r.optimalRestDays.todayAdvice).toMatch(/^Not enough recent training data/);
+    expect(r.headline).toBe('Not enough data to estimate readiness');
+    expect(r.overallReadiness).toBe(86); // legacy numeric field kept for existing consumers; not evidence
   });
 
   it('is deterministic for identical input and clock', () => {

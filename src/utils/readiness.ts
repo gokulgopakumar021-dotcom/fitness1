@@ -1,8 +1,8 @@
 import type { LoggedSet, WorkoutSession } from '../types';
 import { addDays, dayNumber, sessionDayKey, todayKey } from './localDate';
 import { isDemoRecord } from './demoRecord';
-import type { MuscleRegionId } from './muscleMap/regions';
-import { HEAVIER_ABOVE_RATIO, LIGHTER_BELOW_RATIO, buildMuscleMapSummary } from './muscleMap/trainingLoad';
+import { getRegionLabel, type MuscleRegionId } from './muscleMap/regions';
+import { LIGHTER_BELOW_RATIO, buildMuscleMapSummary } from './muscleMap/trainingLoad';
 
 /**
  * Training readiness: an explainable STATUS estimated from the workouts the person has logged.
@@ -21,8 +21,13 @@ import { HEAVIER_ABOVE_RATIO, LIGHTER_BELOW_RATIO, buildMuscleMapSummary } from 
  *    the streak.
  *  - Load context:      the existing muscle-map model (src/utils/muscleMap/trainingLoad.ts) reused as is: logged
  *    working-set COUNTS over the last 7 full days (excluding today) against the average of the usable earlier
- *    weeks of a 4-week baseline. Counting sets means kilograms and pounds are never compared. The existing
- *    "heavier than usual" ratio is applied to the total across muscle regions.
+ *    weeks of a 4-week baseline. Counting sets means kilograms and pounds are never compared. The comparison is
+ *    PER MUSCLE REGION, exactly as the muscle map does it: a region the muscle map calls "heavier than usual" is a
+ *    strain signal and cannot be averaged away by lighter training elsewhere. The all-regions total is context only
+ *    (it can only add the "lighter" and "typical" descriptions).
+ *  - Unmapped work:     sets in exercises that cannot be matched to a muscle region (current or baseline weeks) are
+ *    never guessed and never treated as zero. When any exist, the load result is provisional and the exclusions
+ *    are listed in `limitations`.
  *  - Sleep:             deliberately not evaluated in R1 (see `dataAvailability.sleep`).
  */
 
@@ -50,10 +55,14 @@ export interface ReadinessSignal {
   id: ReadinessSignalId;
   label: string;
   detail: string;
+  /** Muscle regions behind the signal (load signal only). */
+  regions?: MuscleRegionId[];
 }
 
 export type ReadinessLoadState =
   | 'insufficient_baseline'
+  /** Work in exercises that could not be matched to a muscle region was left out, so lighter/typical cannot be concluded. */
+  | 'incomplete_mapping'
   | 'no_recent_work'
   | 'no_baseline'
   | 'lighter'
@@ -69,10 +78,24 @@ export interface ReadinessLoadContext {
   baselineWeeksUsed: number;
   /** currentSets / baselineWeeklyAverage; null when not computable. */
   ratio: number | null;
-  /** Regions that the muscle-map model itself calls "heavier than usual". Context only. */
+  /** Regions that the muscle-map model itself calls "heavier than usual". Any of these is a strain signal. */
   heavierRegions: MuscleRegionId[];
-  /** Sets in exercises that could not be mapped to a muscle region; they are left out of the comparison. */
+  /** Per-region evidence for `heavierRegions` (the numbers the muscle-map comparison used). */
+  heavierRegionEvidence: Array<{
+    regionId: MuscleRegionId;
+    label: string;
+    currentSets: number;
+    baselineWeeklyAverage: number;
+    ratio: number;
+  }>;
+  /** Regions with recent work but no earlier work to compare against (no comparison is made for them). */
+  regionsWithoutBaseline: MuscleRegionId[];
+  /** Sets in exercises that could not be mapped to a muscle region, last 7 days; left out, never counted as zero. */
   unmappedCurrentSets: number;
+  /** Same, for the earlier baseline weeks. */
+  unmappedBaselineSets: number;
+  /** Distinct exercise names that could not be mapped (either period), sorted. */
+  unmappedExerciseNames: string[];
 }
 
 export interface ReadinessResult {
@@ -96,7 +119,7 @@ export interface ReadinessResult {
   load: ReadinessLoadContext;
   dataAvailability: {
     training: 'available' | 'none';
-    load: 'available' | 'insufficient_baseline' | 'no_recent_work' | 'no_baseline' | 'not_evaluated';
+    load: 'available' | 'insufficient_baseline' | 'incomplete_mapping' | 'no_recent_work' | 'no_baseline' | 'not_evaluated';
     /** Sleep is not read or scored in R1, so absence is never inferred from stored (possibly pre-filled) logs. */
     sleep: 'not_evaluated';
   };
@@ -148,11 +171,16 @@ function evaluateLoad(sessions: readonly WorkoutSession[], now: Date): Readiness
   const summary = buildMuscleMapSummary(sessions, now, { dataset: 'real' });
   const regions = Object.values(summary.regions);
   const currentSets = regions.reduce((sum, r) => sum + r.currentPeriodSets, 0);
-  const heavierRegions = regions.filter((r) => r.status === 'heavier').map((r) => r.regionId);
+  const unmappedCurrentSets = summary.unmapped.currentPeriodSets;
+  const unmappedBaselineSets = summary.unmapped.baselinePeriodSets;
   const base = {
     currentSets,
-    heavierRegions,
-    unmappedCurrentSets: summary.unmapped.currentPeriodSets
+    heavierRegions: [] as MuscleRegionId[],
+    heavierRegionEvidence: [] as ReadinessLoadContext['heavierRegionEvidence'],
+    regionsWithoutBaseline: [] as MuscleRegionId[],
+    unmappedCurrentSets,
+    unmappedBaselineSets,
+    unmappedExerciseNames: [...summary.unmapped.exerciseNames]
   };
 
   if (!summary.history.sufficient) {
@@ -163,16 +191,28 @@ function evaluateLoad(sessions: readonly WorkoutSession[], now: Date): Readiness
   // Each region's average is an exact integer sum divided by `weeks`; recover the integer so the ratio is exact.
   const baselineSum = regions.reduce((sum, r) => sum + Math.round((r.baselineWeeklyAverage ?? 0) * weeks), 0);
   const baselineWeeklyAverage = baselineSum / weeks;
+  const ratio = baselineSum > 0 && currentSets > 0 ? (currentSets * weeks) / baselineSum : baselineSum > 0 ? 0 : null;
 
-  if (currentSets === 0) {
-    return { ...base, state: 'no_recent_work', baselineWeeklyAverage, baselineWeeksUsed: weeks, ratio: baselineSum > 0 ? 0 : null };
-  }
-  if (baselineSum === 0) {
-    return { ...base, state: 'no_baseline', baselineWeeklyAverage, baselineWeeksUsed: weeks, ratio: null };
-  }
-  const ratio = (currentSets * weeks) / baselineSum;
-  const state: ReadinessLoadState = ratio < LIGHTER_BELOW_RATIO ? 'lighter' : ratio > HEAVIER_ABOVE_RATIO ? 'heavier' : 'typical';
-  return { ...base, state, baselineWeeklyAverage, baselineWeeksUsed: weeks, ratio };
+  // Regional comparison: the muscle-map model's own per-region status decides. Nothing is averaged across regions.
+  const heavier = regions.filter((r) => r.status === 'heavier');
+  const heavierRegions = heavier.map((r) => r.regionId);
+  const heavierRegionEvidence = heavier.map((r) => ({
+    regionId: r.regionId,
+    label: getRegionLabel(r.regionId),
+    currentSets: r.currentPeriodSets,
+    baselineWeeklyAverage: r.baselineWeeklyAverage ?? 0,
+    ratio: r.ratio ?? 0
+  }));
+  const regionsWithoutBaseline = regions.filter((r) => r.status === 'no_baseline').map((r) => r.regionId);
+  const detail = { ...base, heavierRegions, heavierRegionEvidence, regionsWithoutBaseline, baselineWeeklyAverage, baselineWeeksUsed: weeks, ratio };
+
+  if (heavierRegions.length > 0) return { ...detail, state: 'heavier' };
+  // Excluded (unmapped) work could be hiding strain or making a week look lighter than it was: no conclusion.
+  if (unmappedCurrentSets > 0 || unmappedBaselineSets > 0) return { ...detail, state: 'incomplete_mapping' };
+  if (currentSets === 0) return { ...detail, state: 'no_recent_work' };
+  if (baselineSum === 0) return { ...detail, state: 'no_baseline' };
+  // `ratio` is the all-regions total: it may describe a lighter week, but never overrides a heavier region.
+  return { ...detail, state: (ratio as number) < LIGHTER_BELOW_RATIO ? 'lighter' : 'typical' };
 }
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -202,8 +242,23 @@ export function calculateReadiness(sessions: readonly WorkoutSession[], now: Dat
   };
 
   const limitations: string[] = ['Sleep is not part of this estimate yet.'];
-  if (load.unmappedCurrentSets > 0) {
-    limitations.push(`${plural(load.unmappedCurrentSets, 'logged set', 'logged sets')} in exercises that could not be matched to a muscle group are not in the load comparison.`);
+  const unmappedTotal = load.unmappedCurrentSets + load.unmappedBaselineSets;
+  if (unmappedTotal > 0) {
+    const names = load.unmappedExerciseNames;
+    const shown = names.slice(0, 5).join(', ');
+    const more = names.length > 5 ? ` and ${names.length - 5} more` : '';
+    const parts = [
+      load.unmappedCurrentSets > 0 ? `${plural(load.unmappedCurrentSets, 'set', 'sets')} in the last 7 days` : '',
+      load.unmappedBaselineSets > 0 ? `${plural(load.unmappedBaselineSets, 'set', 'sets')} in the earlier weeks` : ''
+    ].filter(Boolean);
+    limitations.push(
+      `${parts.join(' and ')} in exercises that could not be matched to a muscle group${shown ? ` (${shown}${more})` : ''} are left out of the load comparison. They are unknown, not counted as zero, so the comparison is incomplete.`
+    );
+  }
+  if (load.regionsWithoutBaseline.length > 0) {
+    limitations.push(
+      `No earlier training to compare against for: ${load.regionsWithoutBaseline.map((id) => getRegionLabel(id)).join(', ')}.`
+    );
   }
 
   // Insufficient data: nothing to base an estimate on. Never a positive status.
@@ -233,15 +288,19 @@ export function calculateReadiness(sessions: readonly WorkoutSession[], now: Dat
     });
   }
   if (load.state === 'heavier') {
+    const detail = load.heavierRegionEvidence
+      .map((e) => `${e.label}: ${plural(e.currentSets, 'working set', 'working sets')} in the last 7 days against a usual weekly average of ${Number(e.baselineWeeklyAverage.toFixed(1))}`)
+      .join('; ');
     signals.push({
       id: 'heavier_than_usual_load',
       label: 'Heavier training than usual',
-      detail: `${plural(load.currentSets, 'working set', 'working sets')} in the last 7 days, against a usual weekly average of ${Number((load.baselineWeeklyAverage ?? 0).toFixed(1))}.`
+      detail: `${detail}.`,
+      regions: [...load.heavierRegions]
     });
   }
 
-  const provisional = load.state === 'insufficient_baseline';
-  if (provisional) {
+  const provisional = load.state === 'insufficient_baseline' || load.state === 'incomplete_mapping' || unmappedTotal > 0;
+  if (load.state === 'insufficient_baseline') {
     limitations.push('Not enough earlier training history yet to compare this week with your usual load, so only your recent training days are checked.');
   }
 
@@ -253,7 +312,9 @@ export function calculateReadiness(sessions: readonly WorkoutSession[], now: Dat
       ? `${signals.map((s) => s.detail).join(' ')} Consider a lighter session or a rest day if you feel run down. This is an estimate from your logs, not a measurement of recovery.`
       : status === 'one_thing_to_watch'
         ? `${signals[0].detail} This is an estimate from your logs, not a measurement of recovery.`
-        : 'Your logged training shows no signs of unusually heavy recent work. This is an estimate from your logs, not a measurement of recovery.';
+        : provisional
+          ? 'No strain signals were found in the logged work that could be evaluated, but part of the picture is missing (see limitations), so this is provisional. This is an estimate from your logs, not a measurement of recovery.'
+          : 'Your logged training shows no signs of unusually heavy recent work. This is an estimate from your logs, not a measurement of recovery.';
 
   return {
     status,

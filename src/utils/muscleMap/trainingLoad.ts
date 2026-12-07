@@ -23,7 +23,9 @@ import { dayKeyFromNumber, dayNumber, getSessionDay, localDayKey, type DayPrecis
  * Weight is never required: bodyweight sets recorded with weight 0 count.
  *
  * Insufficient history: days before the user's first completed session are NOT treated as zero-
- * training. A baseline week is "usable" only if the first completed session is on or before that
+ * training. The first session must contain at least one eligible set (a completed session with only
+ * warm-ups, skipped sets or no sets does not establish history). A baseline week is "usable" only if
+ * the first such session is on or before that
  * week's first day. A comparison needs MIN_USABLE_BASELINE_WEEKS usable weeks, i.e. the 7-day
  * current window plus 2 baseline weeks = about three weeks of tracked history. Weeks after the
  * first session with no logged work do count as zero-volume weeks (the comparison is of logged
@@ -106,7 +108,7 @@ export interface MuscleMapSummary {
   currentPeriod: { startDay: string; endDay: string };
   baselinePeriod: { startDay: string; endDay: string };
   history: {
-    /** Day of the first eligible completed session; null when there is none. */
+    /** Day of the first completed session that has at least one eligible set; null when there is none. */
     firstTrackedDay: string | null;
     usableBaselineWeeks: number;
     requiredBaselineWeeks: number;
@@ -236,7 +238,15 @@ export function buildMuscleMapSummary(
       a.index - b.index
   );
 
-  const firstTrackedN = eligible.length ? Math.min(...eligible.map((e) => e.dayN)) : null;
+  // The first tracked day comes only from genuine sessions: a completed session must contain at least one eligible
+  // set (not skipped, not a warm-up). An old completed session with no qualifying work cannot make the history look
+  // longer than it really is. (Mapped or not: the person did train.)
+  const hasEligibleSet = (session: WorkoutSession): boolean =>
+    (Array.isArray(session.exercises) ? session.exercises : []).some(
+      (ex) => !!ex && typeof ex === 'object' && Array.isArray(ex.sets) && ex.sets.some(isEligibleSet)
+    );
+  const genuine = eligible.filter((e) => hasEligibleSet(e.session));
+  const firstTrackedN = genuine.length ? Math.min(...genuine.map((e) => e.dayN)) : null;
 
   // 2. Accumulate eligible sets.
   const acc = Object.fromEntries(MUSCLE_REGION_IDS.map((id) => [id, newAccum()])) as Record<MuscleRegionId, Accum>;

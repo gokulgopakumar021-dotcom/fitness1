@@ -294,6 +294,173 @@ describe.each(ZONES)('calculateReadiness in %s', (zone) => {
   });
 });
 
+// ---- U6-C R1 Correction 1 and 2 ---------------------------------------------------------------------------------
+const exSession = (offset: number, exs: LoggedExercise[], over: Partial<WorkoutSession> = {}): WorkoutSession => {
+  const start = localInstant(day(offset), 10);
+  return {
+    id: `w${tick++}`, dayName: 'Mixed', date: start.toISOString().slice(0, 10), startTime: start.toISOString(), status: 'completed',
+    exercises: exs, ...over
+  };
+};
+const chestEx = (n: number, over: Partial<LoggedSet> = {}) => exercise('Barbell Bench Press', 'Chest', sets(n, over));
+const backEx = (n: number, over: Partial<LoggedSet> = {}) => exercise('Barbell Row', 'Back', sets(n, over));
+const unmappedEx = (n: number, name = 'Burpees') => exercise(name, 'General', sets(n));
+/** Four baseline weeks with chest and back work, `perRegion` sets of each in every week. */
+const regionBaseline = (chestSets: number, backSets: number): WorkoutSession[] =>
+  [-35, -28, -21, -14].map((o) => exSession(o, [chestEx(chestSets), ...(backSets > 0 ? [backEx(backSets)] : [])]));
+
+describe.each(ZONES)('regional load and unmapped work in %s', (zone) => {
+  beforeEach(() => { process.env.TZ = zone; });
+  afterEach(() => { if (ORIGINAL_TZ === undefined) delete process.env.TZ; else process.env.TZ = ORIGINAL_TZ; });
+
+  describe('Correction 1: a heavy region cannot be hidden by lighter training elsewhere', () => {
+    it('chest 4 -> 10 with back 4 -> 0: the all-regions total looks typical (1.25) but chest is flagged', () => {
+      const r = calculateReadiness([...regionBaseline(4, 4), exSession(-3, [chestEx(10)])], NOW());
+      expect(r.load.currentSets).toBe(10);
+      expect(r.load.baselineWeeklyAverage).toBe(8);
+      expect(r.load.ratio).toBe(1.25); // the aggregate on its own would be "typical" (exactly 125%)
+      expect(r.load.state).toBe('heavier');
+      expect(r.load.heavierRegions).toEqual(['chest']);
+      expect(r.load.heavierRegionEvidence).toEqual([
+        { regionId: 'chest', label: 'Chest', currentSets: 10, baselineWeeklyAverage: 4, ratio: 2.5 }
+      ]);
+      expect(r.signals.map((x) => x.id)).toEqual(['heavier_than_usual_load']);
+      expect(r.signals[0].regions).toEqual(['chest']);
+      expect(r.signals[0].detail).toContain('Chest');
+      expect(r.signals[0].detail).toContain('10 working sets');
+      expect(r.status).toBe('one_thing_to_watch');
+    });
+    it('names every affected region when more than one is heavier', () => {
+      const r = calculateReadiness([...regionBaseline(4, 4), exSession(-3, [chestEx(10), backEx(9)])], NOW());
+      expect(r.load.heavierRegions.sort()).toEqual(['back', 'chest']);
+      expect(r.signals[0].regions?.slice().sort()).toEqual(['back', 'chest']);
+      expect(r.signals[0].detail).toContain('Chest');
+      expect(r.signals[0].detail).toContain('Back');
+    });
+    it('uses the existing per-region threshold: exactly 125% in a region is typical, above it is heavier', () => {
+      expect(calculateReadiness([...regionBaseline(4, 4), exSession(-3, [chestEx(5), backEx(4)])], NOW()).load.heavierRegions).toEqual([]);
+      expect(calculateReadiness([...regionBaseline(4, 4), exSession(-3, [chestEx(6), backEx(4)])], NOW()).load.heavierRegions).toEqual(['chest']);
+    });
+    it('a lighter region does not turn a typical region into a signal, and a typical total with no heavy region is not a signal', () => {
+      const r = calculateReadiness([...regionBaseline(4, 4), exSession(-3, [chestEx(4), backEx(4)])], NOW());
+      expect(r.load.state).toBe('typical');
+      expect(r.signals).toEqual([]);
+      expect(r.status).toBe('no_strain_signals');
+    });
+    it('a heavy region plus three consecutive days gives two signals: consider a lighter session', () => {
+      const sessions = [...regionBaseline(4, 4), exSession(-3, [chestEx(10)]), exSession(-2, [chestEx(2)]), exSession(-1, [chestEx(2)])];
+      const r = calculateReadiness(sessions, NOW());
+      expect(r.signals.map((x) => x.id).sort()).toEqual(['consecutive_training_days', 'heavier_than_usual_load']);
+      expect(r.status).toBe('consider_lighter_session');
+    });
+    it('compares set counts only, so kilograms and pounds cannot be mixed in the regional comparison', () => {
+      const lb = (n: number) => exercise('Barbell Bench Press', 'Chest', sets(n, { weight: 225, unit: 'lb' } as Partial<LoggedSet>));
+      const kg = (n: number) => exercise('Barbell Bench Press', 'Chest', sets(n, { weight: 100, unit: 'kg' } as Partial<LoggedSet>));
+      const withUnits = [-35, -28, -21, -14].map((o) => exSession(o, [lb(4)]));
+      const r = calculateReadiness([...withUnits, exSession(-3, [kg(10)])], NOW());
+      expect(r.load.heavierRegions).toEqual(['chest']);
+      expect(r.load.heavierRegionEvidence[0].ratio).toBe(2.5);
+    });
+    it('regions with recent work but no earlier work are listed as having no baseline, not flagged heavier', () => {
+      const r = calculateReadiness([...regionBaseline(4, 0), exSession(-3, [chestEx(4), backEx(9)])], NOW());
+      expect(r.load.regionsWithoutBaseline).toEqual(['back']);
+      expect(r.load.heavierRegions).toEqual([]);
+      expect(r.limitations.join(' ')).toContain('No earlier training to compare against for: Back / Lats');
+    });
+    it('does not claim measured recovery', () => {
+      const r = calculateReadiness([...regionBaseline(4, 4), exSession(-3, [chestEx(10)])], NOW());
+      expect(`${r.label} ${r.explanation} ${r.signals.map((x) => x.detail).join(' ')}`).not.toMatch(/\d+\s*%|fresh|recovered|diagnos|injur|primed/i);
+      expect(r.basis).toBe('estimate_from_logs');
+    });
+  });
+
+  describe('Correction 2: unmapped work is exposed, never guessed or treated as zero', () => {
+    it('current-period unmapped work makes the load result incomplete and provisional, not a confident conclusion', () => {
+      const r = calculateReadiness([...regionBaseline(4, 4), exSession(-3, [chestEx(4), backEx(4), unmappedEx(12, 'Burpees')])], NOW());
+      expect(r.load.state).toBe('incomplete_mapping');
+      expect(r.load.unmappedCurrentSets).toBe(12);
+      expect(r.load.unmappedBaselineSets).toBe(0);
+      expect(r.load.unmappedExerciseNames).toEqual(['Burpees']);
+      expect(r.provisional).toBe(true);
+      expect(r.dataAvailability.load).toBe('incomplete_mapping');
+      expect(r.status).toBe('no_strain_signals');
+      expect(r.explanation).toContain('provisional');
+      expect(r.limitations.join(' ')).toContain('12 sets in the last 7 days');
+      expect(r.limitations.join(' ')).toContain('Burpees');
+      expect(r.limitations.join(' ')).toContain('not counted as zero');
+    });
+    it('baseline-period unmapped work is reported too', () => {
+      const r = calculateReadiness([...regionBaseline(4, 4), exSession(-20, [unmappedEx(6, 'Sled Push')]), exSession(-3, [chestEx(4), backEx(4)])], NOW());
+      expect(r.load.state).toBe('incomplete_mapping');
+      expect(r.load.unmappedBaselineSets).toBe(6);
+      expect(r.load.unmappedCurrentSets).toBe(0);
+      expect(r.load.unmappedExerciseNames).toEqual(['Sled Push']);
+      expect(r.provisional).toBe(true);
+      expect(r.limitations.join(' ')).toContain('6 sets in the earlier weeks');
+      expect(r.limitations.join(' ')).toContain('Sled Push');
+    });
+    it('both periods are reported together, with every distinct name', () => {
+      const r = calculateReadiness([...regionBaseline(4, 4), exSession(-20, [unmappedEx(2, 'Sled Push')]), exSession(-3, [chestEx(4), unmappedEx(3, 'Burpees')])], NOW());
+      expect(r.load.unmappedCurrentSets).toBe(3);
+      expect(r.load.unmappedBaselineSets).toBe(2);
+      expect(r.load.unmappedExerciseNames).toEqual(['Burpees', 'Sled Push']);
+      expect(r.limitations.join(' ')).toMatch(/3 sets in the last 7 days and 2 sets in the earlier weeks/);
+    });
+    it('a week of only unmapped work is not reported as "no recent work" or "lighter"', () => {
+      const r = calculateReadiness([...regionBaseline(4, 4), exSession(-3, [unmappedEx(15)])], NOW());
+      expect(r.load.currentSets).toBe(0);
+      expect(r.load.state).toBe('incomplete_mapping');
+      expect(r.load.state).not.toBe('no_recent_work');
+      expect(r.load.state).not.toBe('lighter');
+      expect(r.provisional).toBe(true);
+    });
+    it('an apparently lighter week is not called lighter when unmapped work was excluded', () => {
+      const r = calculateReadiness([...regionBaseline(4, 4), exSession(-3, [chestEx(1), unmappedEx(8)])], NOW());
+      expect(r.load.state).toBe('incomplete_mapping');
+    });
+    it('a heavier mapped region is still reported (it cannot be caused by excluded work), but the result stays provisional', () => {
+      const r = calculateReadiness([...regionBaseline(4, 4), exSession(-3, [chestEx(10), unmappedEx(5)])], NOW());
+      expect(r.load.state).toBe('heavier');
+      expect(r.signals.map((x) => x.id)).toEqual(['heavier_than_usual_load']);
+      expect(r.provisional).toBe(true);
+      expect(r.limitations.join(' ')).toContain('5 sets in the last 7 days');
+    });
+    it('long name lists are shortened in the limitation text but complete in the data', () => {
+      const names = ['A1', 'B2', 'C3', 'D4', 'E5', 'F6', 'G7'].map((n) => unmappedEx(1, `Zzz ${n}`));
+      const r = calculateReadiness([...regionBaseline(4, 4), exSession(-3, [chestEx(4), backEx(4), ...names])], NOW());
+      expect(r.load.unmappedExerciseNames).toHaveLength(7);
+      expect(r.limitations.join(' ')).toContain('and 2 more');
+    });
+    it('skipped, warm-up and demo unmapped sets are not reported as unmapped work', () => {
+      const warm = exercise('Burpees', 'General', sets(5, { type: 'warmup' }));
+      const skipped = exercise('Burpees', 'General', sets(5, { skipped: true }));
+      const r = calculateReadiness([...regionBaseline(4, 4), exSession(-3, [chestEx(4), backEx(4), warm, skipped]), exSession(-2, [unmappedEx(9)], { isDemo: true })], NOW());
+      expect(r.load.unmappedCurrentSets).toBe(0);
+      expect(r.load.state).toBe('typical');
+      expect(r.provisional).toBe(false);
+    });
+    it('no unmapped work leaves a confident, non-provisional result', () => {
+      const r = calculateReadiness([...regionBaseline(4, 4), exSession(-3, [chestEx(4), backEx(4)])], NOW());
+      expect(r.provisional).toBe(false);
+      expect(r.limitations).toEqual(['Sleep is not part of this estimate yet.']);
+    });
+  });
+
+  describe('Correction 3 reaches readiness: an old empty session cannot make the baseline sufficient', () => {
+    it('an old warm-up-only session plus a recent genuine workout leaves the baseline insufficient', () => {
+      const oldEmpty = exSession(-60, [chestEx(2, { type: 'warmup' })]);
+      const r = calculateReadiness([oldEmpty, exSession(-3, [chestEx(10)])], NOW());
+      expect(r.load.state).toBe('insufficient_baseline');
+      expect(r.signals).toEqual([]);
+      expect(r.provisional).toBe(true);
+    });
+    it('the same workout with a genuine old session has a sufficient baseline', () => {
+      const r = calculateReadiness([exSession(-60, [chestEx(1)]), exSession(-3, [chestEx(10)])], NOW());
+      expect(r.load.state).not.toBe('insufficient_baseline');
+    });
+  });
+});
+
 describe('set and session predicates', () => {
   it('qualifying sets are completed, not skipped and not warm-ups', () => {
     expect(isQualifyingSet(set())).toBe(true);

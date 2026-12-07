@@ -90,7 +90,8 @@ describe.each(ZONES)('recoveryAnalytics U6-C R1 in %s', (zone) => {
     it('does not count a completed session whose sets were all skipped, warm-ups or not done', () => {
       const empty = (o: number) => train(day(o), 0, { exercises: [exercise([...sets(2, { type: 'warmup' }), ...sets(2, { skipped: true }), ...sets(2, { completed: false })])] });
       const r = run([empty(-3), empty(-2), empty(-1)]);
-      expect(r.optimalRestDays.rationale).toContain('0 consecutive training days');
+      expect(r.optimalRestDays.rationale).toContain('No completed workout was found');
+      expect(r.optimalRestDays.todayAdvice).toMatch(/^Not enough recent training data/);
       expect(r.systemicFatigueScore).toBe(20);
     });
   });
@@ -205,6 +206,117 @@ describe.each(ZONES)('recoveryAnalytics U6-C R1 in %s', (zone) => {
       const before = JSON.stringify(input);
       run(input);
       expect(JSON.stringify(input)).toBe(before);
+    });
+  });
+});
+
+// ---- Correction 4 and 5 -----------------------------------------------------------------------------------------
+describe.each(ZONES)('recoveryAnalytics U6-C R1 Correction 4 and 5 in %s', (zone) => {
+  beforeEach(() => { process.env.TZ = zone; vi.useFakeTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+    if (ORIGINAL_TZ === undefined) delete process.env.TZ; else process.env.TZ = ORIGINAL_TZ;
+  });
+  const PRIMED = /primed|fully recovered|ready for|high-intensity|progressive overload/i;
+  const textOf = (r: ReturnType<typeof run>): string => `${r.headline} ${r.optimalRestDays.todayAdvice} ${r.optimalRestDays.rationale}`;
+
+  describe('Correction 4: insufficient history is never described as primed', () => {
+    it('empty history gives an insufficient-data message and keeps the legacy numeric fields', () => {
+      const r = run([]);
+      expect(r.headline).toBe('Not enough data to estimate readiness');
+      expect(r.optimalRestDays.todayAdvice).toMatch(/^Not enough recent training data/);
+      expect(textOf(r)).not.toMatch(PRIMED);
+      expect(r.overallReadiness).toBe(86);
+      expect(r.systemicFatigueLevel).toBe('Low');
+      expect(r.optimalRestDays.isRestRecommendedToday).toBe(false);
+    });
+    it('demo-only history is insufficient for real data', () => {
+      const r = run([train(day(-1), 4, { isDemo: true })]);
+      expect(r.optimalRestDays.todayAdvice).toMatch(/^Not enough recent training data/);
+    });
+    it('a real workout only outside the 28-day window is insufficient', () => {
+      const r = run([train(day(-28))]);
+      expect(r.headline).toBe('Not enough data to estimate readiness');
+      expect(textOf(r)).not.toMatch(PRIMED);
+    });
+    it('a workout inside the 28-day window is not insufficient and the text is neutral, not "primed"', () => {
+      const r = run([train(day(-27))]);
+      expect(r.headline).not.toBe('Not enough data to estimate readiness');
+      expect(textOf(r)).not.toMatch(PRIMED);
+    });
+    it('agrees with the status-based model for the same sessions', () => {
+      const cases: WorkoutSession[][] = [
+        [],
+        [train(day(-1), 4, { isDemo: true })],
+        [train(day(-40))],
+        [train(day(-2))],
+        [train(day(-3)), train(day(-2)), train(day(-1))]
+      ];
+      for (const sessions of cases) {
+        const readiness = calculateReadiness(sessions, localInstant(TODAY, 12));
+        const r = run(sessions);
+        const legacyInsufficient = r.headline === 'Not enough data to estimate readiness';
+        expect(legacyInsufficient).toBe(readiness.status === 'insufficient_data');
+        if (readiness.status !== 'insufficient_data') expect(textOf(r)).not.toMatch(PRIMED);
+      }
+    });
+    it('when the status model has signals, the advice names the same signals instead of saying all is well', () => {
+      // 3 consecutive days ending yesterday: legacy rest rule fires; readiness has the consecutive-days signal.
+      const sessions = [train(day(-3)), train(day(-2)), train(day(-1))];
+      const readiness = calculateReadiness(sessions, localInstant(TODAY, 12));
+      expect(readiness.signals.map((x) => x.id)).toContain('consecutive_training_days');
+      const r = run(sessions);
+      expect(r.optimalRestDays.isRestRecommendedToday).toBe(true);
+      expect(textOf(r)).not.toMatch(PRIMED);
+    });
+    it('a regional heavy week is not described as primed even when the legacy rest rule is silent', () => {
+      const earlier = [-35, -28, -21, -14].map((o) => train(day(o), 4));
+      const heavy = [train(day(-5), 10)];
+      const sessions = [...earlier, ...heavy];
+      const readiness = calculateReadiness(sessions, localInstant(TODAY, 12));
+      expect(readiness.status).toBe('one_thing_to_watch');
+      const r = run(sessions);
+      expect(r.optimalRestDays.isRestRecommendedToday).toBe(false);
+      expect(r.optimalRestDays.todayAdvice).toContain('One thing to watch');
+      expect(r.optimalRestDays.todayAdvice).toContain('Chest');
+      expect(textOf(r)).not.toMatch(PRIMED);
+    });
+    it('demo dataset with demo history gets a neutral demo message, never a readiness claim', () => {
+      const r = run([train(day(-1), 4, { isDemo: true })], 12, profile4, { dataset: 'demo' });
+      expect(textOf(r)).not.toMatch(PRIMED);
+    });
+  });
+
+  describe('Correction 5: exercisesTrained only lists exercises with qualifying work', () => {
+    const chestOf = (r: ReturnType<typeof run>) => r.muscleRecovery.find((m) => m.muscleGroup === 'Chest')!;
+    const session = (exs: LoggedExercise[]): WorkoutSession => train(day(-1), 4, { exercises: exs });
+
+    it('lists an exercise with a qualifying working set', () => {
+      expect(chestOf(run([session([exercise(sets(3), 'Barbell Bench Press')])])).exercisesTrained).toEqual(['Barbell Bench Press']);
+    });
+    it('does not list a warm-up-only exercise', () => {
+      const r = run([session([exercise(sets(3), 'Barbell Bench Press'), exercise(sets(2, { type: 'warmup' }), 'Incline Dumbbell Press')])]);
+      expect(chestOf(r).exercisesTrained).toEqual(['Barbell Bench Press']);
+    });
+    it('does not list a skipped-only exercise', () => {
+      const r = run([session([exercise(sets(3), 'Barbell Bench Press'), exercise(sets(2, { skipped: true }), 'Cable Fly')])]);
+      expect(chestOf(r).exercisesTrained).toEqual(['Barbell Bench Press']);
+    });
+    it('does not list an incomplete-only exercise', () => {
+      const r = run([session([exercise(sets(3), 'Barbell Bench Press'), exercise(sets(2, { completed: false }), 'Machine Chest Press')])]);
+      expect(chestOf(r).exercisesTrained).toEqual(['Barbell Bench Press']);
+    });
+    it('an exercise with only non-qualifying work leaves the muscle untrained: fresh, no last-trained date, no exercises', () => {
+      const r = run([session([exercise([...sets(1, { type: 'warmup' }), ...sets(1, { skipped: true }), ...sets(1, { completed: false })], 'Barbell Bench Press')])]);
+      const c = chestOf(r);
+      expect(c.exercisesTrained).toEqual([]);
+      expect(c.lastTrainedDate).toBeUndefined();
+      expect(c.totalSetsLast7Days).toBe(0);
+    });
+    it('an exercise qualifying in an older session is listed once even if a newer session only warmed up', () => {
+      const newer = train(day(-1), 4, { exercises: [exercise(sets(2, { type: 'warmup' }), 'Cable Fly')] });
+      const older = train(day(-4), 4, { exercises: [exercise(sets(3), 'Cable Fly')] });
+      expect(chestOf(run([newer, older])).exercisesTrained).toEqual(['Cable Fly']);
     });
   });
 });

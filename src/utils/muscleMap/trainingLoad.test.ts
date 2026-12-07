@@ -48,10 +48,15 @@ const mkSession = (dayKey: string, exercises: LoggedExercise[], over: Partial<Wo
 const chest = (offset: number, n: number, over: Partial<WorkoutSession> = {}) =>
   mkSession(day(offset), [mkEx('Barbell Bench Press', 'Chest', n)], over);
 /**
- * A completed session far outside both windows whose only set is a warm-up. It proves the user was
- * tracking since that day (so all four baseline weeks are usable) without adding any counted sets.
+ * A genuine completed session (one working set) far outside both windows. It proves the user was
+ * tracking since that day (so all four baseline weeks are usable) without adding any counted sets,
+ * because it lies before the baseline window. U6-C R1 Correction 3: history is only established by a
+ * session with at least one qualifying set, so this anchor is no longer a warm-up-only session.
  */
 const anchor = (offset = -60) =>
+  mkSession(day(offset), [mkEx('Barbell Bench Press', 'Chest', 1)]);
+/** A completed session far in the past that has NO qualifying set (warm-up only). */
+const emptyAnchor = (offset = -60) =>
   mkSession(day(offset), [mkEx('Barbell Bench Press', 'Chest', 1, { type: 'warmup' })]);
 /** Put `perWeek[w]` chest sets in baseline week w. */
 const baseline = (perWeek: number[]) =>
@@ -363,7 +368,8 @@ describe('dates', () => {
   it('excludes future-dated sessions (clock skew) from every figure', () => {
     const s = run([anchor(), chest(+3, 9)]);
     expect(s.regions.chest.currentPeriodSets).toBe(0);
-    expect(s.regions.chest.lastTrainedDay).toBeNull();
+    // The genuine anchor (-60) is the latest eligible day; the future-dated session never becomes lastTrainedDay.
+    expect(s.regions.chest.lastTrainedDay).toBe(day(-60));
     expect(s.diagnostics.excludedFutureDated).toBe(1);
   });
   it('lastTrainedDay is the latest eligible day for the region, even outside both windows', () => {
@@ -526,5 +532,34 @@ describe('text helpers and wording', () => {
 
   it('carries the required disclaimer verbatim', () => {
     expect(LOAD_DISCLAIMER).toBe('Training load compares your logged workout volume. It does not measure muscle recovery or diagnose injury.');
+  });
+});
+
+describe('U6-C R1 Correction 3: baseline history needs a qualifying session', () => {
+  const variants: Array<[string, () => WorkoutSession]> = [
+    ['warm-up only', () => emptyAnchor()],
+    ['skipped sets only', () => mkSession(day(-60), [mkEx('Barbell Bench Press', 'Chest', 2, { skipped: true })])],
+    ['incomplete sets only', () => mkSession(day(-60), [mkEx('Barbell Bench Press', 'Chest', 2, { completed: false })])],
+    ['no sets at all', () => mkSession(day(-60), [mkEx('Barbell Bench Press', 'Chest', 0)])],
+    ['no exercises', () => mkSession(day(-60), [])]
+  ];
+  it.each(variants)('an old completed session with %s cannot make the baseline sufficient', (_name, make) => {
+    const s = run([make(), chest(-3, 6)]);
+    expect(s.history.firstTrackedDay).toBe(day(-3));
+    expect(s.history.usableBaselineWeeks).toBe(0);
+    expect(s.history.sufficient).toBe(false);
+    expect(s.regions.chest.status).toBe('insufficient_data');
+  });
+  it('a genuine old session still establishes the history', () => {
+    const s = run([anchor(), chest(-3, 6)]);
+    expect(s.history.firstTrackedDay).toBe(day(-60));
+    expect(s.history.sufficient).toBe(true);
+  });
+  it('an unmapped exercise with qualifying sets still establishes history (the person did train)', () => {
+    const s = run([mkSession(day(-60), [mkEx('Burpees', 'General', 3)]), chest(-3, 6)]);
+    expect(s.history.firstTrackedDay).toBe(day(-60));
+  });
+  it('only-empty history has no first tracked day', () => {
+    expect(run([emptyAnchor()]).history.firstTrackedDay).toBeNull();
   });
 });
