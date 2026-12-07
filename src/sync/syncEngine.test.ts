@@ -119,6 +119,43 @@ describe('upload and download', () => {
     expect(ids(mobile.list('plans'))).toEqual(['p-desktop', 'p-mobile']); // desktop -> mobile too
   });
 
+  it('originalStartTime survives a session round-trip (device -> cloud -> second device); sessions without it are unchanged', async () => {
+    const mobile = device(A, 'mobile'); const desktop = device(A, 'desktop');
+    const moved = session('s-moved', '2026-12-06', 'completed', {
+      startTime: '2026-12-06T18:40:00.000Z', originalStartTime: '2026-12-06T18:20:00.000Z'
+    });
+    const plain = session('s-plain', '2026-12-05'); // an older record: no originalStartTime at all
+    mobile.put('sessions', moved); mobile.put('sessions', plain);
+    await mobile.sync();
+
+    const cloud = await rows('workout_sessions');
+    expect(cloud.find((r) => r.id === 's-moved')!.data).toMatchObject({ originalStartTime: '2026-12-06T18:20:00.000Z', startTime: '2026-12-06T18:40:00.000Z' });
+    expect('originalStartTime' in cloud.find((r) => r.id === 's-plain')!.data).toBe(false);
+
+    await desktop.sync();
+    const got = desktop.list('sessions');
+    expect(got.find((x) => x.id === 's-moved')).toEqual(moved);
+    expect(got.find((x) => x.id === 's-plain')).toEqual(plain);
+    expect('originalStartTime' in got.find((x) => x.id === 's-plain')!).toBe(false);
+
+    // Nothing was flagged or churned by the extra field: a further sync changes nothing.
+    const again = await desktop.sync();
+    expect(again).toMatchObject({ ok: true, pending: 0, pushed: 0 });
+  });
+
+  it('originalStartTime also survives the in-progress (active) session path', async () => {
+    const mobile = device(A, 'mobile'); const desktop = device(A, 'desktop');
+    const live = session('live-1', '2026-12-06', 'in_progress', {
+      startTime: '2026-12-06T19:10:00.000Z', originalStartTime: '2026-12-06T18:20:00.000Z'
+    });
+    delete (live as Record<string, unknown>).endTime;
+    mobile.setActive(live);
+    await mobile.sync();
+    expect((await rows('workout_active_sessions'))[0].data).toMatchObject({ originalStartTime: '2026-12-06T18:20:00.000Z' });
+    await desktop.sync();
+    expect(desktop.active()).toEqual(live);
+  });
+
   it('merges per record: existing local history is preserved and never replaced by the cloud collection', async () => {
     const first = device(A, 'first'); first.put('sessions', session('old-1', '2026-10-01')); first.put('sessions', session('old-2', '2026-10-02'));
     await first.sync();

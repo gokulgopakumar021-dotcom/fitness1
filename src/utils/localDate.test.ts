@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   addDays, compareDayKeys, compareSessionsChronologically, dayKeyFromInstant, dayKeyToLocalDate, dayRange, diffDays,
-  formatDayKey, getSessionDay, isValidDayKey, localDayKey, safeAddDays, sessionDayKey, todayKey, weekStartKey
+  formatDayKey, getSessionDay, isValidDayKey, localDayKey, safeAddDays, sessionDayKey, sessionStartInstantMs, todayKey, weekStartKey
 } from './localDate';
 import { completedThisWeek, todayWorkoutStatus, lastDoneByDay } from './homeSummary';
 import { getFilteredCompletedWorkouts, getPreviousComparisonRange, resolveDateRange } from './timelineEngine';
@@ -208,5 +208,25 @@ describe('historical records are preserved', () => {
     const before = JSON.stringify(s);
     expect(sessionDayKey(s)).toBe('2026-10-02'); // viewed in IST; stored value untouched
     expect(JSON.stringify(s)).toBe(before);
+  });
+});
+
+describe('sessions without originalStartTime (backward compatibility)', () => {
+  const base = session('old', '2026-12-06T20:00:00Z', '2026-12-06'); // 01:30 IST on the 7th, no originalStartTime
+  it('resolve exactly as before: the local day of startTime', () => {
+    expect('originalStartTime' in base).toBe(false);
+    expect(sessionDayKey(base)).toBe('2026-12-07');
+    expect(getSessionDay(base)).toEqual({ day: '2026-12-07', precision: 'start-time' });
+  });
+  it('an unusable originalStartTime is ignored rather than trusted', () => {
+    for (const bad of ['', 'garbage', '2026-12-06']) {
+      expect(sessionDayKey({ ...base, originalStartTime: bad })).toBe('2026-12-07');
+    }
+  });
+  it('a usable originalStartTime decides the day and the start instant', () => {
+    const moved = { ...base, startTime: '2026-12-06T19:30:00Z', originalStartTime: '2026-12-06T18:00:00Z' };
+    expect(sessionDayKey(moved)).toBe('2026-12-06');
+    expect(sessionStartInstantMs(moved)).toBe(Date.parse('2026-12-06T18:00:00Z'));
+    expect(sessionStartInstantMs(base)).toBe(Date.parse('2026-12-06T20:00:00Z'));
   });
 });

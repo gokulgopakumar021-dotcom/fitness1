@@ -144,7 +144,9 @@ export interface WorkoutSession {
   /**
    * The instant the workout first started. Written the first time Resume or Reset Timer moves `startTime`, and
    * never changed afterwards, so the session keeps its original calendar day and real start moment. Absent on
-   * sessions that never had their clock moved (then `startTime` is the original). Optional, local-only JSON.
+   * sessions that never had their clock moved (then `startTime` is the original). Optional. It is stored with the
+   * session in local storage and, like every other session field, is carried as-is by the existing session sync
+   * (it travels in the session's JSON) and by backup/restore; no sync or schema code names it.
    */
   originalStartTime?: string;
   endTime?: string; // ISO string
