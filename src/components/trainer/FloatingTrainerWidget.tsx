@@ -5,6 +5,7 @@ import { useBluetoothGadget } from '../../context/BluetoothGadgetContext';
 import { NavTab } from '../layout/Navbar';
 import { Badge, Button, Card } from '../ui';
 import { apiFetch } from '../../lib/apiFetch';
+import { getChatReadiness } from '../../utils/adaptiveCoach/chatReadiness';
 import { BILLING_REQUIRED_MESSAGE, isSubscriptionRequired } from '../../lib/billingGate';
 import { AiNotice } from '../legal/AiNotice';
 import { PremiumMark } from '../billing/PremiumLock';
@@ -52,6 +53,7 @@ export const FloatingTrainerWidget: React.FC<FloatingTrainerWidgetProps> = ({
           userMessage: q,
           profile,
           activeSession,
+          readiness: getChatReadiness(),
           bluetooth: { isConnected, bpm: liveHeartRate }
         })
       });

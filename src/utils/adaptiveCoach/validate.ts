@@ -1,5 +1,6 @@
 import { WorkoutPlan } from '../../types';
 import { inferMuscleGroup } from '../recoveryAnalytics';
+import { parseCoachReadiness } from './coachReadiness';
 import { MAX_ADJUSTMENTS, MIN_SETS_FLOOR, REST_CAP_SECONDS } from './engine';
 import { AdaptiveReview, AiExplanation, CoachingContext, PlanAdjustment } from './types';
 
@@ -26,6 +27,7 @@ export function validateCoachingContext(raw: unknown): ValidationResult {
   if (!c.athlete || typeof c.athlete !== 'object') errors.push('athlete missing');
   if (!c.dataQuality || typeof c.dataQuality.completedSessions !== 'number') errors.push('dataQuality missing');
   if (!c.recovery || typeof c.recovery !== 'object') errors.push('recovery missing');
+  else if (!parseCoachReadiness(c.recovery)) errors.push('recovery invalid');
   if (!c.sleep || typeof c.sleep !== 'object') errors.push('sleep missing');
   if (!c.exerciseHistory || typeof c.exerciseHistory !== 'object') errors.push('exerciseHistory missing');
   if (!c.progression || typeof c.progression !== 'object') errors.push('progression missing');

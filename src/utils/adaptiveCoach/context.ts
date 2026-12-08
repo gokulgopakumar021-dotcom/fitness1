@@ -7,7 +7,9 @@ import {
 } from '../../types';
 import { isDemoRecord } from '../demoRecord';
 import { extractExerciseHistory, generateProgressionRecommendation } from '../progressionEngine';
-import { calculateLocalRecoveryInsights, inferMuscleGroup } from '../recoveryAnalytics';
+import { calculateReadiness } from '../readiness';
+import { inferMuscleGroup } from '../recoveryAnalytics';
+import { toCoachReadiness } from './coachReadiness';
 import { CoachingContext, ExerciseEvidence, ProgressionEvidence } from './types';
 import { compareSessionsChronologically, diffDays, sessionDayKey, todayKey } from '../localDate';
 
@@ -124,24 +126,10 @@ export function buildCoachingContext(inputs: CoachingInputs): CoachingContext {
     }
   }
 
-  // Recovery (existing analytics; only meaningful with completed history)
-  let recovery: CoachingContext['recovery'] = {
-    available: false,
-    overallReadiness: null,
-    fatigueLevel: null,
-    restRecommendedToday: false,
-    fatiguedMuscleGroups: []
-  };
-  if (completed.length > 0) {
-    const r = calculateLocalRecoveryInsights(sessions, profile, plan);
-    recovery = {
-      available: true,
-      overallReadiness: r.overallReadiness,
-      fatigueLevel: r.systemicFatigueLevel,
-      restRecommendedToday: r.optimalRestDays.isRestRecommendedToday,
-      fatiguedMuscleGroups: r.muscleRecovery.filter((m) => m.status === 'fatigued').map((m) => m.muscleGroup)
-    };
-  }
+  // Current readiness: the single U6-C R1 model, evaluated on ALL stored sessions so that R1's own rules (real,
+  // completed, qualifying sets, 28 local days) decide availability. The 42-day `completed` list above is historical
+  // workout context only and never establishes readiness.
+  const recovery: CoachingContext['recovery'] = toCoachReadiness(calculateReadiness(sessions, now));
 
   // Sleep: last 5 days, real (non-demo) logs only
   const recentSleep = inputs.sleepLogs.filter(

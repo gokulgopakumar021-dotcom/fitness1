@@ -1,4 +1,5 @@
 import { EquipmentType, PlannedExercise, TrainingExperience, TrainingPhase, PrimaryGoal } from '../../types';
+import type { CoachReadiness } from './coachReadiness';
 
 /** Minimal, privacy-safe context. Deliberately excludes name, age, body weight, photos and body-scan data. */
 export interface CoachingContext {
@@ -23,13 +24,12 @@ export interface CoachingContext {
   exerciseHistory: Record<string, ExerciseEvidence>;
   /** Output of the existing progression engine, per target-day exercise that has real history. */
   progression: Record<string, ProgressionEvidence>;
-  recovery: {
-    available: boolean;
-    overallReadiness: number | null;
-    fatigueLevel: 'Low' | 'Optimal' | 'Elevated' | 'High' | null;
-    restRecommendedToday: boolean;
-    fatiguedMuscleGroups: string[];
-  };
+  /**
+   * CURRENT readiness: the U6-C R1 result (`calculateReadiness`) projected for Coach. Its `available` flag follows
+   * R1's own rules (real, completed, qualifying sessions in the last 28 local days) and is independent of the
+   * historical workout context below (`dataQuality`, `exerciseHistory`, `progression`), which keeps its 42-day window.
+   */
+  recovery: CoachReadiness;
   sleep: {
     nightsLogged: number; // within the last 5 days
     avgHours: number | null;
@@ -39,6 +39,7 @@ export interface CoachingContext {
   knownExercises: { name: string; muscleGroup: string; equipment: EquipmentType }[];
   loggedEquipment: EquipmentType[];
   dataQuality: {
+    /** Historical workout context (42-day lookback). Says nothing about current readiness: see `recovery.available`. */
     completedSessions: number; // within the lookback window
     lastSessionDate: string | null;
     daysSinceLastSession: number | null;

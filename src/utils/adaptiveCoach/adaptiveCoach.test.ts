@@ -132,11 +132,13 @@ describe('generateAdaptiveReview', () => {
     expect(r.verdict).toBe('follow_plan');
   });
 
+  // U6-C R2 Phase 2: the recovery signal now comes from R1 (three consecutive training days), no longer from the legacy
+  // fatigue fields, so the test builds real R1 evidence instead of overwriting `ctx.recovery` with legacy values.
   it('suggests a lighter session only with multiple independent signals', () => {
-    const sessions = [session('a', 3, 'd2', [logged('Barbell Row', 60, [10])]), session('b', 1, 'd2', [logged('Barbell Row', 60, [10])])];
+    const sessions = [session('a', 2, 'd2', [logged('Barbell Row', 60, [10])]), session('b', 1, 'd2', [logged('Barbell Row', 60, [10])]), session('c', 0, 'd2', [logged('Barbell Row', 60, [10])])];
     const sleepLogs: DailySleepLog[] = [1, 2, 3, 4].map((n) => ({ id: `s${n}`, date: dayAgo(n), hoursSlept: 5, quality: 40 }));
     const ctx = build({ sessions, sleepLogs });
-    ctx.recovery = { ...ctx.recovery, available: true, restRecommendedToday: true, fatigueLevel: 'High', overallReadiness: 40 };
+    expect(ctx.recovery.signals.map((s) => s.id)).toEqual(['consecutive_training_days']);
     const r = generateAdaptiveReview(ctx);
     expect(r.verdict).toBe('lighter_session');
     expect(r.adjustments.length).toBeGreaterThan(0);

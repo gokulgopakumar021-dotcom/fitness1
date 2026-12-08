@@ -3,6 +3,7 @@ import type { ThinkingLevel } from '@google/genai';
 import { createGenAI } from './gemini';
 import { generateAdaptiveReview } from '../utils/adaptiveCoach/engine';
 import { parseAiExplanation, validateCoachingContext } from '../utils/adaptiveCoach/validate';
+import { coachReadinessPromptLines, parseCoachReadiness } from '../utils/adaptiveCoach/coachReadiness';
 import { createBillingEntitlementGate, installBillingWebhook, registerBillingRoutes, type BillingDeps } from './billing/routes';
 import { MemoryRateStore } from './security/rateLimit';
 import { installApiTail, installSecurity, handleRouteError, type SecurityDeps } from './security';
@@ -917,7 +918,7 @@ Format strictly as JSON matching this schema:
 
 // AI Feature 8: AI Fitness Personal Trainer ("Coach Iron")
 app.post('/api/ai-personal-trainer', async (req, res) => {
-  const { messages, userMessage, profile, activeSession, recovery, bluetooth } = req.body;
+  const { messages, userMessage, profile, activeSession, readiness, bluetooth } = req.body;
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
@@ -948,15 +949,15 @@ ACTIVE SESSION CONTEXT:
 ${activeSession ? `Currently working out: ${activeSession.dayName} (${activeSession.exercises?.length || 0} exercises in plan).` : 'Currently in recovery / planning phase.'}
 
 RECOVERY & BIOMETRIC TELEMETRY:
-- Readiness: ${recovery?.overallReadiness ? `${recovery.overallReadiness}%` : 'Normal'}
-- Rest Day Status: ${recovery?.optimalRestDays?.isRestRecommendedToday ? 'Rest Recommended Today' : 'Ready to Train'}
+${coachReadinessPromptLines(parseCoachReadiness(readiness)).join('\n')}
 - Bluetooth Gadget: ${bluetooth?.isConnected ? `Connected: ${bluetooth.deviceName || 'Heart Rate Monitor'} (Live HR: ${bluetooth.bpm || 'N/A'} BPM)` : 'No gadget connected'}
 
 COACHING DIRECTIVES:
 1. Always prioritize correct posture, joint safety, and biomechanical cues (e.g. elbow tuck, midfoot balance, spinal neutrality).
 2. If the user asks about an exercise (e.g. squat, bench, deadlift, row), provide exact anatomical cues and mention they can tap "Preview Form & Posture" in the app for an interactive visual mannequin.
 3. Keep answers concise, actionable, and formatted with clean bullet points.
-4. If they have an elevated heart rate or high fatigue, advise appropriate rest intervals between sets.`;
+4. If they have an elevated heart rate or high fatigue, advise appropriate rest intervals between sets.
+5. Training readiness above is only an estimate from logged workouts. Never tell the athlete they are fully recovered or physiologically ready for high-intensity training because of it, and never invent sleep, HRV, heart rate, soreness, injury or other measurements that are not listed. If readiness is NOT EVALUATED, say you do not have a current estimate.`;
 
     const chatContents: any[] = [];
     if (messages && Array.isArray(messages)) {

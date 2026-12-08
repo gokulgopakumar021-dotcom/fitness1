@@ -1,5 +1,8 @@
 import { PlannedExercise } from '../../types';
 import { inferMuscleGroup } from '../recoveryAnalytics';
+import { resolveRegion } from '../muscleMap/resolveRegion';
+import type { MuscleRegionId } from '../muscleMap/regions';
+import { READINESS_DISCLAIMER, heavierRegionSentence, parseCoachReadiness, provisionalSentence, unavailableCoachReadiness } from './coachReadiness';
 import { AdaptiveReview, CoachingContext, EvidenceItem, PlanAdjustment, ReviewOnlyNote, ReviewVerdict } from './types';
 
 // ---- Tunable, documented thresholds ----
@@ -113,16 +116,18 @@ export function generateAdaptiveReview(ctx: CoachingContext): AdaptiveReview {
   }
 
   // --- Rule 2: lighter session needs >= 2 independent signals (never one bad night / one weak set) ---
+  // Readiness comes only from the U6-C R1 result carried in the context. Legacy fatigue %, `fatigueLevel`,
+  // `restRecommendedToday`, hours-since-muscle-recovery and the old muscle-group fallback are not read.
+  // An unparseable result is treated as "no current readiness", never as recovered.
+  const readiness = parseCoachReadiness(ctx.recovery) ?? unavailableCoachReadiness();
+  const provisionalNote = provisionalSentence(readiness);
+  const withNote = (detail: string): string => [detail, provisionalNote, READINESS_DISCLAIMER].filter(Boolean).join(' ');
   const signals: string[] = [];
   const signalEvidence: string[] = [];
-  if (ctx.recovery.available && (ctx.recovery.restRecommendedToday || ctx.recovery.fatigueLevel === 'High')) {
+  const consecutive = readiness.available ? readiness.signals.find((s) => s.id === 'consecutive_training_days') : undefined;
+  if (consecutive) {
     signals.push('recovery');
-    signalEvidence.push(
-      addEvidence(
-        'Recovery status',
-        `Systemic fatigue is ${ctx.recovery.fatigueLevel ?? 'unknown'}${ctx.recovery.overallReadiness !== null ? ` (readiness ${ctx.recovery.overallReadiness}%)` : ''}${ctx.recovery.restRecommendedToday ? '; the recovery model recommends rest today' : ''}.`
-      )
-    );
+    signalEvidence.push(addEvidence(consecutive.label, withNote(consecutive.detail)));
   }
   if (ctx.sleep.reliable && ctx.sleep.avgHours !== null && ctx.sleep.avgHours < LOW_SLEEP_AVG_HOURS) {
     signals.push('sleep');
@@ -130,20 +135,31 @@ export function generateAdaptiveReview(ctx: CoachingContext): AdaptiveReview {
       addEvidence('Sleep', `Average ${fmt(Math.round(ctx.sleep.avgHours * 10) / 10)} h across ${ctx.sleep.nightsLogged} logged nights in the last 5 days.`)
     );
   }
-  const dayMuscles = new Set(day.exercises.map((e) => inferMuscleGroup(e.name, e.muscleGroup)));
-  const fatiguedHere = ctx.recovery.fatiguedMuscleGroups.filter((m) => dayMuscles.has(m));
+  // Regions this day trains, resolved with the muscle map's resolver. An exercise it cannot place contributes no
+  // region (it is never defaulted to Chest), so unmatched work cannot create or hide a signal.
+  const dayRegions = new Set<MuscleRegionId>();
+  for (const e of day.exercises) {
+    const resolved = resolveRegion(e.name, e.muscleGroup);
+    if (resolved.regionId) dayRegions.add(resolved.regionId);
+  }
+  const heavierHere = readiness.available ? readiness.heavierRegions.filter((h) => dayRegions.has(h.regionId)) : [];
+  const heavierElsewhere = readiness.available ? readiness.heavierRegions.filter((h) => !dayRegions.has(h.regionId)) : [];
   const decliningHere = adjustments.filter((a) => a.kind === 'reduce_sets').length;
-  if (fatiguedHere.length > 0 || decliningHere >= 2) {
+  if (heavierHere.length > 0 || decliningHere >= 2) {
     signals.push('local');
     signalEvidence.push(
       addEvidence(
         'Muscles for this day',
-        fatiguedHere.length > 0
-          ? `Still fatigued from recent training: ${fatiguedHere.join(', ')}.`
+        heavierHere.length > 0
+          ? withNote(`Heavier training than usual for muscles this day trains. ${heavierHere.map(heavierRegionSentence).join('; ')}.`)
           : `${decliningHere} exercises on this day show a multi-session decline.`
       )
     );
   }
+  if (heavierElsewhere.length > 0) {
+    caveats.push(`Heavier-than-usual training was found for ${heavierElsewhere.map((h) => h.label).join(', ')}, which this day does not train, so it was not used to change this session.`);
+  }
+  const usedReadiness = Boolean(consecutive) || heavierHere.length > 0;
 
   let verdict: ReviewVerdict = 'follow_plan';
   if (signals.length >= 2) {
@@ -158,7 +174,7 @@ export function generateAdaptiveReview(ctx: CoachingContext): AdaptiveReview {
         exerciseName: ex.name,
         from: ex.workingSets,
         to: ex.workingSets - 1,
-        reason: `Multiple recovery signals point the same way (${signals.length}), so this accessory loses one set while main lifts stay as planned.`,
+        reason: `Multiple recovery signals point the same way (${signals.length}), so this accessory loses one set while main lifts stay as planned.${usedReadiness && provisionalNote ? ' The readiness estimate behind this is provisional.' : ''}`,
         evidenceIds: signalEvidence
       });
       touched.add(ex.id);
@@ -171,7 +187,11 @@ export function generateAdaptiveReview(ctx: CoachingContext): AdaptiveReview {
   } else if (ctx.sleep.nightsLogged === 0) {
     caveats.push('No recent sleep logs, so sleep was not considered.');
   }
-  if (!ctx.recovery.available) caveats.push('No recovery estimate was available.');
+  if (!readiness.available) {
+    caveats.push(`No current readiness estimate was available (no completed workout with logged working sets in the last 28 days), so readiness was not used. Your earlier workout history is still used for progression.`);
+  } else if (provisionalNote) {
+    caveats.push(provisionalNote);
+  }
 
   // --- Rule 3: grinding (RIR well below target on 2+ recent sessions) with short rest -> +30 s ---
   for (const ex of day.exercises) {

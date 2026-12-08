@@ -262,7 +262,8 @@ export const schemas = {
       userMessage: t(2000),
       profile,
       activeSession: loose({ kind: 'object' }),
-      recovery: loose({ kind: 'object' }),
+      // U6-C R2: compact R1 readiness (see utils/adaptiveCoach/coachReadiness.ts). Bounded here, strictly parsed in the route.
+      readiness: loose({ kind: 'object', maxKeys: 40, maxDepth: 5, maxArray: 20 }),
       bluetooth: loose({ kind: 'object' })
     },
     (b) => (!b.userMessage && !(Array.isArray(b.messages) && b.messages.length) ? ['userMessage: is required'] : [])

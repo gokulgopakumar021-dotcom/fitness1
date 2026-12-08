@@ -25,6 +25,7 @@ import { NavTab } from '../layout/Navbar';
 import { Badge, BrandEmblem, Button, Card } from '../ui';
 import { getFormInsights } from '../../services/workoutMirror/mirrorStorage';
 import { apiFetch } from '../../lib/apiFetch';
+import { getChatReadiness } from '../../utils/adaptiveCoach/chatReadiness';
 import { BILLING_REQUIRED_MESSAGE, isSubscriptionRequired } from '../../lib/billingGate';
 import { AiNotice } from '../legal/AiNotice';
 
@@ -140,6 +141,7 @@ What would you like help with today?`,
           userMessage: text,
           profile,
           activeSession,
+          readiness: getChatReadiness(),
           bluetooth: { isConnected, bpm: liveHeartRate },
           mirrorInsights: getFormInsights()
         })
