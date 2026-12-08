@@ -441,6 +441,7 @@ export const DashboardView: React.FC<DashboardProps> = ({
 
       {/* RECOVERY INSIGHTS */}
       <AiRecoveryInsightsPanel
+        isDemoMode={isDemoMode}
         profile={profile}
         recentSessions={recentSessions}
         activePlan={activePlan}

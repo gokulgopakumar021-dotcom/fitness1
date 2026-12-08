@@ -833,7 +833,7 @@ RECENT COMPLETED WORKOUT SESSIONS (most recent first):
 ${(sessions || []).slice(0, 10).map((s: any, idx: number) => {
   const exSummary = (s.exercises || []).map((e: any) => {
     const completedSets = (e.sets || []).filter((st: any) => st.completed);
-    return `${e.name} (${e.muscleGroup || 'General'}): ${completedSets.length} sets [${completedSets.map((st: any) => `${st.weight}kg x ${st.reps}r @ RIR ${st.rir ?? 'N/A'}`).join(', ')}]`;
+    return `${e.name} (${e.muscleGroup || 'General'}): ${completedSets.length} sets [${completedSets.map((st: any) => `weight ${st.weight} (unit not recorded) x ${st.reps}r @ RIR ${st.rir ?? 'N/A'}`).join(', ')}]`;
   }).join('; ');
   return `Session ${idx + 1} (${s.date} - ${s.dayName}): ${exSummary}`;
 }).join('\n\n')}
