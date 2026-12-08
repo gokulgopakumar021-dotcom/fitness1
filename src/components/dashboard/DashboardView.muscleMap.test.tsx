@@ -89,7 +89,7 @@ const bannerText = () => container.querySelector('[data-testid="history-banner"]
 const panelText = () => container.querySelector('[data-testid="muscle-detail-panel"]')!.textContent!;
 const buttonByText = (t: string) => [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === t);
 const aiPanelCard = () => {
-  const h2 = [...container.querySelectorAll('h2')].find((h) => h.textContent?.includes('Muscle Recovery'));
+  const h2 = [...container.querySelectorAll('h2')].find((h) => h.textContent?.includes('Training Load'));
   return h2?.closest('.reshape-card') ?? null;
 };
 
@@ -131,7 +131,7 @@ describe('placement', () => {
   it('mounts exactly one map and leaves the AI panel in place', async () => {
     await mount();
     expect(container.querySelectorAll('[data-testid="muscle-map-section"]')).toHaveLength(1);
-    expect(aiPanelCard()!.textContent).toContain('analyzing 0 logged sessions');
+    expect(aiPanelCard()!.textContent).toContain('Qualifying workouts in the last 28 days: 0');
   });
 });
 
@@ -177,7 +177,7 @@ describe('updates', () => {
   it('after "Load demo data" is clicked FROM the dashboard, the map switches to demo data without a remount', async () => {
     await mount();
     expect(bannerText()).toContain('No completed workouts logged yet.');
-    expect(aiPanelCard()!.textContent).toContain('analyzing 0 logged sessions');
+    expect(aiPanelCard()!.textContent).toContain('Qualifying workouts in the last 28 days: 0');
 
     const load = buttonByText('Load demo data');
     expect(load, 'the demo prompt is shown with an empty history').toBeTruthy();
@@ -192,7 +192,7 @@ describe('updates', () => {
     await click(regionBtn('chest'));
     expect(panelText()).toContain('Last trained');
     // The same refreshed sessions also reach the existing AI panel (it only recomputes local insights from them).
-    expect(aiPanelCard()!.textContent).toContain('analyzing 3 logged sessions');
+    expect(aiPanelCard()!.textContent).toContain('Demonstration view.');
   });
 
   it('starting in demo mode with demo data already stored shows it immediately', async () => {

@@ -157,31 +157,8 @@ export const aiOutputSchemas = {
   }),
 
   recoveryInsights: object({
-    systemicFatigueScore: n(0, 100, true),
-    systemicFatigueLevel: oneOf(['Low', 'Optimal', 'Elevated', 'High'] as const, { required: true }),
-    overallReadiness: n(0, 100),
-    headline: t(300),
-    muscleRecovery: objectList(
-      {
-        muscleGroup: t(60, true),
-        recoveryPercentage: n(0, 100, true),
-        status: oneOf(['fresh', 'recovering', 'fatigued'] as const, { required: true }),
-        hoursSinceLastTrained: n(0, 100_000),
-        totalSetsLast7Days: n(0, 1_000),
-        recoveryTrend: oneOf(['improving', 'stable', 'needs_rest'] as const),
-        recoveryHoursRemaining: n(0, 1_000),
-        exercisesTrained: strings(100, 30)
-      },
-      20
-    ),
-    optimalRestDays: optObject({
-      recommendedRestDays: strings(20, 7),
-      isRestRecommendedToday: bool,
-      todayAdvice: t(500),
-      rationale: t(500)
-    }),
-    suggestedNextWorkout: optObject({ splitDay: t(80), reasoning: t(500) }),
-    recoveryTips: strings(300, 10)
+    explanation: t(400),
+    suggestions: list(t(240, true), { max: 3, required: true })
   }),
 
   warmupGenerator: object({

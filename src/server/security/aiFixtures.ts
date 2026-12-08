@@ -31,14 +31,8 @@ export const aiFixtures = {
   },
   nutritionCoach: { dailyCalories: 2800, proteinGrams: 170, carbGrams: 330, fatGrams: 80, proteinPerKg: 2.1, tdeeEstimate: 2600, strategyRationale: 'Lean surplus' },
   recoveryInsights: {
-    systemicFatigueScore: 40,
-    systemicFatigueLevel: 'Optimal',
-    overallReadiness: 70,
-    headline: 'Ready to train',
-    muscleRecovery: [{ muscleGroup: 'Chest', recoveryPercentage: 80, status: 'fresh', hoursSinceLastTrained: 72, totalSetsLast7Days: 9, recoveryTrend: 'improving', recoveryHoursRemaining: 0, exercisesTrained: ['Bench Press'] }],
-    optimalRestDays: { recommendedRestDays: ['Sunday'], isRestRecommendedToday: false, todayAdvice: 'Train', rationale: 'Recovered' },
-    suggestedNextWorkout: { splitDay: 'Push', reasoning: 'Fresh chest' },
-    recoveryTips: ['Sleep 8h']
+    explanation: 'You trained yesterday.',
+    suggestions: ['Keep a regular sleep schedule.']
   },
   warmupGenerator: {
     routineName: 'Push warm-up',

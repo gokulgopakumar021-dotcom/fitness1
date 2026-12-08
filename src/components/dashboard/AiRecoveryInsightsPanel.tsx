@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AlertCircle, ChevronRight, RefreshCw, Sparkles } from 'lucide-react';
 import { UserProfile, WorkoutPlan, WorkoutSession } from '../../types';
 import { calculateReadiness } from '../../utils/readiness';
-import { localTips, parseAiTips, selectRecentSessions } from '../../utils/dashboardRecovery';
+import { buildRecoveryRequest, localTips, parseAiSupplement, selectRecentSessions } from '../../utils/dashboardRecovery';
 import { NavTab } from '../layout/Navbar';
 import { apiFetch } from '../../lib/apiFetch';
 import { logClientWarn } from '../../lib/clientLog';
@@ -41,7 +41,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
   onNavigate,
   isDemoMode = false
 }) => {
-  const [aiTips, setAiTips] = useState<string[]>([]);
+  const [ai, setAi] = useState(parseAiSupplement(null));
   const [isLoading, setIsLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const { guard } = usePremiumGate();
@@ -49,12 +49,13 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
 
   // R1 is the only source of status and explanation. AI output is held separately and never merged into it.
   const readiness = calculateReadiness(recentSessions);
-  const aiSessions = useMemo(() => selectRecentSessions(recentSessions), [recentSessions]);
+  const aiSessions = useMemo(() => selectRecentSessions(recentSessions, new Date(), Infinity), [recentSessions]);
+  const hasHistory = !isDemoMode && readiness.status !== 'insufficient_data' && aiSessions.length > 0;
 
   // New data or a mode switch drops earlier AI output, including a reply still in flight.
   useEffect(() => {
     requestId.current += 1;
-    setAiTips([]);
+    setAi(parseAiSupplement(null));
     setAiError(null);
     setIsLoading(false);
   }, [recentSessions, isDemoMode]);
@@ -63,17 +64,17 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
     const id = ++requestId.current;
     setIsLoading(true);
     setAiError(null);
-    setAiTips([]);
+    setAi(parseAiSupplement(null));
     try {
       const response = await apiFetch('/api/ai-recovery-insights', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessions: aiSessions, profile, activePlan })
+        body: JSON.stringify(buildRecoveryRequest(readiness, aiSessions.slice(0, 10), profile, activePlan))
       });
-      const tips = parseAiTips(await response.json());
+      const result = parseAiSupplement(await response.json());
       if (id !== requestId.current) return;
-      setAiTips(tips);
-      if (!tips.length) setAiError('No AI suggestions are available right now. Your training estimate is unchanged.');
+      setAi(result);
+      if (!result.explanation && !result.suggestions.length) setAiError('No AI suggestions are available right now. Your training estimate is unchanged.');
     } catch (err) {
       logClientWarn('ai recovery insights failed, using local model', err);
       if (id === requestId.current) setAiError('AI suggestions are unavailable. Your training estimate is unchanged.');
@@ -91,12 +92,13 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-line">
         <h2 className="text-base sm:text-lg font-nrc font-bold text-white tracking-tight flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-accent" />
-          Muscle Recovery &amp; Rest Insights
+          Training Load &amp; Recovery
         </h2>
         {!isDemoMode && (
           <button
+            title={hasHistory ? undefined : 'Log a workout to get personalised suggestions'}
             onClick={guard(runAi, 'recovery-insights')}
-            disabled={isLoading}
+            disabled={isLoading || !hasHistory}
             className="touch-press px-5 py-2.5 bg-canvas hover:bg-surface-2 text-accent border border-accent/40 font-mono font-bold text-xs rounded-xl flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -106,7 +108,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
         )}
       </div>
 
-      <p className="text-xs text-zinc-400">Training estimate from your logs, analyzing {recentSessions.length} logged sessions.</p>
+      <p className="text-xs text-zinc-400">{isDemoMode ? 'Demonstration view.' : `Qualifying workouts in the last 28 days: ${aiSessions.length}.`}</p>
 
       <AiNotice kind="recovery" />
 
@@ -125,14 +127,15 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
         )}
       </div>
 
-      {!isDemoMode && <TipList title="Suggestions" tips={localTips(readiness)} />}
+      {!isDemoMode && <TipList title={hasHistory ? 'Suggestions' : 'General guidance (not personalised)'} tips={localTips(readiness)} />}
       {aiError && (
         <div className="p-3 border border-amber-500/30 rounded-2xl flex items-center gap-2 text-xs text-amber-300">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{aiError}</span>
         </div>
       )}
-      {!isDemoMode && aiTips.length > 0 && <TipList title="AI suggestions (optional, not measurements)" tips={aiTips} />}
+      {hasHistory && ai.explanation && <p className="text-xs text-zinc-300">AI note: {ai.explanation}</p>}
+      {hasHistory && ai.suggestions.length > 0 && <TipList title="AI suggestions (optional, not measurements)" tips={ai.suggestions} />}
 
       <button onClick={() => onNavigate('workouts')} className="touch-press text-xs font-mono text-accent flex items-center gap-1">
         Go to workouts <ChevronRight className="w-3.5 h-3.5" />

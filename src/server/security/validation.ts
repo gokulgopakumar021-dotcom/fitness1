@@ -255,7 +255,13 @@ export const schemas = {
   workoutInsights: object({ session: loose({ kind: 'object', required: true }), profile }),
   planOverloadTuning: object({ plan: loose({ kind: 'object', required: true }), profile, historySummary: loose({ maxString: 5000 }) }),
   nutritionCoach: object({ profile: loose({ kind: 'object', required: true }), recentWeightTrend: loose({ maxArray: 400 }) }),
-  recoveryInsights: object({ sessions: loose({ kind: 'array', maxArray: 1000 }), profile, activePlan: loose({ kind: 'object' }) }),
+  recoveryInsights: object({
+    readiness: loose({ kind: 'object', maxKeys: 40, maxDepth: 5, maxArray: 20 }),
+    sessions: loose({ kind: 'array', maxArray: 10 }),
+    goal: t(100),
+    experience: t(50),
+    planDays: list(t(80), { max: 14 })
+  }),
   personalTrainer: object(
     {
       messages: list(object({ role: t(20), text: t(8000, { required: true, truncate: true }) }), { max: 40, keepLast: true }),

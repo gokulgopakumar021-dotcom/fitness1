@@ -114,7 +114,7 @@ const nextDay = () => container.querySelector<HTMLButtonElement>('button[aria-la
 const buttonByText = (t: string) => [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === t);
 const rerender = () => click(byTestId('harness-rerender')!);
 const calendarCard = () => [...container.querySelectorAll('h2')].find((h) => h.textContent?.includes('Gym Consistency Streak'))?.closest('.reshape-card') ?? null;
-const aiPanelCard = () => [...container.querySelectorAll('h2')].find((h) => h.textContent?.includes('Muscle Recovery'))?.closest('.reshape-card') ?? null;
+const aiPanelCard = () => [...container.querySelectorAll('h2')].find((h) => h.textContent?.includes('Training Load'))?.closest('.reshape-card') ?? null;
 const snapshot = () => {
   const keys = Object.keys(localStorage).sort();
   return { keys, values: keys.map((k) => localStorage.getItem(k)) };
@@ -272,7 +272,7 @@ describe('session statuses the existing dashboard filters out', () => {
     await mount();
 
     // Existing behaviour, untouched: nothing is "completed".
-    expect(aiPanelCard()!.textContent).toContain('analyzing 0 logged sessions');
+    expect(aiPanelCard()!.textContent).toContain('Qualifying workouts in the last 28 days: 0');
     expect(byTestId('history-banner')!.textContent).toContain('No completed workouts logged yet.');
 
     // Scorecard, today: the in-progress session is recognised and not scored.

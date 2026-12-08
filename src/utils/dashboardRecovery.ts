@@ -1,7 +1,8 @@
-import { WorkoutSession } from '../types';
+import { UserProfile, WorkoutPlan, WorkoutSession } from '../types';
+import { toCoachReadiness } from './adaptiveCoach/coachReadiness';
 import { addDays, compareSessionsChronologically, sessionDayKey, todayKey } from './localDate';
 import { isDemoRecord } from './demoRecord';
-import { RECENT_HISTORY_DAYS, ReadinessResult, sessionHasQualifyingSet } from './readiness';
+import { RECENT_HISTORY_DAYS, ReadinessResult, isQualifyingSet, sessionHasQualifyingSet } from './readiness';
 
 /** Real, completed, qualifying sessions from the R1 window, newest first, whatever the storage order. */
 export function selectRecentSessions(sessions: readonly WorkoutSession[], now: Date = new Date(), max = 10): WorkoutSession[] {
@@ -20,15 +21,32 @@ export function selectRecentSessions(sessions: readonly WorkoutSession[], now: D
 // A safety net for wording we never show. Not a guarantee: the server prompt still needs its own rewrite.
 const UNSUPPORTED = /\d\s*%|\bCNS\b|nervous system|\bHRV\b|heart rate|DOMS|regenerat|fully (recovered|primed)|protein synthesis|hormon|myofibril|microtrauma|overtrain|ready to train|readiness/i;
 
-/** Only short tip strings are ever taken from the AI response. Every other field is ignored. */
-export function parseAiTips(response: unknown): string[] {
-  const tips = (response as { recovery?: { recoveryTips?: unknown } } | null)?.recovery?.recoveryTips;
-  if (!Array.isArray(tips)) return [];
-  return tips
-    .filter((t): t is string => typeof t === 'string')
-    .map((t) => t.trim())
-    .filter((t) => t.length > 0 && t.length <= 240 && !UNSUPPORTED.test(t))
-    .slice(0, 3);
+/** Only `explanation` and `suggestions` are read. Everything else in the response is ignored. */
+export function parseAiSupplement(response: unknown): { explanation: string; suggestions: string[] } {
+  const r = response as { insights?: { explanation?: unknown; suggestions?: unknown } } | null;
+  const safe = (t: unknown, max: number): t is string => typeof t === 'string' && t.trim().length > 0 && t.length <= max && !UNSUPPORTED.test(t);
+  const list = r?.insights?.suggestions;
+  return {
+    explanation: safe(r?.insights?.explanation, 400) ? (r!.insights!.explanation as string) : '',
+    suggestions: Array.isArray(list) ? list.filter((t): t is string => safe(t, 240)).slice(0, 3) : []
+  };
+}
+
+/** Allow-listed request body. No profile or plan objects, names, notes or body measurements. */
+export function buildRecoveryRequest(readiness: ReadinessResult, sessions: readonly WorkoutSession[], profile: UserProfile, plan: WorkoutPlan | null) {
+  return {
+    readiness: { ...toCoachReadiness(readiness), explanation: '', limitations: [] },
+    sessions: sessions.map((s) => ({
+      date: sessionDayKey(s),
+      exercises: s.exercises.map((e) => ({
+        name: e.name,
+        sets: e.sets.filter(isQualifyingSet).map((x) => ({ weight: x.weight, reps: x.reps }))
+      })).filter((e) => e.sets.length > 0)
+    })),
+    goal: profile.primaryGoal,
+    experience: profile.trainingExperience,
+    planDays: (plan?.days ?? []).slice(0, 14).map((d) => d.dayName)
+  };
 }
 
 /** General guidance, plus suggestions only for signals R1 actually found. */

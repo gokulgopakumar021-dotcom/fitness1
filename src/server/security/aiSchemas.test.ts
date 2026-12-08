@@ -39,7 +39,7 @@ const CASES: Record<AiOutputRoute, { missing: string; wrongType: [string, unknow
   workoutInsights: { missing: 'headline', wrongType: ['headline', { a: 1 }] },
   planOverloadTuning: { missing: 'exerciseCalibrations', wrongType: ['recommendedPhase', 'bogus'], excessive: ['exerciseCalibrations[0].recommendedWorkingSets', 500] },
   nutritionCoach: { missing: 'dailyCalories', wrongType: ['dailyCalories', 'lots'], excessive: ['proteinGrams', 1e6] },
-  recoveryInsights: { missing: 'systemicFatigueLevel', wrongType: ['muscleRecovery', 'x'], excessive: ['muscleRecovery[0].recoveryPercentage', 900] },
+  recoveryInsights: { missing: 'suggestions', wrongType: ['suggestions', 'x'], excessive: ['suggestions', ['a', 'b', 'c', 'd']] },
   warmupGenerator: { missing: 'phases', wrongType: ['phases', []], excessive: ['phases[0].durationSeconds', 99_999] },
   physiqueBlueprint: { missing: 'nutritionPlan', wrongType: ['workoutPlan.days', 'x'], excessive: ['nutritionPlan.calorieTarget', 1e7] }
 };
@@ -138,17 +138,15 @@ describe('AI output schemas: nested structures and bounds', () => {
 
   it('keeps absent optional fields absent (no [] / "" defaults that would defeat client `x || fallback`)', () => {
     const f = fixture('recoveryInsights');
-    delete f.recoveryTips;
-    delete f.optimalRestDays;
+    delete f.explanation;
     const r = aiOutputSchemas.recoveryInsights(f, 'output');
     expect(r.ok).toBe(true);
     const v = (r.ok ? r.value : {}) as any;
-    expect('recoveryTips' in v).toBe(false);
-    expect('optimalRestDays' in v).toBe(false);
+    expect('explanation' in v).toBe(false);
   });
 
   it('rejects an enum value outside the contract', () => {
-    expect(ok('recoveryInsights', mutate(fixture('recoveryInsights'), 'muscleRecovery[0].status', 'set', 'Fresh!'))).toBe(false);
+
     expect(ok('warmupGenerator', mutate(fixture('warmupGenerator'), 'phases[0].phase', 'set', 'Sprint'))).toBe(false);
   });
 
@@ -213,7 +211,7 @@ const ROUTE_HTTP: Record<AiOutputRoute, { path: string; body: unknown; key: stri
   workoutInsights: { path: '/ai-workout-insights', body: { session: { dayName: 'Push', date: '2026-10-01', exercises: [] }, profile: { name: 'A' } }, key: 'insights' },
   planOverloadTuning: { path: '/ai-plan-overload-tuning', body: { plan: { name: 'PPL', trainingSplit: 'PPL', days: [] }, profile: { preferredUnit: 'kg' }, historySummary: 'x' }, key: 'calibrations' },
   nutritionCoach: { path: '/ai-nutrition-coach', body: { profile: { age: 30, heightCm: 180 }, recentWeightTrend: [80, 79.5] }, key: 'plan' },
-  recoveryInsights: { path: '/ai-recovery-insights', body: { sessions: [], profile: { name: 'A' }, activePlan: { name: 'PPL' } }, key: 'recovery' },
+  recoveryInsights: { path: '/ai-recovery-insights', body: { readiness: { available: true, status: 'no_strain_signals', label: '', provisional: false, signals: [], consecutiveTrainingDays: 1, consecutiveEndsToday: true, heavierRegions: [], regionsWithoutBaseline: [], unmappedSets: 0, baselineInsufficient: false, explanation: '', limitations: [], basis: 'estimate_from_logs' }, sessions: [{ date: '2026-12-07', exercises: [{ name: 'Bench Press', sets: [{ weight: 60, reps: 8 }] }] }] }, key: 'insights' },
   warmupGenerator: { path: '/ai-warmup-generator', body: { muscleGroups: ['Chest'], exercises: ['Bench Press'], workoutName: 'Push', intensity: 'moderate' }, key: 'routine' },
   physiqueBlueprint: { path: '/ai-physique-analysis', body: { dreamPhysique: { archetype: 'v_taper', title: 'x' }, currentProfile: { name: 'A' } }, key: 'blueprint' }
 };

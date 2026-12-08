@@ -22,7 +22,7 @@ export const VALID: Record<string, unknown> = {
   'POST /ai-workout-insights': { session: { dayName: 'Push', date: '2026-10-01', exercises: [] }, profile: { name: 'A' } },
   'POST /ai-plan-overload-tuning': { plan: { name: 'PPL', trainingSplit: 'PPL', days: [] }, profile: { preferredUnit: 'kg' }, historySummary: 'Completed sessions logged: 3.' },
   'POST /ai-nutrition-coach': { profile: { age: 30, heightCm: 180 }, recentWeightTrend: [80, 79.5] },
-  'POST /ai-recovery-insights': { sessions: [], profile: { name: 'A' }, activePlan: { name: 'PPL' } },
+  'POST /ai-recovery-insights': { readiness: { available: true, status: 'no_strain_signals', label: '', provisional: false, signals: [], consecutiveTrainingDays: 1, consecutiveEndsToday: true, heavierRegions: [], regionsWithoutBaseline: [], unmappedSets: 0, baselineInsufficient: false, explanation: '', limitations: [], basis: 'estimate_from_logs' }, sessions: [{ date: '2026-12-07', exercises: [{ name: 'Bench Press', sets: [{ weight: 60, reps: 8 }] }] }] },
   'POST /ai-personal-trainer': { messages: [{ role: 'user', text: 'hi' }, { role: 'model', text: 'hello' }], userMessage: 'how deep should I squat?', profile: { name: 'A' }, activeSession: null, bluetooth: { isConnected: false }, mirrorInsights: [] },
   'POST /adaptive-coach/explain': { context: realContext },
   'POST /ai-form-analyzer': { exerciseName: 'Squat', userQuestion: 'knees?', experience: 'Beginner', goal: 'Strength' },

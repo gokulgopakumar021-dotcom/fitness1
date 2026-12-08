@@ -801,118 +801,43 @@ Format strictly as JSON:
 
 // AI Feature 7: Muscle Recovery Trends & Optimal Rest Days Analyzer
 app.post('/api/ai-recovery-insights', async (req, res) => {
-  const { sessions, profile, activePlan } = req.body;
+  const { readiness, sessions, goal, experience, planDays } = req.body;
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
-    return res.status(503).json({
-      success: false,
-      error: 'AI features are not configured on this server.'
-    });
+    return res.status(503).json({ success: false, error: 'AI features are not configured on this server.' });
+  }
+
+  // R1 is computed on the device. Only a strictly parsed copy with real evidence reaches the model.
+  const evidence = parseCoachReadiness(readiness);
+  if (!evidence?.available || !Array.isArray(sessions) || sessions.length === 0) {
+    return res.status(400).json({ success: false, error: 'Not enough training history for personalised suggestions.' });
   }
 
   try {
     const ai = createGenAI({ apiKey });
+    const log = sessions.map((s: any) => `${ui(s?.date)}: ` + (Array.isArray(s?.exercises) ? s.exercises : []).slice(0, 20).map((e: any) =>
+      `${ui(e?.name)} [${(Array.isArray(e?.sets) ? e.sets : []).slice(0, 12).map((x: any) => `weight ${Number(x?.weight) || 0} (unit not recorded) x ${Number(x?.reps) || 0} reps`).join(', ')}]`
+    ).join('; ')).join('\n');
     const prompt = `${UNTRUSTED_NOTICE}
-You are an elite sports scientist and muscle recovery biomechanist.
-Analyze this athlete's recent workout session logs, training split, and biometrics to identify muscle recovery trends, assess cumulative fatigue, and suggest optimal rest days.
+You are a fitness coach giving supplementary recovery suggestions. The training estimate below is final: do not recalculate, restate or replace it.
+${coachReadinessPromptLines(evidence).join('\n')}
+Goal: ${ui(goal || 'not given')}. Experience: ${ui(experience || 'not given')}. Plan days: ${ui((planDays || []).join('; ') || 'not given')}.
+Logged sessions, newest first:
+${log}
 
-ATHLETE PROFILE:
-- Name: ${ui(profile?.name || 'Athlete')}
-- Goal: ${ui(profile?.primaryGoal || 'Muscle Gain')}
-- Experience: ${ui(profile?.trainingExperience || 'Intermediate')}
-- Target Frequency: ${ui(profile?.trainingDaysPerWeek || 4)} days/week
-- Training Phase: ${ui(profile?.trainingPhase || 'Hypertrophy')}
-
-ACTIVE WORKOUT PLAN:
-- Plan Name: ${ui(activePlan?.name || 'Default Routine')}
-- Split: ${ui(activePlan?.trainingSplit || 'Push Pull Legs')}
-- Days in Plan: ${(activePlan?.days || []).map((d: any) => d.dayName).join('; ')}
-
-RECENT COMPLETED WORKOUT SESSIONS (most recent first):
-${(sessions || []).slice(0, 10).map((s: any, idx: number) => {
-  const exSummary = (s.exercises || []).map((e: any) => {
-    const completedSets = (e.sets || []).filter((st: any) => st.completed);
-    return `${e.name} (${e.muscleGroup || 'General'}): ${completedSets.length} sets [${completedSets.map((st: any) => `weight ${st.weight} (unit not recorded) x ${st.reps}r @ RIR ${st.rir ?? 'N/A'}`).join(', ')}]`;
-  }).join('; ');
-  return `Session ${idx + 1} (${s.date} - ${s.dayName}): ${exSummary}`;
-}).join('\n\n')}
-
-TODAY'S DATE: ${new Date().toISOString().split('T')[0]}
-
-TASK:
-1. Muscle Recovery Trends: Analyze each key muscle group: "Chest", "Back / Lats", "Quads", "Hamstrings & Glutes", "Shoulders", "Arms (Biceps & Triceps)", "Core & Lower Back".
-   - recoveryPercentage: 0 to 100 (100 = 100% recovered and fresh, 45-84 = recovering, <45 = fatigued / high DOMS/muscle damage).
-   - status: "fresh" (recovery >= 85), "recovering" (45-84), or "fatigued" (< 45).
-   - hoursSinceLastTrained: approximate hours or null if not trained recently.
-   - totalSetsLast7Days: estimated working sets logged for this group in last 7 days.
-   - recoveryTrend: "improving" | "stable" | "needs_rest".
-   - recoveryHoursRemaining: estimated hours until 100% recovered (0 if fresh).
-   - exercisesTrained: array of exercise names recently performed for this muscle group.
-2. Systemic Fatigue:
-   - systemicFatigueScore: 0 to 100 (where 0 is completely rested, 100 is severe overtraining).
-   - systemicFatigueLevel: "Low" | "Optimal" | "Elevated" | "High".
-   - overallReadiness: 0 to 100%.
-   - headline: Punchy 1-sentence recovery readiness verdict.
-3. Optimal Rest Days:
-   - recommendedRestDays: array of 1-3 suggested rest days (e.g. ["Thursday", "Sunday"]).
-   - isRestRecommendedToday: boolean (true if athlete should take a rest day today, false if ready to train).
-   - todayAdvice: clear instruction for today (e.g. "Optimal rest day — focus on hydration, light mobility, and 180g protein" or "Fully primed for Upper Body Push session today").
-   - rationale: detailed scientific explanation for why these rest days optimize muscle protein synthesis, CNS recovery, and avoid overuse.
-4. Suggested Next Workout:
-   - splitDay: which day from the active plan or split is best to hit next given current muscle recovery status.
-   - reasoning: explanation why this split day fits the current muscle readiness.
-5. Recovery Tips: 3 actionable evidence-based recovery cues.
-
-Format strictly as JSON matching this schema:
-{
-  "systemicFatigueScore": number,
-  "systemicFatigueLevel": "Low" | "Optimal" | "Elevated" | "High",
-  "overallReadiness": number,
-  "headline": "string",
-  "muscleRecovery": [
-    {
-      "muscleGroup": "string",
-      "recoveryPercentage": number,
-      "status": "fresh" | "recovering" | "fatigued",
-      "hoursSinceLastTrained": number,
-      "totalSetsLast7Days": number,
-      "recoveryTrend": "improving" | "stable" | "needs_rest",
-      "recoveryHoursRemaining": number,
-      "exercisesTrained": ["string"]
-    }
-  ],
-  "optimalRestDays": {
-    "recommendedRestDays": ["string"],
-    "isRestRecommendedToday": boolean,
-    "todayAdvice": "string",
-    "rationale": "string"
-  },
-  "suggestedNextWorkout": {
-    "splitDay": "string",
-    "reasoning": "string"
-  },
-  "recoveryTips": ["string"]
-}`;
+Do not give scores or percentages. Do not mention nervous system fatigue, soreness, sleep data, heart rate, muscle repair or medical conditions: none of these are measured. Do not say the athlete is recovered or ready to train.
+Reply with JSON only: {"explanation": "one or two sentences", "suggestions": ["at most 3 short practical actions"]}`;
 
     const response = await ai.models.generateContent({
       model: 'gemini-3.8-flash',
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       config: { responseMimeType: 'application/json' }
     });
-
-    const responseText = response.text || '';
-    let parsedData;
-    try {
-      parsedData = JSON.parse(responseText);
-    } catch {
-      const cleaned = responseText.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-      parsedData = JSON.parse(cleaned);
-    }
-
-    return res.json({ success: true, recovery: checkAiOutput('recoveryInsights', parsedData, req) });
+    const parsed = JSON.parse((response.text || '').replace(/```json\n?|```\n?/g, '').trim());
+    return res.json({ success: true, insights: checkAiOutput('recoveryInsights', parsed, req) });
   } catch (error: any) {
-    return handleRouteError(req, res, error, { message: 'Failed to calculate recovery insights' }, 'AI Recovery insights:');
+    return handleRouteError(req, res, error, { message: 'Failed to get recovery suggestions' }, 'AI Recovery insights:');
   }
 });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { localTips, parseAiTips, selectRecentSessions } from './dashboardRecovery';
+import { localTips, buildRecoveryRequest, parseAiSupplement, selectRecentSessions } from './dashboardRecovery';
+import { parseCoachReadiness } from './adaptiveCoach/coachReadiness';
 import { calculateReadiness } from './readiness';
 
 const NOW = new Date(2026, 11, 8, 12);
@@ -13,11 +14,20 @@ describe('dashboard recovery', () => {
     const picked = selectRecentSessions([s(2), s(7), s(9), s(5), s(6, { isDemo: true })], NOW, 2);
     expect(picked.map((x) => x.id)).toEqual(['d7', 'd5']);
   });
-  it('takes only safe tip strings from the AI response', () => {
-    expect(parseAiTips({ recovery: { headline: 'Ready', overallReadiness: 99, recoveryTips: ['Sleep on a regular schedule.', 'Your CNS is fully recovered.', 7] } }))
-      .toEqual(['Sleep on a regular schedule.']);
-    expect(parseAiTips(null)).toEqual([]);
-    expect(parseAiTips({ recovery: {} })).toEqual([]);
+  it('reads only explanation and suggestions', () => {
+    expect(parseAiSupplement({ insights: { status: 'x', explanation: 'You trained twice.', suggestions: ['Rest if you like.', 'Your CNS is tired.'] } }))
+      .toEqual({ explanation: 'You trained twice.', suggestions: ['Rest if you like.'] });
+    expect(parseAiSupplement({ recovery: { recoveryTips: ['old'] } })).toEqual({ explanation: '', suggestions: [] });
+  });
+  it('sends an allow-listed body the server accepts, leaving R1 unchanged', () => {
+    const sessions = [s(7), s(5)];
+    const r1 = calculateReadiness(sessions, NOW);
+    const before = JSON.stringify(r1);
+    const body = buildRecoveryRequest(r1, sessions, { name: 'Secret', weight: 80, primaryGoal: 'Strength' } as any, null);
+    expect(JSON.stringify(body)).not.toMatch(/Secret|"weight":80/);
+    expect(body.sessions[0].exercises[0].sets[0]).toEqual({ weight: 60, reps: 8 });
+    expect(parseCoachReadiness(body.readiness)?.status).toBe(r1.status);
+    expect(JSON.stringify(r1)).toBe(before);
   });
   it('gives honest guidance with no history', () => {
     const tips = localTips(calculateReadiness([], NOW)).join(' ');

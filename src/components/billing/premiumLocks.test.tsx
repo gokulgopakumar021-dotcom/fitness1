@@ -13,6 +13,7 @@ import type { BillingStatus } from '../../lib/billingApi';
 import { WorkoutSessionTracker } from '../workouts/WorkoutSessionTracker';
 import { NutritionView } from '../nutrition/NutritionView';
 import { PlansUploadView } from '../plans/PlansUploadView';
+import { todayKey } from '../../utils/localDate';
 import { AiRecoveryInsightsPanel } from '../dashboard/AiRecoveryInsightsPanel';
 import { ExercisePostureModal } from '../posture/ExercisePostureModal';
 import { DesktopSidebar, NAV_GROUPS } from '../layout/Navbar';
@@ -222,7 +223,9 @@ describe('routines', () => {
 
 // ------------------------------------------------------------------------------------------------------ dashboard, form coach, navigation, widget
 describe('AI recovery analysis', () => {
-  const panel = <AiRecoveryInsightsPanel profile={DEFAULT_PROFILE} recentSessions={[]} activePlan={null} onNavigate={() => {}} />;
+  const at = new Date().toISOString();
+  const trained = { id: 't', dayName: 'Push', date: todayKey(), startTime: at, status: 'completed', exercises: [{ name: 'Bench Press', sets: [{ completed: true, type: 'working', weight: 60, reps: 8 }] }] } as any;
+  const panel = <AiRecoveryInsightsPanel profile={DEFAULT_PROFILE} recentSessions={[trained]} activePlan={null} onNavigate={() => {}} />;
   it('locked: shows Premium, does not call the AI, opens billing', async () => {
     await renderWith(LOCKED(), panel);
     expect(norm(buttonWithText('Run AI Recovery Analysis')!)).toContain('Premium');

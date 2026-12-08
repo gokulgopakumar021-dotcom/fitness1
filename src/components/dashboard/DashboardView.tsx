@@ -19,7 +19,6 @@ import {
   Eye,
   Trophy,
   Gauge,
-  HeartPulse,
   BatteryCharging,
   History
 } from 'lucide-react';
@@ -42,6 +41,8 @@ import {
 } from '../../utils/calculations';
 import { NavTab } from '../layout/Navbar';
 import { Badge, Button, Card, PageHeader, ProgressBar, SectionHeading } from '../ui';
+import { calculateReadiness } from '../../utils/readiness';
+import { ReadinessTile } from './ReadinessTile';
 import { AiRecoveryInsightsPanel } from './AiRecoveryInsightsPanel';
 import { MuscleMapSection } from '../recovery/MuscleMapSection';
 import { GymConsistencyStreakCalendar } from './GymConsistencyStreakCalendar';
@@ -205,7 +206,7 @@ export const DashboardView: React.FC<DashboardProps> = ({
     : 100;
   const volToNext = nextLevel ? Math.max(0, nextLevel.minVol - totalLifetimeVolume) : 0;
 
-  // Calculated Dynamic Daily Readiness Score (Reshape / WHOOP 4.0 style)
+  const readiness = calculateReadiness(recentSessions);
   const readinessScore = Math.min(98, Math.max(72, Math.round(84 + (sessionsLast7Days >= 3 ? 8 : -4) + (checklistPercent > 80 ? 4 : 0))));
 
   const quickLaunch: {
@@ -275,21 +276,7 @@ export const DashboardView: React.FC<DashboardProps> = ({
 
       {/* KEY METRICS */}
       <section aria-label="Key metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <button type="button" onClick={() => onNavigate('reports')} className={`${tileBase} space-y-2`}>
-          <div className="flex items-center justify-between text-[var(--text-secondary)]">
-            <span className="text-xs font-medium">Readiness</span>
-            <HeartPulse className="w-4 h-4 text-volt-adaptive" aria-hidden />
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-3xl font-bold tracking-tight text-[var(--text-primary)] tabular">
-              {hasCompletedSession ? readinessScore : '—'}
-            </span>
-            {hasCompletedSession && <span className="text-xs text-[var(--text-muted)] tabular">/ 100</span>}
-          </div>
-          <div className="text-xs text-[var(--text-secondary)]">
-            {hasCompletedSession ? 'Rough estimate from recent training' : 'Log a workout to see this'}
-          </div>
-        </button>
+        <ReadinessTile readiness={readiness} isDemoMode={isDemoMode} className={tileBase} onClick={() => onNavigate('reports')} />
 
         <button type="button" onClick={() => onNavigate('reports')} className={`${tileBase} space-y-2`}>
           <div className="flex items-center justify-between text-[var(--text-secondary)]">
