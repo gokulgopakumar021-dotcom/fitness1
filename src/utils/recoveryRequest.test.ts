@@ -41,3 +41,31 @@ describe('recovery request boundary', () => {
     expect(parseRecoverySessions(body.sessions)).not.toBeNull();
   });
 });
+
+describe('malformed nested records', () => {
+  const good = { name: 'Row', sets: [set()] };
+  it.each([
+    ['non-array exercises', { exercises: 'x' }],
+    ['non-object exercises', { exercises: [5, 'x', [], null] }],
+    ['non-array sets', { exercises: [{ name: 'Row', sets: { 0: set() } }] }],
+    ['null and non-object sets', { exercises: [{ name: 'Row', sets: [null, 5, 'x', []] }] }],
+    ['invalid numbers', { exercises: [{ name: 'Row', sets: [set({ weight: NaN }), set({ weight: -1 }), set({ weight: null }), set({ reps: 0 }), set({ reps: 2.5 }), set({ reps: undefined })] }] }],
+    ['no usable day', { startTime: 'x', originalStartTime: 'y', date: '2026-02-30' }]
+  ])('excludes %s without dropping the valid record', (_label, damage) => {
+    const bad = s(-1, [set()], damage);
+    expect(buildRecoverySessions([bad, s(-2)], NOW).map((x) => x.date)).toEqual(['2026-12-06']);
+    expect(() => calculateReadiness([bad, s(-2)], NOW)).not.toThrow();
+  });
+  it('keeps the valid parts of a partly damaged record and does not alter it', () => {
+    const record = s(-1, [set()], { exercises: [null, { name: 'Row', sets: [null, set()] }] });
+    const before = structuredClone(record);
+    expect(buildRecoverySessions([record], NOW)[0].exercises).toEqual([{ name: good.name, sets: [{ weight: 60, reps: 8 }] }]);
+    expect(record).toEqual(before);
+  });
+  it.each([
+    ['invalid startTime', { startTime: 'x', date: '2026-12-05' }],
+    ['invalid originalStartTime and startTime', { originalStartTime: 'y', startTime: 'x', date: '2026-12-05' }]
+  ])('falls back to the stored date for %s', (_label, damage) => {
+    expect(buildRecoverySessions([s(-1, [set()], damage)], NOW)[0].date).toBe('2026-12-05');
+  });
+});

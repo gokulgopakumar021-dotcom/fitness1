@@ -1,3 +1,5 @@
+import { isValidDayKey } from './localDate';
+
 /**
  * Shape and limits of the training log sent for AI suggestions, shared by client and server.
  * Checking it proves structure only. History lives on the device, so the server cannot verify it happened.
@@ -20,7 +22,7 @@ const sized = (a: unknown, max: number): a is any[] => Array.isArray(a) && a.len
 /** Strict: any malformed, empty, oversized or unexpected part rejects the whole log. */
 export function parseRecoverySessions(raw: unknown): PayloadSession[] | null {
   const ok = sized(raw, MAX_SESSIONS) && raw.every((s) =>
-    only(s, ['date', 'exercises']) && typeof s.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date) && sized(s.exercises, MAX_EXERCISES) &&
+    only(s, ['date', 'exercises']) && isValidDayKey(s.date) && sized(s.exercises, MAX_EXERCISES) &&
     s.exercises.every((e: any) =>
       only(e, ['name', 'sets']) && isUsableName(e.name) && e.name.length <= MAX_NAME && sized(e.sets, MAX_SETS) &&
       e.sets.every((x: any) => only(x, ['weight', 'reps']) && hasUsableNumbers(x))));

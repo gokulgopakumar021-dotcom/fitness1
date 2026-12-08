@@ -6,6 +6,17 @@ import { randomUUID as randomUUID3 } from "node:crypto";
 // src/server/app.ts
 import express3 from "express";
 
+// src/utils/localDate.ts
+var DAY_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+function isValidDayKey(value) {
+  if (typeof value !== "string") return false;
+  const m = DAY_KEY_RE.exec(value);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t3 = new Date(Date.UTC(y, mo - 1, d));
+  return t3.getUTCFullYear() === y && t3.getUTCMonth() === mo - 1 && t3.getUTCDate() === d;
+}
+
 // src/utils/recoveryPayload.ts
 var MAX_SESSIONS = 10;
 var MAX_EXERCISES = 20;
@@ -16,7 +27,7 @@ var hasUsableNumbers = (s) => Number.isFinite(s?.weight) && s.weight >= 0 && Num
 var only = (o, keys) => !!o && typeof o === "object" && Object.keys(o).every((k) => keys.includes(k));
 var sized = (a, max) => Array.isArray(a) && a.length > 0 && a.length <= max;
 function parseRecoverySessions(raw) {
-  const ok2 = sized(raw, MAX_SESSIONS) && raw.every((s) => only(s, ["date", "exercises"]) && typeof s.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.date) && sized(s.exercises, MAX_EXERCISES) && s.exercises.every((e) => only(e, ["name", "sets"]) && isUsableName(e.name) && e.name.length <= MAX_NAME && sized(e.sets, MAX_SETS) && e.sets.every((x) => only(x, ["weight", "reps"]) && hasUsableNumbers(x))));
+  const ok2 = sized(raw, MAX_SESSIONS) && raw.every((s) => only(s, ["date", "exercises"]) && isValidDayKey(s.date) && sized(s.exercises, MAX_EXERCISES) && s.exercises.every((e) => only(e, ["name", "sets"]) && isUsableName(e.name) && e.name.length <= MAX_NAME && sized(e.sets, MAX_SETS) && e.sets.every((x) => only(x, ["weight", "reps"]) && hasUsableNumbers(x))));
   return ok2 ? raw : null;
 }
 

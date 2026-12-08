@@ -34,6 +34,7 @@ describe('/api/ai-recovery-insights evidence checks', () => {
     ['missing weight', (b: any) => delete b.sessions[0].exercises[0].sets[0].weight],
     ['string reps', (b: any) => (b.sessions[0].exercises[0].sets[0].reps = '8')],
     ['warm-up marker', (b: any) => (b.sessions[0].exercises[0].sets[0].type = 'warmup')],
+    ['impossible calendar date', (b: any) => (b.sessions[0].date = '2026-02-30')],
     ['null exercise', (b: any) => (b.sessions[0].exercises = [null])]
   ])('rejects %s before calling the AI', async (_label, damage) => {
     const body = good();
