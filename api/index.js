@@ -403,6 +403,11 @@ function resolveRegion(exerciseName, muscleGroup) {
   return UNMAPPED(matched.size === 0 ? "no-match" : "ambiguous");
 }
 
+// src/utils/muscleMap/trainingLoad.ts
+var BASELINE_WEEKS = 4;
+var MIN_USABLE_BASELINE_WEEKS = 2;
+var HEAVIER_ABOVE_RATIO = 1.25;
+
 // src/utils/readiness.ts
 var RECENT_HISTORY_DAYS = 28;
 var CONSECUTIVE_DAYS_SIGNAL = 3;
@@ -486,6 +491,22 @@ function unavailableCoachReadiness() {
 var isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 var isCount = (v, max) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
 var isAmount = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= MAX_COUNT;
+var AVERAGE_EPSILON = 1e-6;
+function satisfiesR1HeavierRule(currentSets, baselineWeeklyAverage) {
+  if (!Number.isInteger(currentSets) || currentSets <= 0 || !(baselineWeeklyAverage > 0)) return false;
+  for (let weeks = MIN_USABLE_BASELINE_WEEKS; weeks <= BASELINE_WEEKS; weeks++) {
+    const sum = Math.round(baselineWeeklyAverage * weeks);
+    if (sum <= 0 || Math.abs(sum / weeks - baselineWeeklyAverage) > AVERAGE_EPSILON) continue;
+    if (currentSets * weeks / sum > HEAVIER_ABOVE_RATIO) return true;
+  }
+  return false;
+}
+function consecutiveDetail(days, endsToday) {
+  return `${days} consecutive training days ending ${endsToday ? "today" : "yesterday"}.`;
+}
+function heavierDetail(regions) {
+  return `${regions.map(heavierRegionSentence).join("; ")}.`;
+}
 function parseRegionIds(v) {
   if (!Array.isArray(v) || v.length > MUSCLE_REGION_IDS.length) return null;
   const out = [];
@@ -506,7 +527,7 @@ function parseCoachReadiness(raw) {
   if (!Array.isArray(raw.signals) || raw.signals.length > SIGNAL_IDS.length) return null;
   const signals = [];
   for (const s of raw.signals) {
-    if (!isObj(s) || typeof s.id !== "string" || !SIGNAL_IDS.includes(s.id) || typeof s.detail !== "string") return null;
+    if (!isObj(s) || typeof s.id !== "string" || !SIGNAL_IDS.includes(s.id)) return null;
     const id = s.id;
     if (signals.some((x) => x.id === id)) return null;
     let regions;
@@ -517,7 +538,7 @@ function parseCoachReadiness(raw) {
     } else if (s.regions !== void 0) {
       return null;
     }
-    signals.push({ id, label: COACH_SIGNAL_LABELS[id], detail: cleanText(s.detail, MAX_TEXT.detail), ...regions ? { regions } : {} });
+    signals.push({ id, label: COACH_SIGNAL_LABELS[id], detail: "", ...regions ? { regions } : {} });
   }
   if (!Array.isArray(raw.heavierRegions) || raw.heavierRegions.length > MUSCLE_REGION_IDS.length) return null;
   const heavierRegions = [];
@@ -537,10 +558,19 @@ function parseCoachReadiness(raw) {
   } else {
     const expected = signals.length >= 2 ? "consider_lighter_session" : signals.length === 1 ? "one_thing_to_watch" : "no_strain_signals";
     if (st !== expected) return null;
-    if (hasConsecutive && raw.consecutiveTrainingDays < CONSECUTIVE_DAYS_SIGNAL) return null;
+    if (hasConsecutive !== raw.consecutiveTrainingDays >= CONSECUTIVE_DAYS_SIGNAL) return null;
+    if (raw.consecutiveEndsToday && raw.consecutiveTrainingDays === 0) return null;
     if (hasHeavier !== heavierRegions.length > 0) return null;
+    if (raw.baselineInsufficient && (heavierRegions.length > 0 || regionsWithoutBaseline.length > 0)) return null;
+    for (const h of heavierRegions) {
+      if (regionsWithoutBaseline.includes(h.regionId)) return null;
+      if (!satisfiesR1HeavierRule(h.currentSets, h.baselineWeeklyAverage)) return null;
+    }
     const heavierSignal = signals.find((s) => s.id === "heavier_than_usual_load");
     if (heavierSignal && heavierSignal.regions.join() !== heavierRegions.map((h) => h.regionId).join()) return null;
+  }
+  for (const sig of signals) {
+    sig.detail = sig.id === "consecutive_training_days" ? consecutiveDetail(raw.consecutiveTrainingDays, raw.consecutiveEndsToday) : heavierDetail(heavierRegions);
   }
   const hasGaps = raw.baselineInsufficient || raw.unmappedSets > 0 || regionsWithoutBaseline.length > 0;
   return {

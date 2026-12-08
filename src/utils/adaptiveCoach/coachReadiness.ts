@@ -6,6 +6,7 @@ import {
   type ReadinessSignalId,
   type ReadinessStatusId
 } from '../readiness';
+import { BASELINE_WEEKS, HEAVIER_ABOVE_RATIO, MIN_USABLE_BASELINE_WEEKS } from '../muscleMap/trainingLoad';
 import { MUSCLE_REGION_IDS, getRegionLabel, isMuscleRegionId, type MuscleRegionId } from '../muscleMap/regions';
 
 /**
@@ -124,6 +125,31 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 const isCount = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
 const isAmount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_COUNT;
 
+/**
+ * Exact R1 rule for one region (muscleMap/trainingLoad `classify`): with `weeks` usable baseline weeks (2 to 4) and
+ * an integer baseline total, a region is heavier only when currentSets > 0, baselineSum > 0 and
+ * (currentSets * weeks) / baselineSum > HEAVIER_ABOVE_RATIO. The client sends the average (baselineSum / weeks), so
+ * the evidence is valid only if some legal week count turns it back into an integer total that satisfies that rule.
+ */
+const AVERAGE_EPSILON = 1e-6;
+function satisfiesR1HeavierRule(currentSets: number, baselineWeeklyAverage: number): boolean {
+  if (!Number.isInteger(currentSets) || currentSets <= 0 || !(baselineWeeklyAverage > 0)) return false;
+  for (let weeks = MIN_USABLE_BASELINE_WEEKS; weeks <= BASELINE_WEEKS; weeks++) {
+    const sum = Math.round(baselineWeeklyAverage * weeks);
+    if (sum <= 0 || Math.abs(sum / weeks - baselineWeeklyAverage) > AVERAGE_EPSILON) continue;
+    if ((currentSets * weeks) / sum > HEAVIER_ABOVE_RATIO) return true;
+  }
+  return false;
+}
+
+/** Signal sentences rebuilt from validated structured fields; they are what R1 itself writes. Never client text. */
+function consecutiveDetail(days: number, endsToday: boolean): string {
+  return `${days} consecutive training days ending ${endsToday ? 'today' : 'yesterday'}.`;
+}
+function heavierDetail(regions: CoachReadiness['heavierRegions']): string {
+  return `${regions.map(heavierRegionSentence).join('; ')}.`;
+}
+
 function parseRegionIds(v: unknown): MuscleRegionId[] | null {
   if (!Array.isArray(v) || v.length > MUSCLE_REGION_IDS.length) return null;
   const out: MuscleRegionId[] = [];
@@ -152,7 +178,7 @@ export function parseCoachReadiness(raw: unknown): CoachReadiness | null {
   if (!Array.isArray(raw.signals) || raw.signals.length > SIGNAL_IDS.length) return null;
   const signals: CoachReadinessSignal[] = [];
   for (const s of raw.signals) {
-    if (!isObj(s) || typeof s.id !== 'string' || !(SIGNAL_IDS as string[]).includes(s.id) || typeof s.detail !== 'string') return null;
+    if (!isObj(s) || typeof s.id !== 'string' || !(SIGNAL_IDS as string[]).includes(s.id)) return null;
     const id = s.id as ReadinessSignalId;
     if (signals.some((x) => x.id === id)) return null;
     let regions: MuscleRegionId[] | undefined;
@@ -163,7 +189,8 @@ export function parseCoachReadiness(raw: unknown): CoachReadiness | null {
     } else if (s.regions !== undefined) {
       return null;
     }
-    signals.push({ id, label: COACH_SIGNAL_LABELS[id], detail: cleanText(s.detail, MAX_TEXT.detail), ...(regions ? { regions } : {}) });
+    // `detail` is rebuilt below from validated fields; whatever the client sent as detail is ignored.
+    signals.push({ id, label: COACH_SIGNAL_LABELS[id], detail: '', ...(regions ? { regions } : {}) });
   }
 
   if (!Array.isArray(raw.heavierRegions) || raw.heavierRegions.length > MUSCLE_REGION_IDS.length) return null;
@@ -181,7 +208,7 @@ export function parseCoachReadiness(raw: unknown): CoachReadiness | null {
     ? raw.limitations.filter((l): l is string => typeof l === 'string').slice(0, MAX_LIMITATIONS).map((l) => cleanText(l, MAX_TEXT.limitation)).filter(Boolean)
     : [];
 
-  // Consistency: what the status says must match the evidence it rests on.
+  // Consistency: what the status says must match the evidence it rests on (R1 rules, reused not re-derived).
   const hasConsecutive = signals.some((s) => s.id === 'consecutive_training_days');
   const hasHeavier = signals.some((s) => s.id === 'heavier_than_usual_load');
   if (!raw.available) {
@@ -189,10 +216,21 @@ export function parseCoachReadiness(raw: unknown): CoachReadiness | null {
   } else {
     const expected: ReadinessStatusId = signals.length >= 2 ? 'consider_lighter_session' : signals.length === 1 ? 'one_thing_to_watch' : 'no_strain_signals';
     if (st !== expected) return null;
-    if (hasConsecutive && raw.consecutiveTrainingDays < CONSECUTIVE_DAYS_SIGNAL) return null;
+    // Streak: the signal exists exactly when the streak reaches R1's threshold.
+    if (hasConsecutive !== raw.consecutiveTrainingDays >= CONSECUTIVE_DAYS_SIGNAL) return null;
+    if (raw.consecutiveEndsToday && raw.consecutiveTrainingDays === 0) return null;
+    // Heavier regions: each one must satisfy R1's actual rule, on a sufficient baseline, and match the signal exactly.
     if (hasHeavier !== heavierRegions.length > 0) return null;
+    if (raw.baselineInsufficient && (heavierRegions.length > 0 || regionsWithoutBaseline.length > 0)) return null;
+    for (const h of heavierRegions) {
+      if (regionsWithoutBaseline.includes(h.regionId)) return null;
+      if (!satisfiesR1HeavierRule(h.currentSets, h.baselineWeeklyAverage)) return null;
+    }
     const heavierSignal = signals.find((s) => s.id === 'heavier_than_usual_load');
     if (heavierSignal && heavierSignal.regions!.join() !== heavierRegions.map((h) => h.regionId).join()) return null;
+  }
+  for (const sig of signals) {
+    sig.detail = sig.id === 'consecutive_training_days' ? consecutiveDetail(raw.consecutiveTrainingDays, raw.consecutiveEndsToday) : heavierDetail(heavierRegions);
   }
 
   const hasGaps = raw.baselineInsufficient || raw.unmappedSets > 0 || regionsWithoutBaseline.length > 0;
