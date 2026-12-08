@@ -578,13 +578,13 @@ function parseCoachReadiness(raw) {
   const limitations = Array.isArray(raw.limitations) ? raw.limitations.filter((l) => typeof l === "string").slice(0, MAX_LIMITATIONS).map((l) => cleanText(l, MAX_TEXT.limitation)).filter(Boolean) : [];
   const hasConsecutive = signals.some((s) => s.id === "consecutive_training_days");
   const hasHeavier = signals.some((s) => s.id === "heavier_than_usual_load");
+  if (raw.consecutiveEndsToday && raw.consecutiveTrainingDays === 0) return null;
   if (!raw.available) {
     if (signals.length > 0 || heavierRegions.length > 0 || raw.consecutiveTrainingDays !== 0) return null;
   } else {
     const expected = signals.length >= 2 ? "consider_lighter_session" : signals.length === 1 ? "one_thing_to_watch" : "no_strain_signals";
     if (st !== expected) return null;
     if (hasConsecutive !== raw.consecutiveTrainingDays >= CONSECUTIVE_DAYS_SIGNAL) return null;
-    if (raw.consecutiveEndsToday && raw.consecutiveTrainingDays === 0) return null;
     if (hasHeavier !== heavierRegions.length > 0) return null;
     if (raw.baselineInsufficient && (heavierRegions.length > 0 || regionsWithoutBaseline.length > 0)) return null;
     for (const h of heavierRegions) {

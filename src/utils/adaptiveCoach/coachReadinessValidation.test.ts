@@ -139,6 +139,12 @@ describe.each(ZONES)('Coach readiness evidence validation (%s)', (zone) => {
       sig.signals = clone('streakOnly').signals;
       expect(parseCoachReadiness(sig)).toBeNull();
     });
+    it('rejects an unavailable result claiming a streak that ends today with zero days', () => {
+      const raw = JSON.parse(JSON.stringify(unavailableCoachReadiness()));
+      expect(parseCoachReadiness(raw)).not.toBeNull();
+      raw.consecutiveEndsToday = true;
+      expect(parseCoachReadiness(raw)).toBeNull();
+    });
     it('keeps the R1 today/yesterday semantics', () => {
       expect(project('streakOnly')).toMatchObject({ consecutiveTrainingDays: 3, consecutiveEndsToday: true });
       expect(project('streakEndedYesterday')).toMatchObject({ consecutiveTrainingDays: 3, consecutiveEndsToday: false });

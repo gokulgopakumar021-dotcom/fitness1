@@ -211,6 +211,7 @@ export function parseCoachReadiness(raw: unknown): CoachReadiness | null {
   // Consistency: what the status says must match the evidence it rests on (R1 rules, reused not re-derived).
   const hasConsecutive = signals.some((s) => s.id === 'consecutive_training_days');
   const hasHeavier = signals.some((s) => s.id === 'heavier_than_usual_load');
+  if (raw.consecutiveEndsToday && raw.consecutiveTrainingDays === 0) return null;
   if (!raw.available) {
     if (signals.length > 0 || heavierRegions.length > 0 || raw.consecutiveTrainingDays !== 0) return null;
   } else {
@@ -218,7 +219,6 @@ export function parseCoachReadiness(raw: unknown): CoachReadiness | null {
     if (st !== expected) return null;
     // Streak: the signal exists exactly when the streak reaches R1's threshold.
     if (hasConsecutive !== raw.consecutiveTrainingDays >= CONSECUTIVE_DAYS_SIGNAL) return null;
-    if (raw.consecutiveEndsToday && raw.consecutiveTrainingDays === 0) return null;
     // Heavier regions: each one must satisfy R1's actual rule, on a sufficient baseline, and match the signal exactly.
     if (hasHeavier !== heavierRegions.length > 0) return null;
     if (raw.baselineInsufficient && (heavierRegions.length > 0 || regionsWithoutBaseline.length > 0)) return null;
