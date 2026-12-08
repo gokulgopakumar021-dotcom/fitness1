@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AlertCircle, ChevronRight, RefreshCw, Sparkles } from 'lucide-react';
 import { UserProfile, WorkoutPlan, WorkoutSession } from '../../types';
 import { calculateReadiness } from '../../utils/readiness';
-import { buildRecoveryRequest, localTips, parseAiSupplement, selectRecentSessions } from '../../utils/dashboardRecovery';
+import { buildRecoveryRequest, buildRecoverySessions, localTips, parseAiSupplement, selectRecentSessions } from '../../utils/dashboardRecovery';
 import { NavTab } from '../layout/Navbar';
 import { apiFetch } from '../../lib/apiFetch';
 import { logClientWarn } from '../../lib/clientLog';
@@ -50,7 +50,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
   // R1 is the only source of status and explanation. AI output is held separately and never merged into it.
   const readiness = calculateReadiness(recentSessions);
   const aiSessions = useMemo(() => selectRecentSessions(recentSessions, new Date(), Infinity), [recentSessions]);
-  const hasHistory = !isDemoMode && readiness.status !== 'insufficient_data' && aiSessions.length > 0;
+  const hasHistory = !isDemoMode && readiness.status !== 'insufficient_data' && buildRecoverySessions(recentSessions).length > 0;
 
   // New data or a mode switch drops earlier AI output, including a reply still in flight.
   useEffect(() => {
@@ -69,7 +69,7 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
       const response = await apiFetch('/api/ai-recovery-insights', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildRecoveryRequest(readiness, aiSessions.slice(0, 10), profile, activePlan))
+        body: JSON.stringify(buildRecoveryRequest(readiness, recentSessions, profile, activePlan))
       });
       const result = parseAiSupplement(await response.json());
       if (id !== requestId.current) return;
@@ -134,8 +134,11 @@ export const AiRecoveryInsightsPanel: React.FC<AiRecoveryInsightsPanelProps> = (
           <span>{aiError}</span>
         </div>
       )}
-      {hasHistory && ai.explanation && <p className="text-xs text-zinc-300">AI note: {ai.explanation}</p>}
-      {hasHistory && ai.suggestions.length > 0 && <TipList title="AI suggestions (optional, not measurements)" tips={ai.suggestions} />}
+      {hasHistory && (ai.explanation || ai.suggestions.length > 0) && (
+        <p className="text-label text-zinc-400">Based on workouts logged on this device, which the server cannot verify.</p>
+      )}
+      {hasHistory && ai.explanation && <p className="text-xs text-zinc-300">Optional AI note: {ai.explanation}</p>}
+      {hasHistory && ai.suggestions.length > 0 && <TipList title="Optional AI suggestions (not a recovery measurement)" tips={ai.suggestions} />}
 
       <button onClick={() => onNavigate('workouts')} className="touch-press text-xs font-mono text-accent flex items-center gap-1">
         Go to workouts <ChevronRight className="w-3.5 h-3.5" />

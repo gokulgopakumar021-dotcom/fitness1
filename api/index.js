@@ -6,6 +6,20 @@ import { randomUUID as randomUUID3 } from "node:crypto";
 // src/server/app.ts
 import express3 from "express";
 
+// src/utils/recoveryPayload.ts
+var MAX_SESSIONS = 10;
+var MAX_EXERCISES = 20;
+var MAX_SETS = 12;
+var MAX_NAME = 100;
+var isUsableName = (n2) => typeof n2 === "string" && n2.trim().length > 0;
+var hasUsableNumbers = (s) => Number.isFinite(s?.weight) && s.weight >= 0 && Number.isInteger(s?.reps) && s.reps > 0;
+var only = (o, keys) => !!o && typeof o === "object" && Object.keys(o).every((k) => keys.includes(k));
+var sized = (a, max) => Array.isArray(a) && a.length > 0 && a.length <= max;
+function parseRecoverySessions(raw) {
+  const ok2 = sized(raw, MAX_SESSIONS) && raw.every((s) => only(s, ["date", "exercises"]) && typeof s.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.date) && sized(s.exercises, MAX_EXERCISES) && s.exercises.every((e) => only(e, ["name", "sets"]) && isUsableName(e.name) && e.name.length <= MAX_NAME && sized(e.sets, MAX_SETS) && e.sets.every((x) => only(x, ["weight", "reps"]) && hasUsableNumbers(x))));
+  return ok2 ? raw : null;
+}
+
 // src/server/gemini.ts
 import { randomUUID } from "node:crypto";
 import { GoogleGenAI } from "@google/genai";
@@ -3342,7 +3356,7 @@ function ui(value) {
 
 // src/server/security/aiOutput.ts
 var MAX_DAYS = 14;
-var MAX_EXERCISES = 40;
+var MAX_EXERCISES2 = 40;
 var str = (v, max) => {
   if (typeof v === "number" && Number.isFinite(v)) v = String(v);
   if (typeof v !== "string") return void 0;
@@ -3361,7 +3375,7 @@ function validateExtractedPlan(raw) {
   for (const d of o.days) {
     if (!d || typeof d !== "object") return { ok: false, reason: "day_invalid" };
     const dd = d;
-    if (!Array.isArray(dd.exercises) || dd.exercises.length > MAX_EXERCISES) return { ok: false, reason: "exercises_invalid" };
+    if (!Array.isArray(dd.exercises) || dd.exercises.length > MAX_EXERCISES2) return { ok: false, reason: "exercises_invalid" };
     const exercises = [];
     for (const e of dd.exercises) {
       if (!e || typeof e !== "object") return { ok: false, reason: "exercise_invalid" };
@@ -4244,24 +4258,25 @@ Format strictly as JSON:
   });
   app.post("/api/ai-recovery-insights", async (req, res) => {
     const { readiness, sessions, goal, experience, planDays } = req.body;
+    const evidence = parseCoachReadiness(readiness);
+    const logged = parseRecoverySessions(sessions);
+    if (!evidence?.available || evidence.status === "insufficient_data" || !logged) {
+      return res.status(400).json({ success: false, error: "Not enough usable training data for AI suggestions." });
+    }
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return res.status(503).json({ success: false, error: "AI features are not configured on this server." });
     }
-    const evidence = parseCoachReadiness(readiness);
-    if (!evidence?.available || !Array.isArray(sessions) || sessions.length === 0) {
-      return res.status(400).json({ success: false, error: "Not enough training history for personalised suggestions." });
-    }
     try {
       const ai = createGenAI({ apiKey });
-      const log = sessions.map((s) => `${ui(s?.date)}: ` + (Array.isArray(s?.exercises) ? s.exercises : []).slice(0, 20).map(
-        (e) => `${ui(e?.name)} [${(Array.isArray(e?.sets) ? e.sets : []).slice(0, 12).map((x) => `weight ${Number(x?.weight) || 0} (unit not recorded) x ${Number(x?.reps) || 0} reps`).join(", ")}]`
+      const log = logged.map((s) => `${s.date}: ` + s.exercises.map(
+        (e) => `${ui(e.name)} [${e.sets.map((x) => `weight ${x.weight} (unit not recorded) x ${x.reps} reps`).join(", ")}]`
       ).join("; ")).join("\n");
       const prompt = `${UNTRUSTED_NOTICE}
 You are a fitness coach giving supplementary recovery suggestions. The training estimate below is final: do not recalculate, restate or replace it.
 ${coachReadinessPromptLines(evidence).join("\n")}
-Goal: ${ui(goal || "not given")}. Experience: ${ui(experience || "not given")}. Plan days: ${ui((planDays || []).join("; ") || "not given")}.
-Logged sessions, newest first:
+Goal: ${ui(goal || "not given")}. Experience: ${ui(experience || "not given")}. Plan days: ${ui((Array.isArray(planDays) ? planDays : []).join("; ") || "not given")}.
+Sessions reported by the app (not verified), newest first:
 ${log}
 
 Do not give scores or percentages. Do not mention nervous system fatigue, soreness, sleep data, heart rate, muscle repair or medical conditions: none of these are measured. Do not say the athlete is recovered or ready to train.

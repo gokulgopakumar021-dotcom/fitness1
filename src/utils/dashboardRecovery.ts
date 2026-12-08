@@ -1,6 +1,7 @@
 import { UserProfile, WorkoutPlan, WorkoutSession } from '../types';
 import { toCoachReadiness } from './adaptiveCoach/coachReadiness';
 import { addDays, compareSessionsChronologically, sessionDayKey, todayKey } from './localDate';
+import { MAX_EXERCISES, MAX_NAME, MAX_SESSIONS, MAX_SETS, PayloadSession, hasUsableNumbers, isUsableName } from './recoveryPayload';
 import { isDemoRecord } from './demoRecord';
 import { RECENT_HISTORY_DAYS, ReadinessResult, isQualifyingSet, sessionHasQualifyingSet } from './readiness';
 
@@ -8,9 +9,9 @@ import { RECENT_HISTORY_DAYS, ReadinessResult, isQualifyingSet, sessionHasQualif
 export function selectRecentSessions(sessions: readonly WorkoutSession[], now: Date = new Date(), max = 10): WorkoutSession[] {
   const today = todayKey(now);
   const oldest = addDays(today, -(RECENT_HISTORY_DAYS - 1));
-  return sessions
+  return (Array.isArray(sessions) ? sessions : [])
     .filter((s) => {
-      if (isDemoRecord(s) || s.status !== 'completed' || !sessionHasQualifyingSet(s)) return false;
+      if (!s || typeof s !== 'object' || isDemoRecord(s) || s.status !== 'completed' || !sessionHasQualifyingSet(s)) return false;
       const day = sessionDayKey(s);
       return !!day && day >= oldest && day <= today;
     })
@@ -32,20 +33,34 @@ export function parseAiSupplement(response: unknown): { explanation: string; sug
   };
 }
 
+const text = (v: unknown, max: number): string | undefined => (isUsableName(v) ? v.slice(0, max) : undefined);
+
+/** Enforces its own boundary: pass any stored sessions. Unusable sets, exercises and sessions are left out. */
+export function buildRecoverySessions(sessions: readonly WorkoutSession[], now: Date = new Date()): PayloadSession[] {
+  return selectRecentSessions(sessions, now, Infinity)
+    .map((s) => ({
+      date: sessionDayKey(s)!,
+      exercises: s.exercises
+        .filter((e) => isUsableName(e?.name) && Array.isArray(e.sets))
+        .map((e) => ({
+          name: e.name.slice(0, MAX_NAME),
+          sets: e.sets.filter((x) => isQualifyingSet(x) && hasUsableNumbers(x)).slice(0, MAX_SETS).map((x) => ({ weight: x.weight, reps: x.reps }))
+        }))
+        .filter((e) => e.sets.length > 0)
+        .slice(0, MAX_EXERCISES)
+    }))
+    .filter((s) => s.exercises.length > 0)
+    .slice(0, MAX_SESSIONS);
+}
+
 /** Allow-listed request body. No profile or plan objects, names, notes or body measurements. */
-export function buildRecoveryRequest(readiness: ReadinessResult, sessions: readonly WorkoutSession[], profile: UserProfile, plan: WorkoutPlan | null) {
+export function buildRecoveryRequest(readiness: ReadinessResult, sessions: readonly WorkoutSession[], profile: UserProfile, plan: WorkoutPlan | null, now: Date = new Date()) {
   return {
     readiness: { ...toCoachReadiness(readiness), explanation: '', limitations: [] },
-    sessions: sessions.map((s) => ({
-      date: sessionDayKey(s),
-      exercises: s.exercises.map((e) => ({
-        name: e.name,
-        sets: e.sets.filter(isQualifyingSet).map((x) => ({ weight: x.weight, reps: x.reps }))
-      })).filter((e) => e.sets.length > 0)
-    })),
-    goal: profile.primaryGoal,
-    experience: profile.trainingExperience,
-    planDays: (plan?.days ?? []).slice(0, 14).map((d) => d.dayName)
+    sessions: buildRecoverySessions(sessions, now),
+    goal: text(profile?.primaryGoal, 100),
+    experience: text(profile?.trainingExperience, 50),
+    planDays: (Array.isArray(plan?.days) ? plan!.days : []).map((d) => text(d?.dayName, 80)).filter((d): d is string => !!d).slice(0, 14)
   };
 }
 

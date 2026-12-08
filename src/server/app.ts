@@ -1,4 +1,5 @@
 import express from 'express';
+import { parseRecoverySessions } from '../utils/recoveryPayload';
 import type { ThinkingLevel } from '@google/genai';
 import { createGenAI } from './gemini';
 import { generateAdaptiveReview } from '../utils/adaptiveCoach/engine';
@@ -802,28 +803,29 @@ Format strictly as JSON:
 // AI Feature 7: Muscle Recovery Trends & Optimal Rest Days Analyzer
 app.post('/api/ai-recovery-insights', async (req, res) => {
   const { readiness, sessions, goal, experience, planDays } = req.body;
-  const apiKey = process.env.GEMINI_API_KEY;
+  // Trust boundary: history is local-first. These checks cover structure and internal consistency only. They do
+  // not authenticate the readiness object or the sets. Invalid evidence is rejected before anything else.
+  const evidence = parseCoachReadiness(readiness);
+  const logged = parseRecoverySessions(sessions);
+  if (!evidence?.available || evidence.status === 'insufficient_data' || !logged) {
+    return res.status(400).json({ success: false, error: 'Not enough usable training data for AI suggestions.' });
+  }
 
+  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return res.status(503).json({ success: false, error: 'AI features are not configured on this server.' });
   }
 
-  // R1 is computed on the device. Only a strictly parsed copy with real evidence reaches the model.
-  const evidence = parseCoachReadiness(readiness);
-  if (!evidence?.available || !Array.isArray(sessions) || sessions.length === 0) {
-    return res.status(400).json({ success: false, error: 'Not enough training history for personalised suggestions.' });
-  }
-
   try {
     const ai = createGenAI({ apiKey });
-    const log = sessions.map((s: any) => `${ui(s?.date)}: ` + (Array.isArray(s?.exercises) ? s.exercises : []).slice(0, 20).map((e: any) =>
-      `${ui(e?.name)} [${(Array.isArray(e?.sets) ? e.sets : []).slice(0, 12).map((x: any) => `weight ${Number(x?.weight) || 0} (unit not recorded) x ${Number(x?.reps) || 0} reps`).join(', ')}]`
+    const log = logged.map((s) => `${s.date}: ` + s.exercises.map((e) =>
+      `${ui(e.name)} [${e.sets.map((x) => `weight ${x.weight} (unit not recorded) x ${x.reps} reps`).join(', ')}]`
     ).join('; ')).join('\n');
     const prompt = `${UNTRUSTED_NOTICE}
 You are a fitness coach giving supplementary recovery suggestions. The training estimate below is final: do not recalculate, restate or replace it.
 ${coachReadinessPromptLines(evidence).join('\n')}
-Goal: ${ui(goal || 'not given')}. Experience: ${ui(experience || 'not given')}. Plan days: ${ui((planDays || []).join('; ') || 'not given')}.
-Logged sessions, newest first:
+Goal: ${ui(goal || 'not given')}. Experience: ${ui(experience || 'not given')}. Plan days: ${ui((Array.isArray(planDays) ? planDays : []).join('; ') || 'not given')}.
+Sessions reported by the app (not verified), newest first:
 ${log}
 
 Do not give scores or percentages. Do not mention nervous system fatigue, soreness, sleep data, heart rate, muscle repair or medical conditions: none of these are measured. Do not say the athlete is recovered or ready to train.

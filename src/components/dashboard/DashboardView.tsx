@@ -207,7 +207,6 @@ export const DashboardView: React.FC<DashboardProps> = ({
   const volToNext = nextLevel ? Math.max(0, nextLevel.minVol - totalLifetimeVolume) : 0;
 
   const readiness = calculateReadiness(recentSessions);
-  const readinessScore = Math.min(98, Math.max(72, Math.round(84 + (sessionsLast7Days >= 3 ? 8 : -4) + (checklistPercent > 80 ? 4 : 0))));
 
   const quickLaunch: {
     key: string;

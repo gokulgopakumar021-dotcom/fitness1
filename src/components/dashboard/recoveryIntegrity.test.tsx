@@ -53,3 +53,10 @@ describe('Dashboard recovery integrity', () => {
     expect(el.textContent).not.toMatch(/\d|%/);
   });
 });
+
+describe('obsolete score', () => {
+  it('is neither calculated nor rendered by the Dashboard', async () => {
+    const source = (await import('./DashboardView.tsx?raw')).default;
+    expect(source).not.toMatch(/readinessScore|Math\.max\(72/);
+  });
+});
