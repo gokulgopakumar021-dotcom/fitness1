@@ -258,7 +258,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
     setRepAdjustment((prev) => applyRepAdjustment(prevRepCountRef.current, prev, delta));
   };
 
-  // Any change to what the user sees invalidates a pending "record a set with nothing counted" confirmation.
+  // Any change to what the user sees clears the notice and any pending hold confirmation.
   useEffect(() => {
     setZeroConfirmed(false);
     setCompletionNotice(null);
@@ -280,13 +280,22 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
     const detected = prevRepCountRef.current;
     const adjustment = isHold ? 0 : repAdjustment;
     const finalReps = isHold ? 0 : computeFinalReps(detected, adjustment);
-    const nothingCounted = isHold ? detected === 0 : finalReps === 0;
-    if (nothingCounted && !zeroConfirmed) {
+    // A repetition set cannot be recorded with zero final reps. There is no confirmation path: repeated taps keep
+    // showing the same message, so the restriction cannot be bypassed. Nothing is recorded; the user can correct
+    // the count with + or discard the set.
+    if (!isHold && finalReps === 0) {
+      setCompletionNotice(
+        'At least one repetition is required to complete a set. Use + to correct the count, or discard this set.'
+      );
+      return;
+    }
+
+    // Static holds (Plank) are timed, not counted, so the repetition rule does not apply. A hold with no good-form
+    // time keeps its own explicit second-tap confirmation.
+    if (isHold && detected === 0 && !zeroConfirmed) {
       setZeroConfirmed(true);
       setCompletionNotice(
-        isHold
-          ? 'No good-form hold time was recorded. Tap Complete Set again to record it anyway, or discard this set.'
-          : 'No reps were counted. Use + to correct the count, or tap Complete Set again to record a set with 0 reps. You can also discard this set.'
+        'No good-form hold time was recorded. Tap Complete Set again to record it anyway, or discard this set.'
       );
       return;
     }

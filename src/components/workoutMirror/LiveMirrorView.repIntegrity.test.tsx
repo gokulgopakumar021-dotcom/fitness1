@@ -189,16 +189,15 @@ describe('LiveMirrorView: counting and completion integrity', () => {
       expect(lastSet(done)).toMatchObject({ detectedReps: 6, userAdjustedReps: -2, finalReps: 4 });
     });
 
-    it('correcting to zero is recorded as zero (after the explicit confirmation), not as the detected count', async () => {
+    it('correcting a count down to zero cannot be completed: nothing is recorded', async () => {
       const done = await mount('squat');
       h.engineCount = 3;
       await frame();
       for (let i = 0; i < 3; i++) await click('Subtract 1 rep');
+      expect(shown()).toBe('0');
       await click('Complete Set');
       expect(done).not.toHaveBeenCalled();
-      await click('Complete Set');
-      expect(done).toHaveBeenCalledTimes(1);
-      expect(lastSet(done)).toMatchObject({ detectedReps: 3, userAdjustedReps: -3, finalReps: 0 });
+      expect(alertText()).toContain('At least one repetition is required');
     });
   });
 
@@ -255,25 +254,52 @@ describe('LiveMirrorView: counting and completion integrity', () => {
       expect(alertText()).toContain('No movement has been tracked');
     });
 
-    it('zero counted reps needs a second, explicit tap, and then records a real score', async () => {
+    it('zero counted reps is blocked with a clear message and records nothing', async () => {
       const done = await mount('squat');
       await frame();
       await click('Complete Set');
       expect(done).not.toHaveBeenCalled();
-      expect(alertText()).toContain('No reps were counted');
-      await click('Complete Set');
-      expect(done).toHaveBeenCalledTimes(1);
-      expect(lastSet(done)).toMatchObject({ detectedReps: 0, finalReps: 0, averageFormScore: 90 });
+      expect(alertText()).toContain('At least one repetition is required');
     });
 
-    it('a change to the count cancels a pending zero confirmation', async () => {
+    it('repeated taps cannot bypass the zero-rep restriction', async () => {
+      const done = await mount('squat');
+      await frame();
+      for (let i = 0; i < 5; i++) await click('Complete Set');
+      await act(async () => {
+        const b = btn('Complete Set');
+        b?.click();
+        b?.click();
+      });
+      expect(done).not.toHaveBeenCalled();
+      expect(alertText()).toContain('At least one repetition is required');
+    });
+
+    it('a blocked set can be corrected with + and then completes with a real score', async () => {
       const done = await mount('squat');
       await frame();
       await click('Complete Set');
+      expect(done).not.toHaveBeenCalled();
       await click('Add 1 rep');
       expect(alertText()).toBe('');
       await click('Complete Set');
-      expect(lastSet(done)).toMatchObject({ finalReps: 1 });
+      expect(done).toHaveBeenCalledTimes(1);
+      expect(lastSet(done)).toMatchObject({ detectedReps: 0, userAdjustedReps: 1, finalReps: 1, averageFormScore: 90 });
+    });
+
+    it('a count corrected to zero stays blocked until it is raised again, and the user is never locked out', async () => {
+      const done = await mount('squat');
+      h.engineCount = 2;
+      await frame();
+      await click('Subtract 1 rep');
+      await click('Subtract 1 rep');
+      await click('Complete Set');
+      await click('Complete Set');
+      expect(done).not.toHaveBeenCalled();
+      await click('Add 1 rep');
+      await click('Complete Set');
+      expect(done).toHaveBeenCalledTimes(1);
+      expect(lastSet(done)).toMatchObject({ detectedReps: 2, userAdjustedReps: -1, finalReps: 1 });
     });
   });
 
@@ -290,7 +316,7 @@ describe('LiveMirrorView: counting and completion integrity', () => {
       expect(h.setRepCount).not.toHaveBeenCalled();
     });
 
-    it('a hold with no good-form time needs the explicit confirmation, then completes', async () => {
+    it('the repetition restriction does not apply to a hold: it keeps its own hold-time behaviour', async () => {
       const done = await mount('plank');
       await frame();
       await click('Complete Set');

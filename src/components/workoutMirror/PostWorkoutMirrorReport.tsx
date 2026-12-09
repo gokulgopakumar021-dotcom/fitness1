@@ -13,7 +13,13 @@ import {
   ThumbsUp,
 } from 'lucide-react';
 import { ExerciseDefinition, MirrorSetData, WorkoutMirrorSession } from '../../types/workoutMirror';
-import { isHoldExercise, sumDetectedReps, sumFinalReps, sumHoldSeconds } from '../../services/workoutMirror/repCount';
+import { isHoldExercise, sumHoldSeconds } from '../../services/workoutMirror/repCount';
+import {
+  computeTrackingQuality,
+  describeTargetOutcome,
+  evaluateTargets,
+  splitCountProvenance,
+} from '../../services/workoutMirror/reportMetrics';
 import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -37,13 +43,35 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
   const latestSet = session.sets[session.sets.length - 1];
   // User-facing totals use the single final count (a stored 0 stays 0); the raw camera count is shown separately.
   const isHold = Boolean(exercise.isStaticHold) || isHoldExercise(session.exerciseId);
-  const totalReps = sumFinalReps(session.sets, session.exerciseId);
-  const detectedReps = sumDetectedReps(session.sets, session.exerciseId);
+  // Provenance: sets recorded with the final-count model have a known raw camera count. Legacy sets (no `finalReps`)
+  // only have a historical total, which is shown but never presented as camera-verified and never given a raw count.
+  const provenance = splitCountProvenance(session.sets, session.exerciseId);
+  const totalReps = provenance.totalFinalReps;
+  const detectedReps = provenance.detectedReps;
+  const legacySetCount = provenance.legacySets.length;
+  const allLegacy = session.sets.length > 0 && provenance.recordedSets.length === 0;
+  const correctionDelta = provenance.recordedFinalReps - provenance.detectedReps;
   const totalHoldSeconds = sumHoldSeconds(session.sets, session.exerciseId);
-  const trackingQuality =
-    totalReps > 0
-      ? Math.min(100, Math.round((detectedReps / Math.max(1, totalReps)) * 100))
-      : 100;
+  const tracking = computeTrackingQuality(session.sets, session.exerciseId);
+  const targetCaption = describeTargetOutcome(evaluateTargets(session.sets, session.exerciseId));
+  const plural = (n: number) => (n === 1 ? '' : 's');
+
+  let trackingCaption = '';
+  let trackingTone = 'text-zinc-400';
+  if (tracking.available) {
+    trackingCaption = tracking.adjusted ? 'Adjusted by you' : 'No manual corrections';
+    if (tracking.legacyExcluded) trackingCaption += ' • new sets only';
+    trackingTone = tracking.adjusted
+      ? 'text-amber-400'
+      : 'text-emerald-400';
+  } else {
+    trackingCaption =
+      tracking.reason === 'hold'
+        ? 'Not applicable to holds'
+        : tracking.reason === 'legacy'
+        ? 'Not available for legacy records'
+        : 'No reps to compare';
+  }
 
   const formatDuration = (totalSeconds: number) => {
     const mins = Math.floor(totalSeconds / 60);
@@ -112,15 +140,38 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
         <Card className="p-4 border-line">
           <div className="text-xs text-zinc-400 font-medium">{isHold ? 'Good-form Hold' : 'Total Reps'}</div>
           <div className="text-2xl font-bold text-white mt-1">{isHold ? `${totalHoldSeconds}s` : totalReps}</div>
-          <div className="text-label text-zinc-400 mt-1">
-            {isHold ? 'Timed by camera' : `${detectedReps} counted by camera`}
-          </div>
+          {isHold ? (
+            <div className="text-label text-zinc-400 mt-1">Timed by camera</div>
+          ) : allLegacy ? (
+            <div data-testid="report-total-caption" className="text-label text-zinc-400 mt-1">
+              Legacy count, not camera-verified
+            </div>
+          ) : (
+            <>
+              <div data-testid="report-total-caption" className="text-label text-zinc-400 mt-1">
+                {detectedReps} counted by camera
+              </div>
+              {correctionDelta !== 0 && (
+                <div data-testid="report-adjusted-note" className="text-label text-amber-400 mt-0.5">
+                  Adjusted by you ({correctionDelta > 0 ? '+' : ''}
+                  {correctionDelta})
+                </div>
+              )}
+              {legacySetCount > 0 && (
+                <div data-testid="report-legacy-note" className="text-label text-zinc-400 mt-0.5">
+                  Includes {legacySetCount} legacy set{plural(legacySetCount)}, not camera-verified
+                </div>
+              )}
+            </>
+          )}
         </Card>
 
         <Card className="p-4 border-line">
           <div className="text-xs text-zinc-400 font-medium">Active Sets</div>
           <div className="text-2xl font-bold text-white mt-1">{session.sets.length}</div>
-          <div className="text-label text-zinc-400 mt-1">Target achieved</div>
+          <div data-testid="report-target-caption" className="text-label text-zinc-400 mt-1">
+            {targetCaption}
+          </div>
         </Card>
 
         <Card className="p-4 border-line">
@@ -134,23 +185,13 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
         <Card className="p-4 border-line">
           <div className="text-xs text-zinc-400 font-medium">Tracking Quality</div>
           <div
-            className={cn(
-              'text-2xl font-bold mt-1',
-              trackingQuality >= 85
-                ? 'text-emerald-400'
-                : trackingQuality >= 65
-                ? 'text-amber-400'
-                : 'text-zinc-400'
-            )}
+            data-testid="report-tracking-value"
+            className={cn('text-2xl font-bold mt-1', tracking.available ? trackingTone : 'text-zinc-400')}
           >
-            {trackingQuality}%
+            {tracking.available ? `${tracking.percent}%` : 'N/A'}
           </div>
-          <div className="text-label text-zinc-400 mt-1">
-            {trackingQuality >= 85
-              ? 'High confidence'
-              : trackingQuality >= 65
-              ? 'Moderate tracking'
-              : 'Adjusted by user'}
+          <div data-testid="report-tracking-caption" className="text-label text-zinc-400 mt-1">
+            {trackingCaption}
           </div>
         </Card>
       </div>

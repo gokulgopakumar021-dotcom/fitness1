@@ -172,7 +172,9 @@ describe('PostWorkoutMirrorReport with stored data', () => {
     const legacy = { setNumber: 1, detectedReps: 12, userAdjustedReps: 12, activeDurationSec: 30, averageFormScore: 90, reps: [], observationsSummary: {} } as MirrorSetData;
     const t = await render('squat', [legacy]);
     expect(host.querySelector('.text-2xl.font-bold')?.textContent).toBe('12');
-    expect(t).toContain('12 counted by camera');
+    // A legacy total is not a camera-verified count: it is labelled as such and no raw camera count is invented.
+    expect(t).toContain('Legacy count, not camera-verified');
+    expect(t).not.toContain('counted by camera');
   });
 
   it('a missing count does not become a made-up zero: the detected count is used', async () => {
