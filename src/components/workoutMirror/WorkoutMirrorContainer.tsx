@@ -9,6 +9,7 @@ import { EXERCISE_CATALOG } from '../../services/workoutMirror/exerciseCatalog';
 import { CameraController } from '../../services/camera';
 import { mirrorPoseService } from '../../services/workoutMirror/mirrorPoseService';
 import { saveMirrorSession } from '../../services/workoutMirror/mirrorStorage';
+import { isHoldExercise, resolveSetFinalReps } from '../../services/workoutMirror/repCount';
 import { getStorageScope } from '../../storage/storageScope';
 import { ExerciseSelector } from './ExerciseSelector';
 import { PreWorkoutCalibration } from './PreWorkoutCalibration';
@@ -44,6 +45,9 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
 
   const [currentSetNumber, setCurrentSetNumber] = useState(1);
   const [completedSets, setCompletedSets] = useState<MirrorSetData[]>([]);
+  // Synchronous guard for this container's own set collection: one completed set per live set, however many times
+  // the completion callback runs before React re-renders. Released whenever a new live set begins.
+  const setSubmitLockedRef = useRef(false);
 
   // Guarantee that camera stream and pose model are released on unmount
   useEffect(() => {
@@ -58,31 +62,37 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
     setSelectedExercise(exercise);
     setCompletedSets([]);
     setCurrentSetNumber(1);
+    setSubmitLockedRef.current = false;
     setStage('calibrate');
   };
 
   // Handler: Ready to start from setup guide
   const handleReadyToStart = (facing: 'user' | 'environment') => {
+    setSubmitLockedRef.current = false; // a new live set begins
     setStage('live');
   };
 
   // Handler: Set finished in live view
   const handleSetCompleted = (setData: MirrorSetData) => {
-    const updatedSets = [...completedSets, setData];
-    setCompletedSets(updatedSets);
-
-    if (onSetLoggedToWorkout && selectedExercise) {
-      onSetLoggedToWorkout(
-        selectedExercise.name,
-        setData.userAdjustedReps || setData.detectedReps
-      );
+    if (setSubmitLockedRef.current) return; // duplicate callback for a set that is already being collected
+    setSubmitLockedRef.current = true;
+    try {
+      // The reps passed on are the single final count (zero included). A static hold is time, not reps, so it is not
+      // passed as a rep count. Real tracker logging is a later phase; this callback is unchanged.
+      if (onSetLoggedToWorkout && selectedExercise && !isHoldExercise(selectedExercise.id)) {
+        onSetLoggedToWorkout(selectedExercise.name, resolveSetFinalReps(setData, selectedExercise.id));
+      }
+      setCompletedSets((prev) => [...prev, setData]);
+      setStage('report');
+    } catch (error) {
+      setSubmitLockedRef.current = false; // nothing was collected: let the user try again
+      throw error;
     }
-
-    setStage('report');
   };
 
   // Handler: Log another set
   const handleLogAnotherSet = () => {
+    setSubmitLockedRef.current = false;
     setCurrentSetNumber((prev) => prev + 1);
     setStage('calibrate');
   };
@@ -207,6 +217,7 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
 
       {stage === 'live' && selectedExercise && (
         <LiveMirrorView
+          key={`live-${currentSetNumber}`}
           exercise={selectedExercise}
           cameraController={cameraController}
           initialSetNumber={currentSetNumber}

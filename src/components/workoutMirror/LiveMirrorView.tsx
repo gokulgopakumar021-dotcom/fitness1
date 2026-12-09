@@ -32,6 +32,7 @@ import {
   LandmarkSmoothingFilter,
   evaluateBodyVisibility,
 } from '../../services/workoutMirror/jointGeometry';
+import { applyRepAdjustment, computeFinalReps } from '../../services/workoutMirror/repCount';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { cn } from '../ui/cn';
@@ -63,8 +64,12 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   const [isVoiceEnabled, setIsVoiceEnabled] = useState(() => globalVoiceCoach.getEnabled());
   const [showSkeleton, setShowSkeleton] = useState(true);
 
-  const [repCount, setRepCount] = useState(0);
-  const [userAdjustedReps, setUserAdjustedReps] = useState(0);
+  // detectedReps: the raw engine count (for a static hold: good-form seconds). Only camera frames change it.
+  // repAdjustment: the user's +/- correction as a delta. Only the +/- buttons change it. The engine is never told about it.
+  const [detectedReps, setDetectedReps] = useState(0);
+  const [repAdjustment, setRepAdjustment] = useState(0);
+  const [completionNotice, setCompletionNotice] = useState<string | null>(null);
+  const [zeroConfirmed, setZeroConfirmed] = useState(false);
   const [phase, setPhase] = useState<MovementPhase>('idle');
   const [formScore, setFormScore] = useState(95);
   const [trackingConfidence, setTrackingConfidence] = useState(100);
@@ -86,6 +91,9 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   const prevRepCountRef = useRef<number>(0);
   const prevScoreRef = useRef<number>(100);
   const prevConfidenceRef = useRef<number>(100);
+  // Synchronous guard: one deliberate completion produces one set, even for two taps before React re-renders.
+  const completionLockedRef = useRef(false);
+  const isHold = Boolean(exercise.isStaticHold);
 
   // Sync voice coach setting
   const toggleVoice = () => {
@@ -160,7 +168,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
 
             if (prevRepCountRef.current !== result.repCount) {
               prevRepCountRef.current = result.repCount;
-              setRepCount(result.repCount);
+              setDetectedReps(result.repCount);
             }
 
             if (Math.abs(prevScoreRef.current - result.formScoreThisFrame) >= 2) {
@@ -243,39 +251,77 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
     };
   }, [cameraState.status, cameraState.facing, isPaused, showSkeleton]);
 
-  // Adjust rep manually if needed
+  // Manual correction only changes the adjustment delta. The raw detected count is never modified, so later camera
+  // frames can neither erase nor duplicate it. The delta is clamped so the final count cannot go below zero.
   const handleManualRepAdjust = (delta: number) => {
-    const next = Math.max(0, repCount + userAdjustedReps + delta);
-    setUserAdjustedReps((prev) => prev + delta);
-    engineRef.current.setRepCount(next);
+    if (isHold || completionLockedRef.current) return;
+    setRepAdjustment((prev) => applyRepAdjustment(prevRepCountRef.current, prev, delta));
   };
+
+  // Any change to what the user sees invalidates a pending "record a set with nothing counted" confirmation.
+  useEffect(() => {
+    setZeroConfirmed(false);
+    setCompletionNotice(null);
+  }, [detectedReps, repAdjustment]);
 
   // Complete Set handler
   const handleFinishSet = useCallback(() => {
+    if (completionLockedRef.current) return;
+
+    const scores = frameScoresRef.current;
+    if (scores.length === 0) {
+      // No camera frame was ever analysed: there is nothing to record, so no score is invented.
+      setCompletionNotice(
+        'No movement has been tracked yet. Get into position until the skeleton appears, or discard this set.'
+      );
+      return;
+    }
+
+    const detected = prevRepCountRef.current;
+    const adjustment = isHold ? 0 : repAdjustment;
+    const finalReps = isHold ? 0 : computeFinalReps(detected, adjustment);
+    const nothingCounted = isHold ? detected === 0 : finalReps === 0;
+    if (nothingCounted && !zeroConfirmed) {
+      setZeroConfirmed(true);
+      setCompletionNotice(
+        isHold
+          ? 'No good-form hold time was recorded. Tap Complete Set again to record it anyway, or discard this set.'
+          : 'No reps were counted. Use + to correct the count, or tap Complete Set again to record a set with 0 reps. You can also discard this set.'
+      );
+      return;
+    }
+
+    completionLockedRef.current = true;
     globalVoiceCoach.stop();
 
-    const finalReps = repCount + userAdjustedReps;
-    const scores = frameScoresRef.current;
-    const avgScore =
-      scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 85;
+    const avgScore = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
 
     const setData: MirrorSetData = {
       setNumber: initialSetNumber,
       targetReps: targetReps ?? exercise.defaultTargetReps,
       targetDurationSec: targetDurationSec ?? exercise.defaultTargetDurationSec,
-      detectedReps: repCount,
-      userAdjustedReps: finalReps,
+      detectedReps: isHold ? 0 : detected,
+      userAdjustedReps: adjustment,
+      finalReps,
+      ...(isHold ? { holdSeconds: detected } : {}),
       activeDurationSec: activeSeconds,
       averageFormScore: avgScore,
       reps: repRecordsRef.current,
       observationsSummary: feedbackRef.current.getObservationsSummary(),
     };
 
-    onSetCompleted(setData);
+    try {
+      onSetCompleted(setData);
+    } catch {
+      // The set was not recorded: release the guard so the user can try again instead of being stuck.
+      completionLockedRef.current = false;
+      setCompletionNotice('The set could not be recorded. Please try again.');
+    }
   }, [
     initialSetNumber,
-    repCount,
-    userAdjustedReps,
+    repAdjustment,
+    zeroConfirmed,
+    isHold,
     activeSeconds,
     targetReps,
     targetDurationSec,
@@ -287,7 +333,8 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
     ? targetDurationSec ?? exercise.defaultTargetDurationSec ?? 45
     : targetReps ?? exercise.defaultTargetReps ?? 12;
 
-  const currentCount = repCount + userAdjustedReps;
+  // The displayed count is always the final count. For a static hold it is the good-form hold in seconds.
+  const currentCount = isHold ? detectedReps : computeFinalReps(detectedReps, repAdjustment);
 
   const formatTimer = (totalSeconds: number) => {
     const mins = Math.floor(totalSeconds / 60);
@@ -404,7 +451,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
               {exercise.isStaticHold ? 'Good Form Hold' : 'Reps Completed'}
             </div>
             <div className="text-4xl sm:text-5xl font-black text-volt-adaptive drop-shadow-[0_0_20px_rgba(204,255,0,0.4)]">
-              {currentCount}
+              <span data-testid="mirror-final-count">{currentCount}</span>
               <span className="text-base sm:text-lg font-normal text-zinc-400 ml-1">
                 / {targetCount}
                 {exercise.isStaticHold && 's'}
@@ -418,7 +465,8 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
             </div>
           </div>
 
-          {/* Manual rep adjust buttons */}
+          {/* Manual rep adjust buttons (repetition exercises only; a hold is time, not reps) */}
+          {!isHold && (
           <div className="flex items-center gap-1.5 mt-2">
             <button
               onClick={() => handleManualRepAdjust(-1)}
@@ -437,6 +485,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
               <Plus className="w-3.5 h-3.5" />
             </button>
           </div>
+          )}
         </div>
 
         {/* Real-time Dynamic Form Feedback Banner */}
@@ -475,6 +524,17 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
             <div className="px-4 py-2 rounded-xl bg-red-950/90 border border-red-500/50 text-red-200 text-xs font-semibold flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-red-400" />
               <span>Step back into camera view for accurate tracking</span>
+            </div>
+          </div>
+        )}
+
+        {completionNotice && (
+          <div className="absolute inset-x-4 bottom-28 flex justify-center z-30">
+            <div
+              role="alert"
+              className="max-w-md px-4 py-2 rounded-xl bg-amber-950/90 border border-amber-500/60 text-amber-100 text-xs font-semibold"
+            >
+              {completionNotice}
             </div>
           </div>
         )}

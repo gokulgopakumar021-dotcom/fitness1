@@ -13,6 +13,7 @@ import {
   ThumbsUp,
 } from 'lucide-react';
 import { ExerciseDefinition, MirrorSetData, WorkoutMirrorSession } from '../../types/workoutMirror';
+import { isHoldExercise, sumDetectedReps, sumFinalReps, sumHoldSeconds } from '../../services/workoutMirror/repCount';
 import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -34,11 +35,11 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
   onDiscard,
 }) => {
   const latestSet = session.sets[session.sets.length - 1];
-  const totalReps = session.sets.reduce(
-    (sum, set) => sum + (set.userAdjustedReps || set.detectedReps),
-    0
-  );
-  const detectedReps = session.sets.reduce((sum, set) => sum + set.detectedReps, 0);
+  // User-facing totals use the single final count (a stored 0 stays 0); the raw camera count is shown separately.
+  const isHold = Boolean(exercise.isStaticHold) || isHoldExercise(session.exerciseId);
+  const totalReps = sumFinalReps(session.sets, session.exerciseId);
+  const detectedReps = sumDetectedReps(session.sets, session.exerciseId);
+  const totalHoldSeconds = sumHoldSeconds(session.sets, session.exerciseId);
   const trackingQuality =
     totalReps > 0
       ? Math.min(100, Math.round((detectedReps / Math.max(1, totalReps)) * 100))
@@ -109,10 +110,10 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
       {/* Metrics Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card className="p-4 border-line">
-          <div className="text-xs text-zinc-400 font-medium">Total Reps</div>
-          <div className="text-2xl font-bold text-white mt-1">{totalReps}</div>
+          <div className="text-xs text-zinc-400 font-medium">{isHold ? 'Good-form Hold' : 'Total Reps'}</div>
+          <div className="text-2xl font-bold text-white mt-1">{isHold ? `${totalHoldSeconds}s` : totalReps}</div>
           <div className="text-label text-zinc-400 mt-1">
-            {detectedReps} verified by camera
+            {isHold ? 'Timed by camera' : `${detectedReps} counted by camera`}
           </div>
         </Card>
 

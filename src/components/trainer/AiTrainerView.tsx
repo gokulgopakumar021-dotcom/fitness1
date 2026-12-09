@@ -176,7 +176,7 @@ What would you like help with today?`,
       if (text.toLowerCase().includes('mirror') || text.toLowerCase().includes('form')) {
         if (insights.length > 0) {
           const top = insights[0];
-          fallbackText = `Based on your Workout Mirror sessions: you completed ${top.totalReps} reps of ${top.exerciseName} with ${top.averageConsistency}% form consistency. ${
+          fallbackText = `Based on your Workout Mirror sessions: you ${top.totalHoldSeconds > 0 && top.totalReps === 0 ? `held ${top.exerciseName} for ${top.totalHoldSeconds} seconds` : `completed ${top.totalReps} reps of ${top.exerciseName}`} with ${top.averageConsistency}% form consistency. ${
             top.topCorrection ? `Key focus: "${top.topCorrection}"` : 'Your movement mechanics were solid!'
           }`;
           action = { type: 'navigate_mirror', label: 'Launch Workout Mirror' };

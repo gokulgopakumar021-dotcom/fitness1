@@ -1,5 +1,6 @@
 import { WorkoutMirrorSession, WorkoutMirrorExerciseId } from '../../types/workoutMirror';
 import { scopedKey } from '../../storage/storageScope';
+import { sumFinalReps, sumHoldSeconds } from './repCount';
 
 const STORAGE_KEY = 'ironlog_mirror_sessions_v1';
 
@@ -37,7 +38,10 @@ export interface FormInsight {
   exerciseName: string;
   sessionCount: number;
   averageConsistency: number;
+  /** Sum of FINAL repetitions (manual corrections applied, zero kept). Always 0 for a static hold such as Plank. */
   totalReps: number;
+  /** Sum of good-form hold seconds. Only for static holds such as Plank; 0 otherwise. */
+  totalHoldSeconds: number;
   topCorrection?: string;
   lastSessionDate: string;
 }
@@ -59,11 +63,14 @@ export function getFormInsights(): FormInsight[] {
     const avgScore = Math.round(totalScore / list.length);
 
     let totalReps = 0;
+    let totalHoldSeconds = 0;
     const correctionCounts: Record<string, number> = {};
 
     for (const s of list) {
-      for (const set of s.sets) {
-        totalReps += set.userAdjustedReps || set.detectedReps;
+      const sets = Array.isArray(s.sets) ? s.sets : [];
+      totalReps += sumFinalReps(sets, exerciseId);
+      totalHoldSeconds += sumHoldSeconds(sets, exerciseId);
+      for (const set of sets) {
         for (const [msg, count] of Object.entries(set.observationsSummary || {})) {
           correctionCounts[msg] = (correctionCounts[msg] ?? 0) + count;
         }
@@ -85,6 +92,7 @@ export function getFormInsights(): FormInsight[] {
       sessionCount: list.length,
       averageConsistency: avgScore,
       totalReps,
+      totalHoldSeconds,
       topCorrection,
       lastSessionDate: list[0].startedAt,
     });

@@ -111,8 +111,24 @@ export interface MirrorSetData {
   setNumber: number;
   targetReps?: number;
   targetDurationSec?: number;
+  /**
+   * Raw count produced by the exercise engine. Never changed by a manual correction.
+   * For static holds (Plank) it is 0: the hold is recorded in `holdSeconds`, not as repetitions.
+   */
   detectedReps: number;
+  /**
+   * The user's manual correction as a DELTA (can be negative), never the final count.
+   * LEGACY: records saved before `finalReps` existed stored the final total here. They are read through
+   * `resolveSetFinalReps` (services/workoutMirror/repCount.ts), which tells the two meanings apart by the missing `finalReps`.
+   */
   userAdjustedReps: number;
+  /**
+   * The single final count: max(0, detectedReps + userAdjustedReps). Written by the Mirror for every new set.
+   * Absent on legacy records. A stored 0 is a real, valid count.
+   */
+  finalReps?: number;
+  /** Static holds only (Plank): seconds of good-form hold. Absent on repetition exercises and on legacy records. */
+  holdSeconds?: number;
   activeDurationSec: number;
   averageFormScore: number; // 0..100
   reps: RepetitionRecord[];
