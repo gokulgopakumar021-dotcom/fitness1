@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeTrackingQuality,
+  describeCorrections,
   describeTargetOutcome,
   evaluateTargets,
   isLegacySet,
   splitCountProvenance,
+  summarizeCorrections,
 } from './reportMetrics';
 import type { MirrorSetData } from '../../types/workoutMirror';
 
@@ -98,13 +100,143 @@ describe('evaluateTargets', () => {
 });
 
 describe('describeTargetOutcome', () => {
-  it('words each outcome from the real counts', () => {
+  it('words each outcome from the real counts, naming targeted sets as the denominator', () => {
     expect(describeTargetOutcome({ kind: 'reps', evaluated: 0, reached: 0 })).toBe('No target set');
     expect(describeTargetOutcome({ kind: 'reps', evaluated: 1, reached: 1 })).toBe('Target reached');
     expect(describeTargetOutcome({ kind: 'reps', evaluated: 1, reached: 0 })).toBe('Target not reached');
-    expect(describeTargetOutcome({ kind: 'reps', evaluated: 3, reached: 3 })).toBe('Target reached in all 3 sets');
-    expect(describeTargetOutcome({ kind: 'reps', evaluated: 3, reached: 0 })).toBe('Target not reached in any set');
-    expect(describeTargetOutcome({ kind: 'reps', evaluated: 3, reached: 2 })).toBe('Target reached in 2 of 3 sets');
+    expect(describeTargetOutcome({ kind: 'reps', evaluated: 2, reached: 2 })).toBe('Target reached in all 2 targeted sets');
+    expect(describeTargetOutcome({ kind: 'reps', evaluated: 3, reached: 0 })).toBe('Target not reached in any targeted set');
+    expect(describeTargetOutcome({ kind: 'reps', evaluated: 2, reached: 1 })).toBe('Target reached in 1 of 2 targeted sets');
     expect(describeTargetOutcome({ kind: 'hold', evaluated: 1, reached: 1 })).toBe('Hold target reached');
+    expect(describeTargetOutcome({ kind: 'hold', evaluated: 2, reached: 1 })).toBe('Hold target reached in 1 of 2 targeted sets');
+  });
+});
+
+describe('targets across sets where only some have a target', () => {
+  const caption = (sets: MirrorSetData[], id = 'squat') => describeTargetOutcome(evaluateTargets(sets, id));
+  it('all targeted sets reached: untargeted sets are not in the denominator', () => {
+    const sets = [fresh(10, 0, { targetReps: 10 }), fresh(3, 0, { setNumber: 2 }), fresh(12, 0, { setNumber: 3, targetReps: 10 })];
+    expect(evaluateTargets(sets, 'squat')).toMatchObject({ evaluated: 2, reached: 2 });
+    expect(caption(sets)).toBe('Target reached in all 2 targeted sets');
+  });
+  it('some targeted sets reached', () => {
+    const sets = [fresh(10, 0, { targetReps: 10 }), fresh(3, 0, { setNumber: 2 }), fresh(4, 0, { setNumber: 3, targetReps: 10 })];
+    expect(caption(sets)).toBe('Target reached in 1 of 2 targeted sets');
+  });
+  it('no targeted set reached', () => {
+    const sets = [fresh(5, 0, { targetReps: 10 }), fresh(15, 0, { setNumber: 2 }), fresh(6, 0, { setNumber: 3, targetReps: 10 })];
+    expect(caption(sets)).toBe('Target not reached in any targeted set');
+  });
+  it('a single targeted set among untargeted ones keeps the single wording', () => {
+    expect(caption([fresh(10, 0, { targetReps: 10 }), fresh(3, 0, { setNumber: 2 })])).toBe('Target reached');
+  });
+  it('no set has a target', () => {
+    expect(caption([fresh(10, 0), fresh(3, 0, { setNumber: 2 })])).toBe('No target set');
+  });
+  it('Plank duration targets with mixed missing targets', () => {
+    const hold = (sec: number, target?: number, n = 1) =>
+      fresh(0, 0, { setNumber: n, holdSeconds: sec, ...(target === undefined ? {} : { targetDurationSec: target }) });
+    expect(caption([hold(45, 45), hold(10, undefined, 2), hold(50, 45, 3)], 'plank')).toBe('Hold target reached in all 2 targeted sets');
+    expect(caption([hold(45, 45), hold(10, undefined, 2), hold(20, 45, 3)], 'plank')).toBe('Hold target reached in 1 of 2 targeted sets');
+    expect(caption([hold(20, 45), hold(10, undefined, 2), hold(30, 45, 3)], 'plank')).toBe('Hold target not reached in any targeted set');
+    expect(caption([hold(45), hold(10, undefined, 2)], 'plank')).toBe('No target set');
+  });
+});
+
+describe('per-set tracking quality (no cancellation across sets)', () => {
+  /** The old calculation: min/max of the summed totals. Kept here only to prove the new result differs. */
+  const oldAggregate = (sets: MirrorSetData[]) => {
+    const cam = sets.reduce((t, x) => t + x.detectedReps, 0);
+    const fin = sets.reduce((t, x) => t + (x.finalReps ?? 0), 0);
+    return Math.round((Math.min(cam, fin) / Math.max(cam, fin)) * 100);
+  };
+
+  it('1. two sets corrected in opposite directions are not 100% and are flagged as adjusted', () => {
+    const sets = [fresh(10, -2), fresh(8, 2, { setNumber: 2 })]; // camera 18, final 18 in total
+    expect(oldAggregate(sets)).toBe(100); // the bug this fixes
+    // per set: min 8 + 8 = 16, max 10 + 10 = 20
+    expect(computeTrackingQuality(sets, 'squat')).toMatchObject({
+      available: true,
+      percent: 80,
+      adjusted: true,
+      adjustedSets: 2,
+      comparedSets: 2,
+    });
+  });
+
+  it('2. several sets where only one is adjusted', () => {
+    const sets = [fresh(10, 0), fresh(8, 2, { setNumber: 2 }), fresh(12, 0, { setNumber: 3 })];
+    // min 10 + 8 + 12 = 30, max 10 + 10 + 12 = 32
+    expect(computeTrackingQuality(sets, 'squat')).toMatchObject({
+      available: true,
+      percent: 94,
+      adjusted: true,
+      adjustedSets: 1,
+      comparedSets: 3,
+    });
+  });
+
+  it('3. several unadjusted sets are 100% with no corrections', () => {
+    const sets = [fresh(10, 0), fresh(8, 0, { setNumber: 2 }), fresh(12, 0, { setNumber: 3 })];
+    expect(computeTrackingQuality(sets, 'squat')).toMatchObject({ available: true, percent: 100, adjusted: false, adjustedSets: 0 });
+  });
+
+  it('4. mixed legacy and new sets: legacy sets are excluded from the calculation and the adjustment check', () => {
+    const sets = [fresh(10, -2), legacy(99, 3, { setNumber: 2 }), fresh(8, 2, { setNumber: 3 })];
+    expect(computeTrackingQuality(sets, 'squat')).toMatchObject({
+      available: true,
+      percent: 80,
+      adjusted: true,
+      adjustedSets: 2,
+      comparedSets: 2,
+      legacyExcluded: true,
+    });
+    // an unadjusted new set next to a legacy set stays unadjusted: the legacy set cannot flag it
+    expect(computeTrackingQuality([fresh(6, 0), legacy(1, 40, { setNumber: 2 })], 'squat')).toMatchObject({ percent: 100, adjusted: false });
+  });
+
+  it('5. zero-count handling', () => {
+    // every set zero versus zero: nothing to compare
+    expect(computeTrackingQuality([fresh(0, 0), fresh(0, 0, { setNumber: 2 })], 'squat')).toEqual({ available: false, reason: 'no-reps' });
+    // a zero-versus-zero set does not dilute or inflate a comparable one
+    expect(computeTrackingQuality([fresh(0, 0), fresh(10, -5, { setNumber: 2 })], 'squat')).toMatchObject({ percent: 50, adjusted: true });
+    // corrected from 3 to 0 and from 0 to 3 across two sets: 0% agreement, never 100%
+    expect(computeTrackingQuality([fresh(3, -3), fresh(0, 3, { setNumber: 2 })], 'squat')).toMatchObject({ percent: 0, adjusted: true });
+  });
+
+  it('6. the per-set aggregate differs from the old aggregate-total calculation', () => {
+    const sets = [fresh(10, 3), fresh(10, -3, { setNumber: 2 }), fresh(5, 0, { setNumber: 3 })];
+    // totals: camera 25, final 25 -> old 100. per set: min 10+7+5 = 22, max 13+10+5 = 28 -> 79
+    expect(oldAggregate(sets)).toBe(100);
+    expect(computeTrackingQuality(sets, 'squat')).toMatchObject({ percent: 79 });
+  });
+
+  it('legacy-only, holds and a single set keep their previous behaviour', () => {
+    expect(computeTrackingQuality([legacy(12, 12)], 'squat')).toEqual({ available: false, reason: 'legacy' });
+    expect(computeTrackingQuality([fresh(0, 0, { holdSeconds: 40 })], 'plank')).toEqual({ available: false, reason: 'hold' });
+    expect(computeTrackingQuality([fresh(3, 1)], 'squat')).toMatchObject({ percent: 75, adjusted: true, comparedSets: 1 });
+  });
+});
+
+describe('summarizeCorrections and describeCorrections', () => {
+  it('opposite corrections across sets are counted per set, not netted to zero', () => {
+    const summary = summarizeCorrections([fresh(10, -2), fresh(8, 2, { setNumber: 2 })], 'squat');
+    expect(summary).toMatchObject({ comparedSets: 2, adjustedSets: 2, netDelta: 0 });
+    const text = describeCorrections(summary);
+    expect(text).toBe('Adjusted by you in 2 of 2 sets');
+    expect(text).not.toContain('+0');
+    expect(text).not.toContain('(0)');
+  });
+  it('a single adjusted set keeps its own signed change', () => {
+    expect(describeCorrections(summarizeCorrections([fresh(3, 2)], 'squat'))).toBe('Adjusted by you (+2)');
+    expect(describeCorrections(summarizeCorrections([fresh(3, -3)], 'squat'))).toBe('Adjusted by you (-3)');
+    expect(describeCorrections(summarizeCorrections([fresh(5, 0), fresh(8, 2, { setNumber: 2 })], 'squat'))).toBe(
+      'Adjusted by you in 1 of 2 sets (+2)'
+    );
+  });
+  it('no corrections, holds and legacy-only sessions produce no note', () => {
+    expect(describeCorrections(summarizeCorrections([fresh(5, 0), fresh(6, 0, { setNumber: 2 })], 'squat'))).toBeNull();
+    expect(describeCorrections(summarizeCorrections([fresh(0, 0, { holdSeconds: 30 })], 'plank'))).toBeNull();
+    expect(describeCorrections(summarizeCorrections([legacy(9, 9)], 'squat'))).toBeNull();
   });
 });

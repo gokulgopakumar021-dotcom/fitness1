@@ -9,7 +9,12 @@ import { EXERCISE_CATALOG } from '../../services/workoutMirror/exerciseCatalog';
 import { CameraController } from '../../services/camera';
 import { mirrorPoseService } from '../../services/workoutMirror/mirrorPoseService';
 import { saveMirrorSession } from '../../services/workoutMirror/mirrorStorage';
-import { isHoldExercise, resolveSetFinalReps } from '../../services/workoutMirror/repCount';
+import {
+  isHoldExercise,
+  MirrorSetRejectedError,
+  resolveSetFinalReps,
+  ZERO_REP_SET_REJECTED_MESSAGE,
+} from '../../services/workoutMirror/repCount';
 import { getStorageScope } from '../../storage/storageScope';
 import { ExerciseSelector } from './ExerciseSelector';
 import { PreWorkoutCalibration } from './PreWorkoutCalibration';
@@ -75,6 +80,13 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
   // Handler: Set finished in live view
   const handleSetCompleted = (setData: MirrorSetData) => {
     if (setSubmitLockedRef.current) return; // duplicate callback for a set that is already being collected
+    // Defensive validation at the container boundary (the live view already blocks this). A repetition set whose
+    // resolved final count is zero is refused before anything happens: it is not appended, the workout callback is
+    // not invoked and the submit guard is never taken, so the next valid set is not blocked. Static holds (Plank)
+    // are timed, not counted, so the repetition rule never applies to them. Throwing uses the existing failure path.
+    if (selectedExercise && !isHoldExercise(selectedExercise.id) && resolveSetFinalReps(setData, selectedExercise.id) === 0) {
+      throw new MirrorSetRejectedError(ZERO_REP_SET_REJECTED_MESSAGE);
+    }
     setSubmitLockedRef.current = true;
     try {
       // The reps passed on are the single final count (zero included). A static hold is time, not reps, so it is not

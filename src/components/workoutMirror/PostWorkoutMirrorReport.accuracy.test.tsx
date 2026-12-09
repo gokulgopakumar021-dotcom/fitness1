@@ -94,6 +94,57 @@ describe('PostWorkoutMirrorReport: legacy labelling, tracking quality and target
     });
   });
 
+  describe('multiple sets', () => {
+    it('opposite corrections across sets are not shown as 100% or as no corrections', async () => {
+      await render('squat', [fresh(10, -2), fresh(8, 2, { setNumber: 2 })]);
+      expect(total()).toBe('18');
+      expect(q('report-tracking-value')).toBe('80%');
+      expect(q('report-tracking-caption')).toBe('Adjusted in 2 of 2 sets');
+      expect(q('report-adjusted-note')).toBe('Adjusted by you in 2 of 2 sets');
+      expect(host.textContent).not.toContain('No manual corrections');
+      expect(host.textContent).not.toContain('+0');
+    });
+
+    it('only one of several sets adjusted: says which share, with that set\'s own change', async () => {
+      await render('squat', [fresh(10, 0), fresh(8, 2, { setNumber: 2 }), fresh(12, 0, { setNumber: 3 })]);
+      expect(q('report-tracking-value')).toBe('94%');
+      expect(q('report-tracking-caption')).toBe('Adjusted in 1 of 3 sets');
+      expect(q('report-adjusted-note')).toBe('Adjusted by you in 1 of 3 sets (+2)');
+    });
+
+    it('several unadjusted sets show 100% and no adjustment note', async () => {
+      await render('squat', [fresh(10, 0), fresh(8, 0, { setNumber: 2 })]);
+      expect(q('report-tracking-value')).toBe('100%');
+      expect(q('report-tracking-caption')).toBe('No manual corrections');
+      expect(q('report-adjusted-note')).toBeNull();
+    });
+
+    it('mixed legacy and new sets: legacy is excluded from tracking and corrections, and labelled', async () => {
+      await render('squat', [fresh(10, -2), legacy(99, 7, { setNumber: 2 }), fresh(8, 2, { setNumber: 3 })]);
+      expect(total()).toBe('25');
+      expect(q('report-tracking-value')).toBe('80%');
+      expect(q('report-tracking-caption')).toBe('Adjusted in 2 of 2 sets • new sets only');
+      expect(q('report-legacy-note')).toContain('Includes 1 legacy set, not camera-verified');
+    });
+
+    it('target captions name targeted sets when only some sets have a target', async () => {
+      await render('squat', [fresh(10, 0, { targetReps: 10 }), fresh(3, 0, { setNumber: 2 }), fresh(12, 0, { setNumber: 3, targetReps: 10 })]);
+      expect(q('report-target-caption')).toBe('Target reached in all 2 targeted sets');
+      await render('squat', [fresh(4, 0, { targetReps: 10 }), fresh(3, 0, { setNumber: 2 }), fresh(5, 0, { setNumber: 3, targetReps: 10 })]);
+      expect(q('report-target-caption')).toBe('Target not reached in any targeted set');
+    });
+
+    it('Plank duration targets with a missing target on one set', async () => {
+      await render('plank', [
+        fresh(0, 0, { holdSeconds: 50, targetDurationSec: 45 }),
+        fresh(0, 0, { setNumber: 2, holdSeconds: 10 }),
+        fresh(0, 0, { setNumber: 3, holdSeconds: 20, targetDurationSec: 45 }),
+      ]);
+      expect(q('report-target-caption')).toBe('Hold target reached in 1 of 2 targeted sets');
+      expect(q('report-tracking-value')).toBe('N/A');
+    });
+  });
+
   describe('legacy records', () => {
     it('a legacy record keeps its historical total, is labelled legacy, and gets no invented camera count or percentage', async () => {
       await render('squat', [legacy(40, 12)]);
@@ -150,7 +201,7 @@ describe('PostWorkoutMirrorReport: legacy labelling, tracking quality and target
 
     it('reports per-set results across sets', async () => {
       await render('squat', [fresh(10, 0, { targetReps: 10 }), fresh(6, 0, { setNumber: 2, targetReps: 10 })]);
-      expect(q('report-target-caption')).toBe('Target reached in 1 of 2 sets');
+      expect(q('report-target-caption')).toBe('Target reached in 1 of 2 targeted sets');
     });
   });
 

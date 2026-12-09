@@ -5,6 +5,7 @@ import { LiveMirrorView } from './LiveMirrorView';
 import { EXERCISE_CATALOG } from '../../services/workoutMirror/exerciseCatalog';
 import type { CameraController } from '../../services/camera';
 import type { MirrorSetData } from '../../types/workoutMirror';
+import { MirrorSetRejectedError } from '../../services/workoutMirror/repCount';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -223,6 +224,20 @@ describe('LiveMirrorView: counting and completion integrity', () => {
       await frame();
       await click('Complete Set');
       expect(alertText()).toContain('could not be recorded');
+      await click('Complete Set');
+      expect(done).toHaveBeenCalledTimes(2);
+    });
+
+    it('a set refused by the container shows its message and releases the guard', async () => {
+      const done = vi.fn().mockImplementationOnce(() => {
+        throw new MirrorSetRejectedError('At least one repetition is required to complete a set.');
+      });
+      await mount('squat', done);
+      h.engineCount = 2;
+      await frame();
+      await click('Complete Set');
+      expect(alertText()).toContain('At least one repetition is required');
+      expect(alertText()).not.toContain('could not be recorded');
       await click('Complete Set');
       expect(done).toHaveBeenCalledTimes(2);
     });

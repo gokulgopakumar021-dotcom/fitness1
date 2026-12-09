@@ -32,7 +32,7 @@ import {
   LandmarkSmoothingFilter,
   evaluateBodyVisibility,
 } from '../../services/workoutMirror/jointGeometry';
-import { applyRepAdjustment, computeFinalReps } from '../../services/workoutMirror/repCount';
+import { applyRepAdjustment, computeFinalReps, MirrorSetRejectedError } from '../../services/workoutMirror/repCount';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { cn } from '../ui/cn';
@@ -321,10 +321,12 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
 
     try {
       onSetCompleted(setData);
-    } catch {
+    } catch (error) {
       // The set was not recorded: release the guard so the user can try again instead of being stuck.
       completionLockedRef.current = false;
-      setCompletionNotice('The set could not be recorded. Please try again.');
+      setCompletionNotice(
+        error instanceof MirrorSetRejectedError ? error.message : 'The set could not be recorded. Please try again.'
+      );
     }
   }, [
     initialSetNumber,

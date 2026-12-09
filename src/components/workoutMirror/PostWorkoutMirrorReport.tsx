@@ -16,9 +16,11 @@ import { ExerciseDefinition, MirrorSetData, WorkoutMirrorSession } from '../../t
 import { isHoldExercise, sumHoldSeconds } from '../../services/workoutMirror/repCount';
 import {
   computeTrackingQuality,
+  describeCorrections,
   describeTargetOutcome,
   evaluateTargets,
   splitCountProvenance,
+  summarizeCorrections,
 } from '../../services/workoutMirror/reportMetrics';
 import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
@@ -50,7 +52,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
   const detectedReps = provenance.detectedReps;
   const legacySetCount = provenance.legacySets.length;
   const allLegacy = session.sets.length > 0 && provenance.recordedSets.length === 0;
-  const correctionDelta = provenance.recordedFinalReps - provenance.detectedReps;
+  const correctionNote = describeCorrections(summarizeCorrections(session.sets, session.exerciseId));
   const totalHoldSeconds = sumHoldSeconds(session.sets, session.exerciseId);
   const tracking = computeTrackingQuality(session.sets, session.exerciseId);
   const targetCaption = describeTargetOutcome(evaluateTargets(session.sets, session.exerciseId));
@@ -59,7 +61,11 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
   let trackingCaption = '';
   let trackingTone = 'text-zinc-400';
   if (tracking.available) {
-    trackingCaption = tracking.adjusted ? 'Adjusted by you' : 'No manual corrections';
+    trackingCaption = !tracking.adjusted
+      ? 'No manual corrections'
+      : tracking.comparedSets > 1
+      ? `Adjusted in ${tracking.adjustedSets} of ${tracking.comparedSets} sets`
+      : 'Adjusted by you';
     if (tracking.legacyExcluded) trackingCaption += ' • new sets only';
     trackingTone = tracking.adjusted
       ? 'text-amber-400'
@@ -151,10 +157,9 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
               <div data-testid="report-total-caption" className="text-label text-zinc-400 mt-1">
                 {detectedReps} counted by camera
               </div>
-              {correctionDelta !== 0 && (
+              {correctionNote && (
                 <div data-testid="report-adjusted-note" className="text-label text-amber-400 mt-0.5">
-                  Adjusted by you ({correctionDelta > 0 ? '+' : ''}
-                  {correctionDelta})
+                  {correctionNote}
                 </div>
               )}
               {legacySetCount > 0 && (

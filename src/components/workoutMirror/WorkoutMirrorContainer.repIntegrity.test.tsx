@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { WorkoutMirrorContainer } from './WorkoutMirrorContainer';
 import { PostWorkoutMirrorReport } from './PostWorkoutMirrorReport';
 import { EXERCISE_CATALOG } from '../../services/workoutMirror/exerciseCatalog';
+import { MirrorSetRejectedError } from '../../services/workoutMirror/repCount';
 import { getFormInsights, getMirrorSessions } from '../../services/workoutMirror/mirrorStorage';
 import type { MirrorSetData, WorkoutMirrorSession } from '../../types/workoutMirror';
 
@@ -65,14 +66,14 @@ describe('WorkoutMirrorContainer: set collection and final counts', () => {
   const text = () => host.textContent ?? '';
   const click = (label: string) => act(async () => (Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes(label)) as HTMLButtonElement | undefined)?.click());
 
-  it('passes the final count on, and a final count of zero stays zero through the container and the report', async () => {
+  it('passes the final (corrected) count on and shows raw and final separately in the report', async () => {
     const logged = vi.fn();
     await startLive('squat', logged);
-    await complete(set({ detectedReps: 3, userAdjustedReps: -3, finalReps: 0 }));
-    expect(logged).toHaveBeenCalledWith('Bodyweight Squat', 0);
+    await complete(set({ detectedReps: 3, userAdjustedReps: -1, finalReps: 2 }));
+    expect(logged).toHaveBeenCalledWith('Bodyweight Squat', 2);
     expect(text()).toContain('1 Set Completed');
     expect(text()).toContain('Total Reps');
-    expect(host.querySelector('.text-2xl.font-bold')?.textContent).toBe('0');
+    expect(host.querySelector('.text-2xl.font-bold')?.textContent).toBe('2');
     expect(text()).toContain('3 counted by camera');
   });
 
@@ -114,13 +115,13 @@ describe('WorkoutMirrorContainer: set collection and final counts', () => {
     expect(text()).toContain('1 Set Completed');
   });
 
-  it('a saved zero-final set reloads as zero and Coach insights use the final count', async () => {
+  it('a saved corrected set reloads with its final count and Coach insights use it', async () => {
     await startLive('squat');
-    await complete(set({ detectedReps: 3, userAdjustedReps: -3, finalReps: 0 }));
+    await complete(set({ detectedReps: 3, userAdjustedReps: -1, finalReps: 2 }));
     await click('Save form report');
     const [stored] = getMirrorSessions();
-    expect(stored.sets[0]).toMatchObject({ detectedReps: 3, userAdjustedReps: -3, finalReps: 0 });
-    expect(getFormInsights()[0].totalReps).toBe(0);
+    expect(stored.sets[0]).toMatchObject({ detectedReps: 3, userAdjustedReps: -1, finalReps: 2 });
+    expect(getFormInsights()[0].totalReps).toBe(2);
   });
 
   it('Plank: hold time is kept as seconds, not passed or shown as repetitions', async () => {
@@ -131,6 +132,109 @@ describe('WorkoutMirrorContainer: set collection and final counts', () => {
     expect(text()).toContain('Good-form Hold');
     expect(text()).toContain('45s');
     expect(text()).not.toContain('Total Reps');
+  });
+});
+
+describe('WorkoutMirrorContainer: defensive zero-rep guard', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    localStorage.clear();
+    h.live = null;
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
+  async function startLive(exerciseId: 'squat' | 'plank', onSetLoggedToWorkout?: (n: string, r: number) => void) {
+    await act(async () => {
+      root.render(<WorkoutMirrorContainer initialExerciseId={exerciseId} onSetLoggedToWorkout={onSetLoggedToWorkout} />);
+    });
+    await act(async () => h.ready?.());
+  }
+  const submit = (s: MirrorSetData) => act(async () => h.live?.onSetCompleted(s));
+  const submitExpectingThrow = (s: MirrorSetData) =>
+    act(async () => {
+      expect(() => h.live?.onSetCompleted(s)).toThrow(MirrorSetRejectedError);
+    });
+  const text = () => host.textContent ?? '';
+  const click = (label: string) => act(async () => (Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes(label)) as HTMLButtonElement | undefined)?.click());
+
+  it('rejects a zero-rep repetition set passed directly to the container, and the session stays unchanged', async () => {
+    const logged = vi.fn();
+    await startLive('squat', logged);
+    await submitExpectingThrow(set({ detectedReps: 3, userAdjustedReps: -3, finalReps: 0 }));
+    await submitExpectingThrow(set({ detectedReps: 0, userAdjustedReps: 0, finalReps: 0 }));
+    expect(host.querySelector('[data-testid="live"]')).not.toBeNull(); // still on the live view, no report
+    expect(text()).not.toContain('Set Completed');
+    expect(logged).not.toHaveBeenCalled(); // the workout logging callback is never invoked
+    expect(getMirrorSessions()).toHaveLength(0);
+  });
+
+  it('a rejected zero-rep set leaves nothing behind: a valid set still succeeds and is the only set collected', async () => {
+    const logged = vi.fn();
+    await startLive('squat', logged);
+    await submitExpectingThrow(set({ detectedReps: 2, userAdjustedReps: -2, finalReps: 0 }));
+    await submit(set({ detectedReps: 3, userAdjustedReps: 1, finalReps: 4 }));
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledWith('Bodyweight Squat', 4);
+    expect(text()).toContain('1 Set Completed');
+    await click('Save form report');
+    expect(getMirrorSessions()[0].sets).toHaveLength(1);
+  });
+
+  it('a legacy-shaped set (no finalReps) whose resolved total is zero is rejected too', async () => {
+    const logged = vi.fn();
+    await startLive('squat', logged);
+    const legacyZero = { setNumber: 1, detectedReps: 5, userAdjustedReps: 0, activeDurationSec: 20, averageFormScore: 90, reps: [], observationsSummary: {} } as MirrorSetData;
+    await submitExpectingThrow(legacyZero);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it('a Plank hold with zero reps and a valid hold duration is not rejected by the repetition guard', async () => {
+    const logged = vi.fn();
+    await startLive('plank', logged);
+    await submit(set({ detectedReps: 0, userAdjustedReps: 0, finalReps: 0, holdSeconds: 45 }));
+    expect(text()).toContain('1 Set Completed');
+    expect(text()).toContain('45s');
+    expect(logged).not.toHaveBeenCalled(); // unchanged Phase 2 behaviour: a hold is not logged as reps
+  });
+
+  it('a Plank hold with zero hold seconds (confirmed in the live view) is also not blocked by the repetition rule', async () => {
+    await startLive('plank');
+    await submit(set({ detectedReps: 0, userAdjustedReps: 0, finalReps: 0, holdSeconds: 0 }));
+    expect(text()).toContain('1 Set Completed');
+  });
+
+  it('duplicate-submission protection still works after the guard', async () => {
+    const logged = vi.fn();
+    await startLive('squat', logged);
+    await act(async () => {
+      h.live?.onSetCompleted(set());
+      h.live?.onSetCompleted(set());
+      h.live?.onSetCompleted(set());
+    });
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(text()).toContain('1 Set Completed');
+  });
+
+  it('a failing workout callback still releases the submit guard after a rejected zero set', async () => {
+    const logged = vi.fn().mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    await startLive('squat', logged);
+    await submitExpectingThrow(set({ finalReps: 0, detectedReps: 1, userAdjustedReps: -1 }));
+    await act(async () => {
+      expect(() => h.live?.onSetCompleted(set())).toThrow('boom');
+    });
+    await submit(set());
+    expect(logged).toHaveBeenCalledTimes(2);
+    expect(text()).toContain('1 Set Completed');
   });
 });
 

@@ -52,28 +52,89 @@ export function splitCountProvenance(sets: MirrorSetData[], exerciseId: Exercise
   };
 }
 
+export interface CorrectionSummary {
+  /** New (non-legacy) repetition sets that can be compared: their raw camera count is known. */
+  comparedSets: number;
+  /** Of those, sets where the camera count and the final count differ. Decided per set, so corrections never cancel. */
+  adjustedSets: number;
+  /** Final minus camera over compared sets. Only meaningful to show when exactly one set was adjusted. */
+  netDelta: number;
+  /** Legacy sets left out of the comparison. */
+  legacySets: number;
+}
+
+/** Per-set comparison of the camera count with the final count, over new sets only. Holds compare nothing. */
+export function summarizeCorrections(sets: MirrorSetData[], exerciseId: ExerciseKey): CorrectionSummary {
+  const legacySets = sets.filter((set) => isLegacySet(set)).length;
+  if (isHoldExercise(exerciseId)) return { comparedSets: 0, adjustedSets: 0, netDelta: 0, legacySets };
+  const recorded = sets.filter((set) => !isLegacySet(set));
+  let adjustedSets = 0;
+  let netDelta = 0;
+  for (const set of recorded) {
+    const camera = resolveSetDetectedReps(set, exerciseId);
+    const final = resolveSetFinalReps(set, exerciseId);
+    if (camera !== final) adjustedSets += 1;
+    netDelta += final - camera;
+  }
+  return { comparedSets: recorded.length, adjustedSets, netDelta, legacySets };
+}
+
+/**
+ * Wording for the corrections the user made. One adjusted set may show its own change; several adjusted sets never
+ * show a net number, because opposite corrections in different sets would cancel into a misleading "+0".
+ */
+export function describeCorrections(summary: CorrectionSummary): string | null {
+  const { comparedSets, adjustedSets, netDelta } = summary;
+  if (adjustedSets === 0) return null;
+  const signed = `${netDelta > 0 ? '+' : ''}${netDelta}`;
+  if (comparedSets <= 1) return `Adjusted by you (${signed})`;
+  if (adjustedSets === 1) return `Adjusted by you in 1 of ${comparedSets} sets (${signed})`;
+  return `Adjusted by you in ${adjustedSets} of ${comparedSets} sets`;
+}
+
 export type TrackingQuality =
-  | { available: true; percent: number; adjusted: boolean; legacyExcluded: boolean }
+  | {
+      available: true;
+      percent: number;
+      adjusted: boolean;
+      adjustedSets: number;
+      comparedSets: number;
+      legacyExcluded: boolean;
+    }
   | { available: false; reason: 'hold' | 'legacy' | 'no-reps' };
 
 /**
- * How closely the camera count agrees with the final count: min / max of the two, over recorded sets only, so a
- * correction in EITHER direction lowers it (it is never capped at 100 just because the user removed false reps).
+ * How closely the camera count agrees with the final count, compared PER SET and then aggregated without
+ * cancellation:  sum(min(camera_i, final_i)) / sum(max(camera_i, final_i)).
  *
- * It is unavailable, never an invented percentage, for holds, for sessions made only of legacy records (no raw
- * camera count exists) and when both counts are zero (nothing to compare).
+ * Comparing summed totals would let opposite corrections cancel (camera 10 / final 8 and camera 8 / final 10 are
+ * 18 and 18, a false 100%). Per set, a correction in either direction always lowers the result. `adjusted` is true
+ * when at least one individual set differs.
+ *
+ * Legacy sets are excluded. It is unavailable, never an invented percentage, for holds, for sessions made only of
+ * legacy records (no raw camera count exists) and when every compared set is zero versus zero.
  */
 export function computeTrackingQuality(sets: MirrorSetData[], exerciseId: ExerciseKey): TrackingQuality {
   if (isHoldExercise(exerciseId)) return { available: false, reason: 'hold' };
-  const { recordedSets, legacySets, detectedReps, recordedFinalReps } = splitCountProvenance(sets, exerciseId);
-  if (recordedSets.length === 0) return { available: false, reason: 'legacy' };
-  const larger = Math.max(detectedReps, recordedFinalReps);
+  const recorded = sets.filter((set) => !isLegacySet(set));
+  if (recorded.length === 0) return { available: false, reason: 'legacy' };
+  let agreed = 0;
+  let larger = 0;
+  for (const set of recorded) {
+    const camera = resolveSetDetectedReps(set, exerciseId);
+    const final = resolveSetFinalReps(set, exerciseId);
+    agreed += Math.min(camera, final);
+    larger += Math.max(camera, final);
+  }
   if (larger === 0) return { available: false, reason: 'no-reps' };
+  const summary = summarizeCorrections(sets, exerciseId);
   return {
     available: true,
-    percent: Math.round((Math.min(detectedReps, recordedFinalReps) / larger) * 100),
-    adjusted: detectedReps !== recordedFinalReps,
-    legacyExcluded: legacySets.length > 0,
+    percent: Math.round((agreed / larger) * 100),
+    adjusted: summary.adjustedSets > 0,
+    adjustedSets: summary.adjustedSets,
+    comparedSets: summary.comparedSets,
+    legacyExcluded: summary.legacySets > 0,
   };
 }
 
@@ -107,7 +168,8 @@ export function describeTargetOutcome(outcome: TargetOutcome): string {
   const subject = outcome.kind === 'hold' ? 'Hold target' : 'Target';
   if (outcome.evaluated === 0) return 'No target set';
   if (outcome.evaluated === 1) return outcome.reached === 1 ? `${subject} reached` : `${subject} not reached`;
-  if (outcome.reached === outcome.evaluated) return `${subject} reached in all ${outcome.evaluated} sets`;
-  if (outcome.reached === 0) return `${subject} not reached in any set`;
-  return `${subject} reached in ${outcome.reached} of ${outcome.evaluated} sets`;
+  // The denominator is the sets that carry a target, not every set in the workout.
+  if (outcome.reached === outcome.evaluated) return `${subject} reached in all ${outcome.evaluated} targeted sets`;
+  if (outcome.reached === 0) return `${subject} not reached in any targeted set`;
+  return `${subject} reached in ${outcome.reached} of ${outcome.evaluated} targeted sets`;
 }

@@ -78,3 +78,19 @@ export function sumDetectedReps(sets: SetLike[], exerciseId?: WorkoutMirrorExerc
 export function sumHoldSeconds(sets: SetLike[], exerciseId?: WorkoutMirrorExerciseId | string): number {
   return sets.reduce((sum, set) => sum + resolveSetHoldSeconds(set, exerciseId), 0);
 }
+
+/**
+ * Thrown by the Mirror container when it refuses a set at its own boundary (a repetition set whose resolved final
+ * count is zero). It carries a user-facing message, and it travels the existing "set could not be recorded" path:
+ * the live view catches it, releases its completion guard and shows the message instead of a generic one.
+ */
+export class MirrorSetRejectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MirrorSetRejectedError';
+    Object.setPrototypeOf(this, MirrorSetRejectedError.prototype);
+  }
+}
+
+export const ZERO_REP_SET_REJECTED_MESSAGE =
+  'At least one repetition is required to complete a set. Use + to correct the count, or discard this set.';
