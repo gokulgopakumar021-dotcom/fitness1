@@ -6,8 +6,11 @@
  *
  *   valid frame ........ smooth it, give it to the engine (with a committed body side for one-sided exercises)
  *   invalid frame ...... the engine is NOT called and the smoothing filter is NOT fed. The first invalid frame (or a stall in the
- *                        frame timestamps: Pause, camera switch, frozen video, very slow device) ends the interruption-free
+ *                        frame timestamps: frozen video, backgrounded tab, very slow device) ends the interruption-free
  *                        stretch: the engine abandons the repetition in progress (`invalidateCycle`, count kept) and the filter is reset.
+ *   interrupt() ........ the same, on demand, for lifecycle events the frames cannot reveal reliably (Pause, Resume, camera switch,
+ *                        stream restart). The timestamp-gap rule stays as a backstop, but it only sees gaps above `maxFrameGapMs`;
+ *                        a quick pause or a fast camera switch must not depend on it.
  *   valid again ........ the engine still receives nothing until `reacquireFrames` consecutive valid frames have been seen. It then
  *                        starts from an unarmed state and must see the start posture before it can begin, and so complete, a repetition.
  *
@@ -98,6 +101,8 @@ export class TrackingGate {
   private lockedSide: BodySide | null = null;
   private recoveredUntilTs = 0;
   private lastPhase: MovementPhase = 'idle';
+  /** Set by interrupt(): the next analysed frame is where the interruption's "lost" timer starts (there is no frame time to use earlier). */
+  private interruptStampPending = false;
 
   constructor(options: TrackingGateOptions) {
     this.exerciseId = options.exerciseId;
@@ -111,6 +116,10 @@ export class TrackingGate {
     const cfg = this.config;
     const previousTs = this.lastTs;
     this.lastTs = timestampMs;
+    if (this.interruptStampPending) {
+      this.interruptStampPending = false;
+      this.interruptedAtTs = timestampMs;
+    }
 
     // A long silence between two analysed frames is an interruption even though nothing reported "no pose".
     if (previousTs !== null && timestampMs - previousTs > cfg.maxFrameGapMs) {
@@ -152,6 +161,30 @@ export class TrackingGate {
     const result = this.engine.processFrame(smoothed, timestampMs, this.sided && quality.side ? { side: quality.side } : undefined);
     this.lastPhase = result.movementPhase;
     return { result, smoothed, tracking: this.snapshot(timestampMs, true, quality) };
+  }
+
+  /**
+   * Deliberate interruption, for lifecycle events: Pause, Resume, the start of a camera switch, a new camera stream.
+   *
+   * - abandons the repetition (or plank hold stretch) in progress through the engine's `invalidateCycle()`; the completed count and the
+   *   plank's accumulated durations are kept, and the engine is never `reset()`;
+   * - resets the smoothing filter and clears the locked body side;
+   * - enters the interrupted state, so the engine hears nothing until `reacquireFrames` consecutive valid frames have been seen;
+   * - starts a new frame timeline: no gap is measured across the interruption, and the first frame after it (for a plank) adds no time.
+   *
+   * Safe to call any number of times, in any state, including before the first frame. It never touches set data or manual corrections:
+   * the gate holds no reference to them.
+   */
+  interrupt(): void {
+    this.engine.invalidateCycle?.();
+    this.filter.reset();
+    this.lockedSide = null;
+    this.lastPhase = 'idle';
+    this.mode = 'interrupted';
+    this.validStreak = 0;
+    this.recoveredUntilTs = 0;
+    this.lastTs = null;
+    this.interruptStampPending = true;
   }
 
   /** Ends the stretch of trusted frames. Idempotent while an interruption is already open. */

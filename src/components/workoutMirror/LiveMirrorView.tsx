@@ -132,6 +132,47 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
     }
   }, [cameraState.stream]);
 
+  // Explicit lifecycle interruption. Pause, Resume and a camera switch abandon the repetition (or plank hold stretch) in progress
+  // and require reacquisition, however short the break: the gate's timestamp-gap rule only notices breaks above maxFrameGapMs.
+  // Counts, hold time already earned and manual corrections are not touched (TrackingGate.interrupt).
+  const interruptTracking = useCallback(() => {
+    gateRef.current?.interrupt();
+  }, []);
+
+  // Backstop for the same events when they do not come from this view's buttons (the camera restarting its stream, a camera
+  // switched elsewhere, a failure and re-grant) and for effect cleanup/restart. Only a real change of pause state or camera stream
+  // interrupts: the first run, a StrictMode re-run with the same values, and unrelated re-renders or loop restarts (skeleton toggle)
+  // do not, because those keep reading one continuous stream.
+  const lifecycleRef = useRef<{ isPaused: boolean; stream: MediaStream | null; status: string; facing: string } | null>(null);
+  useEffect(() => {
+    const prev = lifecycleRef.current;
+    const next = { isPaused, stream: cameraState.stream, status: cameraState.status, facing: cameraState.facing };
+    lifecycleRef.current = next;
+    if (
+      prev &&
+      (prev.isPaused !== next.isPaused || prev.stream !== next.stream || prev.status !== next.status || prev.facing !== next.facing)
+    ) {
+      interruptTracking();
+    }
+  }, [isPaused, cameraState.stream, cameraState.status, cameraState.facing, interruptTracking]);
+
+  const handlePauseToggle = () => {
+    interruptTracking();
+    setIsPaused((prev) => !prev);
+  };
+
+  const handleResume = () => {
+    interruptTracking();
+    setIsPaused(false);
+  };
+
+  const handleSwitchCamera = () => {
+    // Interrupt before the switch starts: the old camera keeps delivering frames while devices are listed, and the new one can
+    // deliver its first frame well inside maxFrameGapMs. The stream change interrupts again when it lands (effect above).
+    interruptTracking();
+    void cameraController.switchCamera();
+  };
+
   // Main high-performance frame processing loop
   useEffect(() => {
     if (cameraState.status !== 'granted') return;
@@ -405,7 +446,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
               <Button
                 variant="primary"
                 size="lg"
-                onClick={() => setIsPaused(false)}
+                onClick={handleResume}
                 icon={<Play className="w-4 h-4 fill-current" />}
               >
                 Resume
@@ -461,7 +502,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
 
             {cameraState.canSwitch && (
               <button
-                onClick={() => cameraController.switchCamera()}
+                onClick={handleSwitchCamera}
                 className="p-2.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white hover:bg-black/80 transition-colors"
                 title="Flip Camera"
                 aria-label="Switch Camera"
@@ -588,7 +629,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
             <Button
               variant="secondary"
               size="md"
-              onClick={() => setIsPaused((prev) => !prev)}
+              onClick={handlePauseToggle}
               icon={
                 isPaused ? (
                   <Play className="w-4 h-4 fill-current" />
