@@ -28,10 +28,9 @@ import { mirrorPoseService } from '../../services/workoutMirror/mirrorPoseServic
 import { createExerciseEngine, IExerciseEngine } from '../../services/workoutMirror/exerciseEngines';
 import { FeedbackEngine, ActiveFeedbackItem } from '../../services/workoutMirror/feedbackEngine';
 import { globalVoiceCoach } from '../../services/workoutMirror/voiceCoach';
-import {
-  LandmarkSmoothingFilter,
-  evaluateBodyVisibility,
-} from '../../services/workoutMirror/jointGeometry';
+import { LandmarkSmoothingFilter } from '../../services/workoutMirror/jointGeometry';
+import { TrackingGate, TrackingStatus } from '../../services/workoutMirror/trackingGate';
+import { describeTracking } from '../../services/workoutMirror/trackingMessages';
 import { applyRepAdjustment, computeFinalReps, MirrorSetRejectedError } from '../../services/workoutMirror/repCount';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -72,7 +71,9 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   const [zeroConfirmed, setZeroConfirmed] = useState(false);
   const [phase, setPhase] = useState<MovementPhase>('idle');
   const [formScore, setFormScore] = useState(95);
-  const [trackingConfidence, setTrackingConfidence] = useState(100);
+  // Tracking state from the TrackingGate: normal / pose partly hidden or unstable / lost / just recovered. No confidence number is shown.
+  const [trackingBanner, setTrackingBanner] = useState<ReturnType<typeof describeTracking>>(null);
+  const [trackingStatus, setTrackingStatus] = useState<TrackingStatus>('tracking');
   const [activeFeedback, setActiveFeedback] = useState<ActiveFeedbackItem | null>(null);
   const [repCompletedPulse, setRepCompletedPulse] = useState(false);
 
@@ -83,6 +84,11 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   const engineRef = useRef<IExerciseEngine>(createExerciseEngine(exercise.id));
   const filterRef = useRef<LandmarkSmoothingFilter>(new LandmarkSmoothingFilter(0.65));
   const feedbackRef = useRef<FeedbackEngine>(new FeedbackEngine());
+  // Created once (lazily). It owns the interruption/reacquisition state for this set and never touches counts or manual corrections.
+  const gateRef = useRef<TrackingGate | null>(null);
+  if (!gateRef.current) {
+    gateRef.current = new TrackingGate({ exerciseId: exercise.id, engine: engineRef.current, filter: filterRef.current });
+  }
   const repRecordsRef = useRef<RepetitionRecord[]>([]);
   const frameScoresRef = useRef<number[]>([]);
   const animFrameRef = useRef<number | null>(null);
@@ -90,7 +96,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   const prevPhaseRef = useRef<MovementPhase>('idle');
   const prevRepCountRef = useRef<number>(0);
   const prevScoreRef = useRef<number>(100);
-  const prevConfidenceRef = useRef<number>(100);
+  const prevTrackingKeyRef = useRef<string>('tracking');
   // Synchronous guard: one deliberate completion produces one set, even for two taps before React re-renders.
   const completionLockedRef = useRef(false);
   const isHold = Boolean(exercise.isStaticHold);
@@ -145,21 +151,24 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
           // Run on-device MediaPipe inference
           const rawLandmarks = mirrorPoseService.detectForVideo(video, timestamp);
 
-          if (rawLandmarks) {
-            // Smooth jitter
-            const smoothed = filterRef.current.filter(rawLandmarks);
+          // The gate decides whether the engine may see this frame. Invalid frames (no pose, required landmarks missing or not
+          // visible, a stall in the timestamps) never reach the smoothing filter or the engine, so they cannot advance a phase,
+          // add a repetition or add hold time. See services/workoutMirror/trackingGate.ts.
+          const outcome = gateRef.current!.processFrame(rawLandmarks, timestamp);
+          const trackingKey = `${outcome.tracking.status}|${outcome.tracking.reason ?? ''}|${outcome.tracking.problemJoints.join(',')}`;
+          if (prevTrackingKeyRef.current !== trackingKey) {
+            prevTrackingKeyRef.current = trackingKey;
+            setTrackingStatus(outcome.tracking.status);
+            setTrackingBanner(describeTracking(outcome.tracking, isHold));
+            // A coaching cue from before the interruption would be stale; clear it while counting is paused.
+            if (!outcome.tracking.countingActive) setActiveFeedback(null);
+          }
 
-            // Evaluate visibility & tracking quality
-            const visibility = evaluateBodyVisibility(smoothed);
-            const conf = Math.round(visibility.averageConfidence * 100);
-            if (Math.abs(prevConfidenceRef.current - conf) >= 5) {
-              prevConfidenceRef.current = conf;
-              setTrackingConfidence(conf);
-            }
+          const result = outcome.result;
+          const drawable = outcome.smoothed ?? rawLandmarks;
 
-            // Analyze exercise technique and repetitions
-            const engine = engineRef.current;
-            const result = engine.processFrame(smoothed, timestamp);
+          if (result && drawable) {
+            const smoothed = drawable;
 
             if (prevPhaseRef.current !== result.movementPhase) {
               prevPhaseRef.current = result.movementPhase;
@@ -227,14 +236,22 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
               }
             }
           } else {
-            // No person detected in this frame
-            if (prevConfidenceRef.current !== 0) {
-              prevConfidenceRef.current = 0;
-              setTrackingConfidence(0);
-            }
+            // Counting is paused for this frame (no person, unreliable landmarks, or still reacquiring). Draw what the model returned so
+            // the user can see why; drawSkeleton already skips landmarks below its own visibility floor.
             if (canvas) {
               const ctx = canvas.getContext('2d');
-              if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+              if (ctx) {
+                if (drawable && showSkeleton) {
+                  canvas.width = video.videoWidth || 640;
+                  canvas.height = video.videoHeight || 480;
+                  mirrorPoseService.drawSkeleton(ctx, drawable, canvas.width, canvas.height, {
+                    colorTheme: 'warning',
+                    mirrorHorizontally: cameraState.facing === 'user',
+                  });
+                } else {
+                  ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+              }
             }
           }
         }
@@ -249,7 +266,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
       isRunning = false;
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [cameraState.status, cameraState.facing, isPaused, showSkeleton]);
+  }, [cameraState.status, cameraState.facing, isPaused, showSkeleton, isHold]);
 
   // Manual correction only changes the adjustment delta. The raw detected count is never modified, so later camera
   // frames can neither erase nor duplicate it. The delta is clamped so the final count cannot go below zero.
@@ -472,7 +489,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
             {/* Movement Phase Tag */}
             <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-2/80 text-label font-semibold text-zinc-200 border border-line">
               <span className="w-2 h-2 rounded-full bg-volt-adaptive animate-pulse" />
-              <span className="capitalize">{phase}</span>
+              <span className="capitalize">{trackingStatus === 'unstable' || trackingStatus === 'lost' ? 'Tracking paused' : phase}</span>
             </div>
           </div>
 
@@ -529,12 +546,27 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
           </div>
         )}
 
-        {/* Tracking Confidence Warning if user leaves frame */}
-        {trackingConfidence < 40 && (
+        {/* Tracking state: partly hidden / lost (counting paused) / recovered. No confidence percentage is shown. */}
+        {trackingBanner && (
           <div className="absolute inset-x-6 bottom-24 flex justify-center z-20">
-            <div className="px-4 py-2 rounded-xl bg-red-950/90 border border-red-500/50 text-red-200 text-xs font-semibold flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-red-400" />
-              <span>Step back into camera view for accurate tracking</span>
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="mirror-tracking-banner"
+              data-tracking-status={trackingStatus}
+              className={cn(
+                'px-4 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2',
+                trackingBanner.tone === 'danger' && 'bg-red-950/90 border-red-500/50 text-red-200',
+                trackingBanner.tone === 'warning' && 'bg-amber-950/90 border-amber-500/60 text-amber-100',
+                trackingBanner.tone === 'success' && 'bg-emerald-950/85 border-emerald-500/50 text-emerald-200'
+              )}
+            >
+              {trackingBanner.tone === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              ) : (
+                <AlertTriangle className={cn('w-4 h-4', trackingBanner.tone === 'danger' ? 'text-red-400' : 'text-amber-400')} />
+              )}
+              <span>{trackingBanner.text}</span>
             </div>
           </div>
         )}

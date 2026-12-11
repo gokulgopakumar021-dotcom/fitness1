@@ -1,6 +1,6 @@
 import { FormObservation, MirrorPoint, MovementPhase, POSE_LANDMARKS } from '../../../types/workoutMirror';
 import { calculateAngle } from '../jointGeometry';
-import { EngineFrameResult, IExerciseEngine } from './types';
+import { EngineFrameContext, EngineFrameResult, IExerciseEngine } from './types';
 
 export class PlankEngine implements IExerciseEngine {
   readonly exerciseId = 'plank' as const;
@@ -28,7 +28,16 @@ export class PlankEngine implements IExerciseEngine {
     this.goodFormDurationMs = 0;
   }
 
-  processFrame(landmarks: MirrorPoint[], timestampMs: number): EngineFrameResult {
+  /**
+   * Ends the current hold stretch; accumulated durations are kept. Clearing the last timestamp means the first frame after an
+   * interruption adds no time, so the untracked gap is never credited (the 200 ms step cap used to credit one step per gap).
+   */
+  invalidateCycle(): void {
+    this.phase = 'idle';
+    this.lastTimestamp = 0;
+  }
+
+  processFrame(landmarks: MirrorPoint[], timestampMs: number, context?: EngineFrameContext): EngineFrameResult {
     const leftShoulder = landmarks[POSE_LANDMARKS.LEFT_SHOULDER];
     const leftHip = landmarks[POSE_LANDMARKS.LEFT_HIP];
     const leftAnkle = landmarks[POSE_LANDMARKS.LEFT_ANKLE];
@@ -40,9 +49,11 @@ export class PlankEngine implements IExerciseEngine {
     const leftVis = (leftShoulder?.visibility ?? 0) + (leftHip?.visibility ?? 0) + (leftAnkle?.visibility ?? 0);
     const rightVis = (rightShoulder?.visibility ?? 0) + (rightHip?.visibility ?? 0) + (rightAnkle?.visibility ?? 0);
 
-    const shoulder = rightVis > leftVis ? rightShoulder : leftShoulder;
-    const hip = rightVis > leftVis ? rightHip : leftHip;
-    const ankle = rightVis > leftVis ? rightAnkle : leftAnkle;
+    // A side chosen by the tracking gate wins; without one the per-frame visibility pick is unchanged.
+    const useRight = context?.side ? context.side === 'right' : rightVis > leftVis;
+    const shoulder = useRight ? rightShoulder : leftShoulder;
+    const hip = useRight ? rightHip : leftHip;
+    const ankle = useRight ? rightAnkle : leftAnkle;
 
     const observations: FormObservation[] = [];
 

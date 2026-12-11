@@ -1,6 +1,6 @@
 import { FormObservation, MirrorPoint, MovementPhase, POSE_LANDMARKS } from '../../../types/workoutMirror';
 import { calculateAngle } from '../jointGeometry';
-import { EngineFrameResult, IExerciseEngine } from './types';
+import { EngineFrameContext, EngineFrameResult, IExerciseEngine } from './types';
 
 export class PushupEngine implements IExerciseEngine {
   readonly exerciseId = 'pushup' as const;
@@ -29,7 +29,16 @@ export class PushupEngine implements IExerciseEngine {
     this.hadIncompleteDepth = false;
   }
 
-  processFrame(landmarks: MirrorPoint[], timestampMs: number): EngineFrameResult {
+  /** Drops the cycle in progress; the count is kept. See IExerciseEngine.invalidateCycle. */
+  invalidateCycle(): void {
+    this.phase = 'idle';
+    this.minElbowAngle = 180;
+    this.hadHipSag = false;
+    this.hadHipPike = false;
+    this.hadIncompleteDepth = false;
+  }
+
+  processFrame(landmarks: MirrorPoint[], timestampMs: number, context?: EngineFrameContext): EngineFrameResult {
     const leftShoulder = landmarks[POSE_LANDMARKS.LEFT_SHOULDER];
     const leftElbow = landmarks[POSE_LANDMARKS.LEFT_ELBOW];
     const leftWrist = landmarks[POSE_LANDMARKS.LEFT_WRIST];
@@ -45,11 +54,13 @@ export class PushupEngine implements IExerciseEngine {
     const leftVis = (leftShoulder?.visibility ?? 0) + (leftElbow?.visibility ?? 0) + (leftWrist?.visibility ?? 0);
     const rightVis = (rightShoulder?.visibility ?? 0) + (rightElbow?.visibility ?? 0) + (rightWrist?.visibility ?? 0);
 
-    const shoulder = rightVis > leftVis ? rightShoulder : leftShoulder;
-    const elbow = rightVis > leftVis ? rightElbow : leftElbow;
-    const wrist = rightVis > leftVis ? rightWrist : leftWrist;
-    const hip = rightVis > leftVis ? rightHip : leftHip;
-    const ankle = rightVis > leftVis ? rightAnkle : leftAnkle;
+    // A side chosen by the tracking gate wins; without one the per-frame visibility pick is unchanged.
+    const useRight = context?.side ? context.side === 'right' : rightVis > leftVis;
+    const shoulder = useRight ? rightShoulder : leftShoulder;
+    const elbow = useRight ? rightElbow : leftElbow;
+    const wrist = useRight ? rightWrist : leftWrist;
+    const hip = useRight ? rightHip : leftHip;
+    const ankle = useRight ? rightAnkle : leftAnkle;
 
     const observations: FormObservation[] = [];
     let repCompletedThisFrame = false;

@@ -16,6 +16,8 @@ export class LungeEngine implements IExerciseEngine {
   private minLeadKneeAngle = 180;
   private hadExcessiveLean = false;
   private hadShallowDepth = false;
+  /** The leg that started the current repetition. Held until the repetition ends so a wobbling rear leg cannot take over mid-rep. */
+  private leadSide: 'left' | 'right' | null = null;
 
   constructor(exerciseId: 'forward_lunge' | 'reverse_lunge' = 'forward_lunge') {
     this.exerciseId = exerciseId;
@@ -35,6 +37,16 @@ export class LungeEngine implements IExerciseEngine {
     this.minLeadKneeAngle = 180;
     this.hadExcessiveLean = false;
     this.hadShallowDepth = false;
+    this.leadSide = null;
+  }
+
+  /** Drops the cycle in progress; the count is kept. See IExerciseEngine.invalidateCycle. */
+  invalidateCycle(): void {
+    this.phase = 'idle';
+    this.minLeadKneeAngle = 180;
+    this.hadExcessiveLean = false;
+    this.hadShallowDepth = false;
+    this.leadSide = null;
   }
 
   processFrame(landmarks: MirrorPoint[], timestampMs: number): EngineFrameResult {
@@ -65,8 +77,15 @@ export class LungeEngine implements IExerciseEngine {
     const leftKneeAngle = calculateAngle(leftHip, leftKnee, leftAnkle);
     const rightKneeAngle = calculateAngle(rightHip, rightKnee, rightAnkle);
 
-    // Lead leg is the one undergoing deeper flexion
-    const isLeftLead = leftKneeAngle < rightKneeAngle;
+    // Both legs straight again means no repetition is under way, even if the phase never completed (a shallow start can park the
+    // machine mid-cycle). Release the lock then, so the other leg is not shut out of the next repetition by a stale choice.
+    if (this.leadSide && leftKneeAngle >= 150 && rightKneeAngle >= 150) {
+      this.leadSide = null;
+    }
+
+    // Lead leg is the one undergoing deeper flexion. Between repetitions that is re-evaluated every frame (it is only used to
+    // detect the start); once a repetition has begun the leg that started it stays the lead until the repetition ends.
+    const isLeftLead = this.leadSide ? this.leadSide === 'left' : leftKneeAngle < rightKneeAngle;
     const leadKneeAngle = isLeftLead ? leftKneeAngle : rightKneeAngle;
     const leadShoulder = isLeftLead ? leftShoulder : rightShoulder;
     const leadHip = isLeftLead ? leftHip : rightHip;
@@ -108,6 +127,7 @@ export class LungeEngine implements IExerciseEngine {
       case 'starting':
         if (leadKneeAngle < 145) {
           this.phase = 'eccentric';
+          this.leadSide = isLeftLead ? 'left' : 'right';
           this.minLeadKneeAngle = leadKneeAngle;
           this.hadExcessiveLean = false;
           this.hadShallowDepth = false;
@@ -142,6 +162,7 @@ export class LungeEngine implements IExerciseEngine {
         progressPercent = Math.min(100, Math.max(0, ((leadKneeAngle - 90) / (155 - 90)) * 100));
         if (leadKneeAngle >= 150) {
           this.phase = 'lockout';
+          this.leadSide = null;
           repCompletedThisFrame = true;
           this.repCount += 1;
 

@@ -1,6 +1,6 @@
 import { FormObservation, MirrorPoint, MovementPhase, POSE_LANDMARKS } from '../../../types/workoutMirror';
 import { calculateAngle, calculateVerticalAngle, calculateDistance2D } from '../jointGeometry';
-import { EngineFrameResult, IExerciseEngine } from './types';
+import { EngineFrameContext, EngineFrameResult, IExerciseEngine } from './types';
 
 export class SquatEngine implements IExerciseEngine {
   readonly exerciseId = 'squat' as const;
@@ -31,7 +31,17 @@ export class SquatEngine implements IExerciseEngine {
     this.hadShallowDepth = false;
   }
 
-  processFrame(landmarks: MirrorPoint[], timestampMs: number): EngineFrameResult {
+  /** Drops the cycle in progress; the count is kept. See IExerciseEngine.invalidateCycle. */
+  invalidateCycle(): void {
+    this.phase = 'idle';
+    this.minKneeAngle = 180;
+    this.repStartTime = 0;
+    this.hadKneeValgus = false;
+    this.hadExcessiveLean = false;
+    this.hadShallowDepth = false;
+  }
+
+  processFrame(landmarks: MirrorPoint[], timestampMs: number, context?: EngineFrameContext): EngineFrameResult {
     const leftHip = landmarks[POSE_LANDMARKS.LEFT_HIP];
     const leftKnee = landmarks[POSE_LANDMARKS.LEFT_KNEE];
     const leftAnkle = landmarks[POSE_LANDMARKS.LEFT_ANKLE];
@@ -54,7 +64,9 @@ export class SquatEngine implements IExerciseEngine {
     let activeAnkle = leftAnkle;
     let activeShoulder = leftShoulder;
 
-    if (rightVis > leftVis) {
+    // A side chosen by the tracking gate wins; without one the per-frame visibility pick is unchanged.
+    const useRight = context?.side ? context.side === 'right' : rightVis > leftVis;
+    if (useRight) {
       activeHip = rightHip;
       activeKnee = rightKnee;
       activeAnkle = rightAnkle;

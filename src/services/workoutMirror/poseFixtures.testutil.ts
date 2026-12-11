@@ -13,9 +13,12 @@
  * WHAT THIS IS NOT
  * - It is NOT evidence of real MediaPipe output or real camera accuracy. A synthetic projection says how an ENGINE reacts to
  *   clean geometry, nothing about how a real person, lens or model behaves. Anything that depends on that is a [DEVICE] item.
- * - `replay()` is a hand-written MODEL of the frame body in LiveMirrorView (`null` -> skip; otherwise
- *   `LandmarkSmoothingFilter.filter` -> `engine.processFrame`). It is not the component. If LiveMirrorView's loop changes,
- *   the model must be re-checked against it.
+ * - `replay()` is a hand-written MODEL of the PRE-Stage-1 frame body (`null` -> skip; otherwise
+ *   `LandmarkSmoothingFilter.filter` -> `engine.processFrame`): the raw engine with nothing in front of it. It is kept so the
+ *   Stage 0 characterization of the engines stays meaningful.
+ * - `replayTracked()` (Stage 1) models the CURRENT frame body: every pose result goes through `TrackingGate` (validity, interruption,
+ *   reacquisition, side lock) before the engine. It is still a model, not the component: LiveMirrorView.tracking.test.tsx covers the real
+ *   component with the real engine. If LiveMirrorView's loop changes, both models must be re-checked against it.
  *
  * Fixtures are built per exercise: every engine reads different joints, so there is no single generic cycle.
  */
@@ -23,6 +26,8 @@
 import { MirrorPoint, POSE_LANDMARKS, WorkoutMirrorExerciseId } from '../../types/workoutMirror';
 import { LandmarkSmoothingFilter } from './jointGeometry';
 import { EngineFrameResult, IExerciseEngine } from './exerciseEngines/types';
+import { TrackingGate, TrackingSnapshot, TrackingStatus } from './trackingGate';
+import type { TrackingConfig } from './poseQuality';
 
 /* ----------------------------------------------------------------------------------------------------------------- */
 /* Types                                                                                                              */
@@ -674,6 +679,65 @@ export function replay(engine: IExerciseEngine, frames: Frame[], options: Replay
     engineCalls,
     lastPhase: last?.movementPhase,
     last,
+  };
+}
+
+export interface TrackedReplayOptions {
+  /** Overrides for the gate's thresholds (poseQuality.TRACKING_CONFIG is the default). */
+  config?: Partial<TrackingConfig>;
+  /** Share a filter across calls, as ReplayOptions does. */
+  filter?: LandmarkSmoothingFilter;
+}
+
+export interface TrackedReplayResult extends ReplayResult {
+  /** One snapshot per input frame. */
+  snapshots: TrackingSnapshot[];
+  statuses: TrackingStatus[];
+  gate: TrackingGate;
+}
+
+/**
+ * Feeds frames through `TrackingGate` and then the engine, the way LiveMirrorView's frame body now does (smoothing happens INSIDE the
+ * gate, on valid frames only). `results[i]` is null whenever the engine was not called for frame i (no pose, invalid frame, or still
+ * reacquiring), so `engineCalls` counts exactly the frames the engine saw.
+ */
+export function replayTracked(engine: IExerciseEngine, frames: Frame[], options: TrackedReplayOptions = {}): TrackedReplayResult {
+  const gate = new TrackingGate({
+    exerciseId: engine.exerciseId,
+    engine,
+    filter: options.filter ?? new LandmarkSmoothingFilter(0.65),
+    config: options.config,
+  });
+  const results: Array<EngineFrameResult | null> = [];
+  const repFrames: number[] = [];
+  const phases: Array<string | null> = [];
+  const snapshots: TrackingSnapshot[] = [];
+  let engineCalls = 0;
+  let last: EngineFrameResult | undefined;
+
+  frames.forEach((f, i) => {
+    const out = gate.processFrame(f.landmarks, f.tMs);
+    snapshots.push(out.tracking);
+    results.push(out.result);
+    phases.push(out.result ? out.result.movementPhase : null);
+    if (out.result) {
+      engineCalls += 1;
+      last = out.result;
+      if (out.result.repCompletedThisFrame) repFrames.push(i);
+    }
+  });
+
+  return {
+    results,
+    finalRepCount: engine.getRepCount(),
+    repFrames,
+    phases,
+    engineCalls,
+    lastPhase: last?.movementPhase,
+    last,
+    snapshots,
+    statuses: snapshots.map((x) => x.status),
+    gate,
   };
 }
 

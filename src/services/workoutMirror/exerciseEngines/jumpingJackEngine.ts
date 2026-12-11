@@ -29,6 +29,15 @@ export class JumpingJackEngine implements IExerciseEngine {
     this.hadNarrowFeet = false;
   }
 
+  /** Drops the cycle in progress; the count is kept. See IExerciseEngine.invalidateCycle. */
+  invalidateCycle(): void {
+    this.phase = 'idle';
+    this.maxWristSpread = 0;
+    this.maxFootSpread = 0;
+    this.hadIncompleteArmExtension = false;
+    this.hadNarrowFeet = false;
+  }
+
   processFrame(landmarks: MirrorPoint[], timestampMs: number): EngineFrameResult {
     const leftWrist = landmarks[POSE_LANDMARKS.LEFT_WRIST];
     const rightWrist = landmarks[POSE_LANDMARKS.RIGHT_WRIST];

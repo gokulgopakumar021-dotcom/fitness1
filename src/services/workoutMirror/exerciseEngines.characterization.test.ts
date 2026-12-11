@@ -17,6 +17,16 @@
  *   [desired F-xx]        `it.todo` entries only (bottom of file): the behaviour a later stage should enforce. They are
  *                         pending specifications, not failing tests. They contain no assertions.
  *
+ * STAGE 1 UPDATE (tracking gate). `LiveMirrorView` now puts `TrackingGate` in front of the engine. These tests call the ENGINE
+ * directly (F.replay), so their assertions are unchanged and still pass: they describe the engine on its own, which the gate
+ * relies on, not the live behaviour. Tests whose defect the gate now closes in production carry the label
+ *   [engine-level, gated in Stage 1: F-xx]
+ * and the gated behaviour (counts, states, side lock) is asserted in trackingGate.test.ts, which runs the same fixtures through
+ * F.replayTracked(). Two [existing] short-interruption tests are labelled the same way because Stage 1 DELIBERATELY changes that
+ * behaviour: any interruption now abandons the in-progress repetition (undercount rather than a phantom rep). F-02, F-05..F-08
+ * and the plank backwards-timestamp tests are untouched. LungeEngine now holds its lead leg for a cycle (engine-level F-03 change);
+ * its Stage 0 tests did not pin the old flip and still pass.
+ *
  * Title prefixes follow the Stage 0 brief: characterizes_current_*, documents_*, tracks_existing_*, expected_future_behavior_*.
  *
  * Audit finding map (IRONLOG_U6D_PHASE3_REP_DETECTION_AUDIT_REPORT.md):
@@ -265,7 +275,7 @@ describe('C. landmark quality', () => {
       expect(run(id, base(), { smooth: false }).finalRepCount).toBe(2);
     });
 
-    it('documents_missing_landmark_behavior_low_visibility [known defect F-01]: required landmarks at visibility 0.1 (and 0) for the whole set are still counted', () => {
+    it('documents_missing_landmark_behavior_low_visibility [engine-level, gated in Stage 1: F-01]: required landmarks at visibility 0.1 (and 0) for the whole set are still counted', () => {
       for (const vis of [0.1, 0]) {
         const f = F.setVisibility(base(), 0, 34, profile.requiredLandmarks, vis);
         expect(run(id, f, { smooth: false }).finalRepCount).toBe(2);
@@ -277,7 +287,7 @@ describe('C. landmark quality', () => {
       expect(run(id, f, { smooth: false }).finalRepCount).toBe(2);
     });
 
-    it('documents_one_required_landmark_hidden [known defect F-01]: one required landmark at visibility 0 does not stop counting (no gating; side engines just pick the other side)', () => {
+    it('documents_one_required_landmark_hidden [engine-level, gated in Stage 1: F-01]: one required landmark at visibility 0 does not stop counting (no gating; side engines just pick the other side)', () => {
       const f = F.setVisibility(base(), 0, 34, [profile.requiredLandmarks[1]], 0);
       expect(run(id, f, { smooth: false }).finalRepCount).toBe(2);
     });
@@ -307,7 +317,7 @@ describe('C. landmark quality', () => {
     expect(r.formScoreThisFrame).toBe(80);
   });
 
-  it('documents_hidden_joint_with_wandering_coordinates [known defect F-01]: a motionless person with a low-visibility knee that the model places in alternating spots is counted as doing squats', () => {
+  it('documents_hidden_joint_with_wandering_coordinates [engine-level, gated in Stage 1: F-01]: a motionless person with a low-visibility knee that the model places in alternating spots is counted as doing squats', () => {
     const still = F.renderFrames('squat', F.holdDescriptor(175, 40));
     const wander = still.map((fr, i) => ({
       ...fr,
@@ -340,19 +350,19 @@ describe('D. tracking interruptions', () => {
     return { frames: F.renderFrames('squat', d), bottomIndex: 10 };
   };
 
-  it('characterizes_current_one_frame_interruption [existing]: a single dropped frame mid-descent does not change the count', () => {
+  it('characterizes_current_one_frame_interruption [existing, engine-level only: Stage 1 deliberately abandons the rep, see trackingGate.test.ts]: a single dropped frame mid-descent does not change the count', () => {
     const f = F.dropFrames(F.repetitionFrames('squat', 1), 4, 1);
     const r = run('squat', f, { smooth: false });
     expect(r.engineCalls).toBe(16);
     expect(r.finalRepCount).toBe(1);
   });
 
-  it('characterizes_current_short_interruption [existing]: three dropped frames mid-movement still count the rep', () => {
+  it('characterizes_current_short_interruption [existing, engine-level only: Stage 1 deliberately abandons the rep, see trackingGate.test.ts]: three dropped frames mid-movement still count the rep', () => {
     const f = F.dropFrames(F.repetitionFrames('squat', 1), 6, 3);
     expect(run('squat', f, { smooth: false }).finalRepCount).toBe(1);
   });
 
-  it('documents_long_interruption_mid_rep [known defect F-04]: the phase survives a 5 second dropout, and the rep is credited from stale bottom state', () => {
+  it('documents_long_interruption_mid_rep [engine-level, gated in Stage 1: F-04]: the phase survives a 5 second dropout, and the rep is credited from stale bottom state', () => {
     const { frames, bottomIndex } = squatToBottomThenStand();
     const gapped = F.insertNullGap(frames, bottomIndex, 150);
     const r = run('squat', gapped, { smooth: false });
@@ -361,7 +371,7 @@ describe('D. tracking interruptions', () => {
     expect(r.repFrames).toHaveLength(1);
   });
 
-  it('documents_interruption_length_is_ignored [known defect F-04]: 1 lost frame and 150 lost frames give identical counts and phase trails', () => {
+  it('documents_interruption_length_is_ignored [engine-level, gated in Stage 1: F-04]: 1 lost frame and 150 lost frames give identical counts and phase trails', () => {
     const { frames, bottomIndex } = squatToBottomThenStand();
     const short = run('squat', F.insertNullGap(frames, bottomIndex, 1), { smooth: false });
     const long = run('squat', F.insertNullGap(frames, bottomIndex, 150), { smooth: false });
@@ -369,7 +379,7 @@ describe('D. tracking interruptions', () => {
     expect(F.phaseTrail(long.phases)).toEqual(F.phaseTrail(short.phases));
   });
 
-  it('documents_pause_or_stall_without_null_frames [known defect F-04]: a 5 second timestamp gap (what a Pause looks like to the engine) does not stop the rep being credited', () => {
+  it('documents_pause_or_stall_without_null_frames [engine-level, gated in Stage 1: F-04]: a 5 second timestamp gap (what a Pause looks like to the engine) does not stop the rep being credited', () => {
     const { frames, bottomIndex } = squatToBottomThenStand();
     const r = run('squat', F.insertTimeGap(frames, bottomIndex, 5000), { smooth: false });
     expect(r.finalRepCount).toBe(1);
@@ -387,7 +397,7 @@ describe('D. tracking interruptions', () => {
     expect(run('squat', gapped, { smooth: false }).finalRepCount).toBe(1);
   });
 
-  it('documents_restored_after_camera_orientation_change [known defect F-04/F-08]: bottom in side view, tracking lost, standing seen from the front: the rep is credited', () => {
+  it('documents_restored_after_camera_orientation_change [engine-level, gated in Stage 1: F-04; known defect F-08 unchanged]: bottom in side view, tracking lost, standing seen from the front: the rep is credited', () => {
     const { bottomIndex } = squatToBottomThenStand();
     const rendered = F.renderFrames(
       'squat',
@@ -398,7 +408,7 @@ describe('D. tracking interruptions', () => {
     expect(run('squat', gapped, { smooth: false }).finalRepCount).toBe(1);
   });
 
-  it('tracks_existing_filter_state_across_gaps [known defect F-04]: LandmarkSmoothingFilter keeps its state through skipped frames, so the first frame after a gap is 35% old pose', () => {
+  it('tracks_existing_filter_state_across_gaps [engine-level, gated in Stage 1: F-04]: LandmarkSmoothingFilter keeps its state through skipped frames, so the first frame after a gap is 35% old pose', () => {
     // LiveMirrorView never calls filterRef.current.reset(): not on a null frame, not on Pause, not on a camera switch.
     const bottom = F.buildPose('squat', 90);
     const stand = F.buildPose('squat', 175);
@@ -552,7 +562,7 @@ describe('F. camera orientation (synthetic projection only; the real effect on M
     expect(r.finalRepCount).toBe(1);
   });
 
-  it('tracks_existing_side_switch_behavior [known defect F-03]: with limbs that disagree, alternating which side looks more visible produces reps on a motionless person', () => {
+  it('tracks_existing_side_switch_behavior [engine-level, gated in Stage 1: F-03]: with limbs that disagree, alternating which side looks more visible produces reps on a motionless person', () => {
     const merged = F.mergeSides(F.buildPose('squat', 175), F.buildPose('squat', 90));
     const frame = (i: number, alternate: boolean): F.Frame => ({
       tMs: 1000 + i * 33,
@@ -569,7 +579,7 @@ describe('F. camera orientation (synthetic projection only; the real effect on M
     expect(run('squat', flipping, { smooth: false }).finalRepCount).toBe(5);
   });
 
-  it('tracks_existing_side_switch_behavior [known defect F-03]: the same flip on a curl (two different elbows, one still arm) is also counted', () => {
+  it('tracks_existing_side_switch_behavior [engine-level, gated in Stage 1: F-03]: the same flip on a curl (two different elbows, one still arm) is also counted', () => {
     const merged = F.mergeSides(F.buildPose('bicep_curl', 170), F.buildPose('bicep_curl', 45));
     const frames: F.Frame[] = Array.from({ length: 20 }, (_, i) => ({
       tMs: 1000 + i * 33,
@@ -675,7 +685,7 @@ describe('G. static hold (plank)', () => {
     expect(e.getRepCount()).toBe(5); // 4.9 s + 0.2 s
   });
 
-  it('documents_plank_low_visibility [known defect F-01/F-05]: a plank at visibility 0.05 on every landmark still accrues good-form time', () => {
+  it('documents_plank_low_visibility [engine-level, gated in Stage 1: F-01; known defect F-05 unchanged]: a plank at visibility 0.05 on every landmark still accrues good-form time', () => {
     const { good } = plank(hold(60, 180, { visibility: 0.05 }));
     expect(good).toBe(5);
   });
@@ -758,16 +768,10 @@ describe('I. source facts', () => {
 /* ================================================================================================================== */
 
 describe('pending specifications (desired behaviour for later Phase 3 stages)', () => {
-  it.todo('expected_future_behavior_F01: a frame whose required landmarks are below the visibility threshold does not advance the state machine and cannot add a rep');
-  it.todo('expected_future_behavior_F01: hiding a landmark the engine does not read never blocks counting');
   it.todo('expected_future_behavior_F02: a repetition below that exercise\'s own minimum range of motion is not counted and does not leave the phase stuck');
   it.todo('expected_future_behavior_F02: a full-range repetition after a partial one counts exactly once');
-  it.todo('expected_future_behavior_F03: the side or lead leg is locked for the whole cycle and may change only between cycles');
-  it.todo('expected_future_behavior_F04: tracking loss beyond a short tolerance invalidates the current cycle but keeps completed reps');
-  it.todo('expected_future_behavior_F04: a short gap with continuous movement before and after still counts the rep');
-  it.todo('expected_future_behavior_F04: Pause, resume and camera switch invalidate the in-progress cycle and reset the smoothing filter');
+  it.todo('expected_future_behavior_F04: a SHORT gap with continuous movement before and after still counts the rep (deliberately deferred from Stage 1: needs a continuity check tuned on real-device dropout data; Stage 1 abandons the rep)');
   it.todo('expected_future_behavior_F05: plank time starts only after the pose is established for N consecutive frames; standing in front of the camera adds no hold time');
-  it.todo('expected_future_behavior_F05: plank time stops when the pose or tracking is lost, and untracked time is never counted as good time');
   it.todo('expected_future_behavior_F06: each engine rejects movements of other exercises (press needs wrist above shoulder, push-up needs a near-horizontal torso, curl needs a still upper arm, lunge needs leg separation)');
   it.todo('expected_future_behavior_F07: a one to two frame spike never counts, and a minimum cycle time is enforced');
   it.todo('expected_future_behavior_F08: a wrong camera orientation warns and holds counting instead of silently counting nothing or the wrong thing');
