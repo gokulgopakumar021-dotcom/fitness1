@@ -59,6 +59,17 @@ export class JumpingJackEngine implements IExerciseEngine {
     this.everArmsOverhead = false;
   }
 
+  /**
+   * Stage 2 Correction 1: true only while an attempt that has crossed this engine's existing meaningful-attempt line is under way
+   * (feet spread at least 1.5 shoulder widths, or arms overhead). A movement in the same phase that has not crossed it is a fidget: it ends with no outcome, and an interruption
+   * must not tally it as abandoned. Derived from state the engine already keeps, and the same comparison its outcome logic uses, so the
+   * two cannot disagree. False once the attempt ends (completion, a re-arm) and after invalidateCycle()/reset(), because those restore
+   * the extremum and the phase.
+   */
+  hasMeaningfulAttempt(): boolean {
+    return (this.phase === 'eccentric' || this.phase === 'inflection' || this.phase === 'concentric') && (this.maxFootSpread >= BORDERLINE_FEET_RATIO || this.everArmsOverhead);
+  }
+
   processFrame(landmarks: MirrorPoint[], timestampMs: number): EngineFrameResult {
     const leftWrist = landmarks[POSE_LANDMARKS.LEFT_WRIST];
     const rightWrist = landmarks[POSE_LANDMARKS.RIGHT_WRIST];

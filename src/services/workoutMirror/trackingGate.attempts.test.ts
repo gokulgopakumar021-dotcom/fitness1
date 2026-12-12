@@ -43,9 +43,10 @@ describe.each(IDS)('%s: attempt outcomes through the gate', (id) => {
 
   describe('interruption during a partial attempt', () => {
     it('is reported as abandoned exactly once and never becomes a rep or an incomplete outcome later; the next full repetition counts once', () => {
-      // 12 rest frames, then the partial attempt; frames 4..8 of the attempt are lost; the user then finishes and rests.
+      // 6 rest frames, then the partial attempt; frames after its peak are lost; the user then finishes and rests.
       const d = [...F.holdDescriptor(rest, 6), ...cyc(id, PARTIAL[id]), ...F.holdDescriptor(rest, 14), ...cyc(id), ...F.holdDescriptor(rest, 4)];
-      const frames = F.dropFrames(render(id, d), 6 + 8, 3);
+      // Drop from 2 frames into the return ramp: by then every exercise's partial has crossed its meaningful-attempt line.
+      const frames = F.dropFrames(render(id, d), 6 + 10, 3);
       const r = tracked(id, frames);
       expect(kinds(r).filter((k) => k === 'abandoned_tracking')).toHaveLength(1);
       expect(kinds(r)).not.toContain('incomplete_range');
@@ -55,7 +56,7 @@ describe.each(IDS)('%s: attempt outcomes through the gate', (id) => {
     });
 
     it('many consecutive invalid frames still report the abandoned attempt once', () => {
-      const frames = F.dropFrames(render(id, [...F.holdDescriptor(rest, 4), ...cyc(id, PARTIAL[id]), ...F.holdDescriptor(rest, 20)]), 4 + 8, 25);
+      const frames = F.dropFrames(render(id, [...F.holdDescriptor(rest, 4), ...cyc(id, PARTIAL[id]), ...F.holdDescriptor(rest, 20)]), 4 + 10, 25);
       const r = tracked(id, frames);
       expect(kinds(r)).toEqual(['abandoned_tracking']);
       expect(r.finalRepCount).toBe(0);
@@ -138,7 +139,8 @@ describe.each(IDS)('%s: attempt outcomes through the gate', (id) => {
 describe('low visibility is evidence about the camera, not about the exercise', () => {
   it('hiding a required landmark mid-attempt gives an abandoned outcome with range "unavailable"; it never produces an incomplete-range outcome', () => {
     const base = F.renderFrames('squat', [...F.holdDescriptor(175, 4), ...F.ramp(175, 90, 8), ...F.holdDescriptor(90, 2), ...F.ramp(90, 175, 8), ...F.holdDescriptor(175, 12)]);
-    const hidden = F.setVisibility(base, 8, 5, [L.LEFT_KNEE, L.RIGHT_KNEE], 0.1);
+    // Hidden from frame 10: the knee is already below the 135° meaningful-attempt line there (about 111°), so an attempt is under way.
+    const hidden = F.setVisibility(base, 10, 5, [L.LEFT_KNEE, L.RIGHT_KNEE], 0.1);
     const r = tracked('squat', hidden);
     expect(kinds(r)).toEqual(['abandoned_tracking']);
     expect(r.attempts[0].attempt.rangeOfMotion).toBe('unavailable');

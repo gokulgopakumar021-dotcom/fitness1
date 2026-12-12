@@ -12,7 +12,8 @@ import {
  * - `incomplete_range`: the movement started clearly but never reached the engine's peak phase. NOT counted.
  * - `uncertain_range`: the peak was missed by less than the engine's own borderline margin, which the camera cannot resolve reliably.
  *   NOT counted, and reported as unconfirmed rather than as a shortfall.
- * - `abandoned_tracking`: the tracking gate dropped the attempt (lost or hidden landmarks, a stall, Pause, camera switch). NOT counted.
+ * - `abandoned_tracking`: the tracking gate dropped a MEANINGFUL attempt (lost or hidden landmarks, a stall, Pause, camera switch). NOT counted.
+ *   An interrupted movement that had not crossed the engine's meaningful-attempt line is a fidget and produces no outcome (see hasMeaningfulAttempt).
  *
  * A movement too small to be a deliberate attempt (a fidget near the start posture) produces no outcome at all.
  */
@@ -79,6 +80,13 @@ export interface IExerciseEngine {
    * Optional so existing fakes of this interface stay valid; every real engine implements it.
    */
   invalidateCycle?(): void;
+  /**
+   * Stage 2 Correction 1: true only while a repetition attempt that crossed the engine's existing meaningful-attempt threshold is
+   * under way. The tracking gate asks this (never the phase alone) before it reports an interruption as an abandoned attempt, so a
+   * fidget that is interrupted produces no outcome. Absent on engines with no repetition attempts (Plank) and on test fakes: absent
+   * means "no meaningful attempt".
+   */
+  hasMeaningfulAttempt?(): boolean;
   reset(): void;
   getRepCount(): number;
   setRepCount(count: number): void;

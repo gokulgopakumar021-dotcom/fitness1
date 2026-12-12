@@ -53,6 +53,17 @@ export class PushupEngine implements IExerciseEngine {
     this.reachedPeak = false;
   }
 
+  /**
+   * Stage 2 Correction 1: true only while an attempt that has crossed this engine's existing meaningful-attempt line is under way
+   * (elbow below 130°). A movement in the same phase that has not crossed it is a fidget: it ends with no outcome, and an interruption
+   * must not tally it as abandoned. Derived from state the engine already keeps, and the same comparison its outcome logic uses, so the
+   * two cannot disagree. False once the attempt ends (completion, a re-arm) and after invalidateCycle()/reset(), because those restore
+   * the extremum and the phase.
+   */
+  hasMeaningfulAttempt(): boolean {
+    return (this.phase === 'eccentric' || this.phase === 'inflection' || this.phase === 'concentric') && (this.minElbowAngle < MEANINGFUL_ELBOW_ANGLE);
+  }
+
   processFrame(landmarks: MirrorPoint[], timestampMs: number, context?: EngineFrameContext): EngineFrameResult {
     const leftShoulder = landmarks[POSE_LANDMARKS.LEFT_SHOULDER];
     const leftElbow = landmarks[POSE_LANDMARKS.LEFT_ELBOW];

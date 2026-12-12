@@ -29,7 +29,7 @@
  * - the engine's own assessment (completed / incomplete_range / uncertain_range) when it ends an attempt, with `tracking` set to `met`.
  *   That is a statement about the frames the engine saw: every one passed the visibility check on the required landmarks and none came
  *   after an interruption, because any interruption drops the attempt. It says nothing about landmarks the engine does not read;
- * - `abandoned_tracking` when this call dropped an attempt that was under way (a repetition exercise only; a plank hold stretch is
+ * - `abandoned_tracking` when this call dropped a MEANINGFUL attempt that was under way (asked of the engine via `hasMeaningfulAttempt()`; a repetition exercise only; a plank hold stretch is
  *   not an attempt). Reported once, on the call that did it, so repeated interruptions cannot count the same attempt twice.
  * None of this changes a count: only the engine adds repetitions, and only on a `completed` attempt.
  *
@@ -227,9 +227,13 @@ export class TrackingGate {
     return dropped;
   }
 
-  /** A repetition attempt is under way: tracking normally and the engine is between leaving the start posture and returning to it. */
+  /**
+   * A MEANINGFUL repetition attempt is under way: tracking normally and the engine reports that the movement crossed its own
+   * meaningful-attempt threshold. The phase alone is not evidence: the same phase also covers a fidget near the start posture, which
+   * is not an attempt and must never be tallied as abandoned. The gate holds no angle logic of its own.
+   */
   private hasOpenAttempt(): boolean {
-    return this.mode === 'tracking' && this.exerciseId !== 'plank' && IN_CYCLE_PHASES.has(this.lastPhase);
+    return this.mode === 'tracking' && this.exerciseId !== 'plank' && this.engine.hasMeaningfulAttempt?.() === true;
   }
 
   /** Ends the stretch of trusted frames. Idempotent while an interruption is already open. Returns true when it dropped an open attempt. */
