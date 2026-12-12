@@ -7,6 +7,17 @@ import {
 } from '../../../types/workoutMirror';
 import { calculateAngle, calculateVerticalAngle } from '../jointGeometry';
 import { EngineFrameResult, IExerciseEngine } from './types';
+import { completedAttempt, incompleteRangeAttempt, uncertainRangeAttempt } from './attemptAssessment';
+
+/**
+ * Stage 2 attempt rules (forward and reverse lunge share this engine). All three numbers already existed here; none was changed.
+ * - PEAK: lead knee <= 98 is the engine's own 'inflection' (bottom) phase. A repetition counts only if the attempt passed through it.
+ * - BORDERLINE: the engine's existing depth cue only fires above 105, so 98..105 is a miss the camera cannot resolve.
+ * - MEANINGFUL: the engine's existing shallow-depth rule needs the lead knee below 130; a dip that never got below it is not an attempt.
+ */
+const PEAK_KNEE_ANGLE = 98;
+const BORDERLINE_KNEE_ANGLE = 105;
+const MEANINGFUL_KNEE_ANGLE = 130;
 
 export class LungeEngine implements IExerciseEngine {
   readonly exerciseId: WorkoutMirrorExerciseId;
@@ -16,6 +27,8 @@ export class LungeEngine implements IExerciseEngine {
   private minLeadKneeAngle = 180;
   private hadExcessiveLean = false;
   private hadShallowDepth = false;
+  /** True once the attempt has passed through the 'inflection' phase (lead knee <= PEAK). Required for the repetition to count. */
+  private reachedPeak = false;
   /** The leg that started the current repetition. Held until the repetition ends so a wobbling rear leg cannot take over mid-rep. */
   private leadSide: 'left' | 'right' | null = null;
 
@@ -37,6 +50,7 @@ export class LungeEngine implements IExerciseEngine {
     this.minLeadKneeAngle = 180;
     this.hadExcessiveLean = false;
     this.hadShallowDepth = false;
+    this.reachedPeak = false;
     this.leadSide = null;
   }
 
@@ -46,6 +60,7 @@ export class LungeEngine implements IExerciseEngine {
     this.minLeadKneeAngle = 180;
     this.hadExcessiveLean = false;
     this.hadShallowDepth = false;
+    this.reachedPeak = false;
     this.leadSide = null;
   }
 
@@ -62,6 +77,7 @@ export class LungeEngine implements IExerciseEngine {
 
     const observations: FormObservation[] = [];
     let repCompletedThisFrame = false;
+    let attempt: EngineFrameResult['attempt'];
 
     if (!leftKnee || !leftHip || !leftAnkle || !rightKnee || !rightHip || !rightAnkle) {
       return {
@@ -131,6 +147,7 @@ export class LungeEngine implements IExerciseEngine {
           this.minLeadKneeAngle = leadKneeAngle;
           this.hadExcessiveLean = false;
           this.hadShallowDepth = false;
+          this.reachedPeak = false;
         }
         break;
 
@@ -140,11 +157,19 @@ export class LungeEngine implements IExerciseEngine {
         }
         progressPercent = Math.min(100, Math.max(0, ((155 - leadKneeAngle) / (155 - 90)) * 100));
 
-        if (leadKneeAngle <= 98) {
+        if (leadKneeAngle <= PEAK_KNEE_ANGLE) {
+          this.reachedPeak = true;
           this.phase = 'inflection';
-        } else if (leadKneeAngle > this.minLeadKneeAngle + 15 && this.minLeadKneeAngle < 130) {
+        } else if (leadKneeAngle > this.minLeadKneeAngle + 15 && this.minLeadKneeAngle < MEANINGFUL_KNEE_ANGLE) {
+          // Rising before the bottom: a partial attempt. Classified (and NOT counted) when the legs straighten.
           this.hadShallowDepth = true;
           this.phase = 'concentric';
+        } else if (leadKneeAngle >= 150 && this.minLeadKneeAngle >= MEANINGFUL_KNEE_ANGLE) {
+          // Stepped under the start threshold but never below the meaningful-depth line, and is upright again: not an attempt.
+          this.phase = 'starting';
+          this.leadSide = null;
+          this.minLeadKneeAngle = leadKneeAngle;
+          this.hadShallowDepth = false;
         }
         break;
 
@@ -159,29 +184,40 @@ export class LungeEngine implements IExerciseEngine {
         break;
 
       case 'concentric':
+        if (leadKneeAngle < this.minLeadKneeAngle) {
+          this.minLeadKneeAngle = leadKneeAngle;
+        }
+        // A partial attempt that goes down again and reaches the bottom is one continuous movement that has now reached depth.
+        if (!this.reachedPeak && leadKneeAngle <= PEAK_KNEE_ANGLE) {
+          this.reachedPeak = true;
+          this.phase = 'inflection';
+          progressPercent = 100;
+          break;
+        }
+
         progressPercent = Math.min(100, Math.max(0, ((leadKneeAngle - 90) / (155 - 90)) * 100));
         if (leadKneeAngle >= 150) {
           this.phase = 'lockout';
           this.leadSide = null;
-          repCompletedThisFrame = true;
-          this.repCount += 1;
+          if (this.reachedPeak) {
+            // Rep completed: start -> bottom -> start.
+            repCompletedThisFrame = true;
+            this.repCount += 1;
+            attempt = completedAttempt();
 
-          if (this.hadShallowDepth && this.minLeadKneeAngle > 105) {
-            observations.push({
-              id: `lunge-depth-${timestampMs}`,
-              category: 'correction',
-              severity: 'info',
-              message: 'Step deeper into your lunge (aim for a 90° front knee bend).',
-              timestamp: timestampMs,
-            });
-          } else if (!this.hadExcessiveLean) {
-            observations.push({
-              id: `good-lunge-${timestampMs}`,
-              category: 'positive',
-              severity: 'positive',
-              message: 'Clean lunge depth and upright posture!',
-              timestamp: timestampMs,
-            });
+            if (!this.hadExcessiveLean) {
+              observations.push({
+                id: `good-lunge-${timestampMs}`,
+                category: 'positive',
+                severity: 'positive',
+                message: 'Lunge depth reached.',
+                timestamp: timestampMs,
+              });
+            }
+          } else {
+            // Upright again without ever reaching the bottom phase: NOT counted.
+            attempt =
+              this.minLeadKneeAngle <= BORDERLINE_KNEE_ANGLE ? uncertainRangeAttempt(this.exerciseId) : incompleteRangeAttempt(this.exerciseId);
           }
         }
         break;
@@ -200,6 +236,7 @@ export class LungeEngine implements IExerciseEngine {
       repCount: this.repCount,
       formScoreThisFrame,
       observations,
+      attempt,
       progressPercent: Math.round(progressPercent),
       debugMetrics: {
         leadKneeAngle: Math.round(leadKneeAngle),

@@ -23,6 +23,11 @@ const REP_IDS = F.REP_EXERCISE_IDS;
 const gated = (id: WorkoutMirrorExerciseId, frames: F.Frame[], config?: Partial<typeof TRACKING_CONFIG>) =>
   F.replayTracked(createExerciseEngine(id), frames, { config });
 const raw = (id: WorkoutMirrorExerciseId, frames: F.Frame[]) => F.replay(createExerciseEngine(id), frames);
+// Stage 2: the engine without the gate, UNSMOOTHED. For the "engine alone would have counted it" contrast across a dropout. Smoothing
+// across a dropout (the filter is not reset without the gate) pulls a fast rep's peak toward the stale pre-gap pose, which with the
+// Stage 2 peak requirement can leave a push-up or lunge a few degrees short of its bottom phase. That would be a statement about the
+// filter, not about the gate, so the contrast removes it.
+const rawUnsmoothed = (id: WorkoutMirrorExerciseId, frames: F.Frame[]) => F.replay(createExerciseEngine(id), frames, { smooth: false });
 
 const required = (id: WorkoutMirrorExerciseId): number[] => {
   const r = REQUIRED_LANDMARKS[id];
@@ -108,7 +113,7 @@ describe.each(REP_IDS)('%s', (id) => {
       const frames = F.dropFrames(F.repetitionFrames(id, 3), 4, n);
       const g = gated(id, frames);
       // Stage 0 [existing] contrast. 12 dropped frames span the rest of cycle 1 (it ends at frame 16), so the raw engine loses that rep too.
-      if (n < 12) expect(raw(id, frames).finalRepCount).toBe(3);
+      if (n < 12) expect(rawUnsmoothed(id, frames).finalRepCount).toBe(3);
       // 1 and 3 dropped frames: only cycle 1 is lost. 12 dropped frames end at the last frame of cycle 1, and the reacquisition window then
       // consumes the start of cycle 2 (these frames are back-to-back with no rest), so cycle 2 has no start posture to be seen from: an
       // undercount by design (strict policy), not a phantom rep.

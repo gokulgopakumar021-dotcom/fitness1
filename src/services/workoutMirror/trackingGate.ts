@@ -25,12 +25,21 @@
  * frame, and its numbers can only be chosen from real device dropout data, which does not exist yet. Undercounting after a
  * dropout was chosen over any chance of a phantom repetition.
  *
+ * Stage 2 (attempt outcomes): the gate also reports how an attempt ended, in `GateOutcome.attempt`:
+ * - the engine's own assessment (completed / incomplete_range / uncertain_range) when it ends an attempt, with `tracking` set to `met`.
+ *   That is a statement about the frames the engine saw: every one passed the visibility check on the required landmarks and none came
+ *   after an interruption, because any interruption drops the attempt. It says nothing about landmarks the engine does not read;
+ * - `abandoned_tracking` when this call dropped an attempt that was under way (a repetition exercise only; a plank hold stretch is
+ *   not an attempt). Reported once, on the call that did it, so repeated interruptions cannot count the same attempt twice.
+ * None of this changes a count: only the engine adds repetitions, and only on a `completed` attempt.
+ *
  * Nothing here measures camera or MediaPipe accuracy; see poseQuality.ts for what a "valid" frame means.
  */
 
 import { MirrorPoint, MovementPhase, WorkoutMirrorExerciseId } from '../../types/workoutMirror';
 import { LandmarkSmoothingFilter } from './jointGeometry';
-import { EngineFrameResult, IExerciseEngine } from './exerciseEngines/types';
+import { AttemptAssessment, EngineFrameResult, IExerciseEngine } from './exerciseEngines/types';
+import { abandonedAttempt } from './exerciseEngines/attemptAssessment';
 import {
   BodySide,
   FrameProblem,
@@ -73,6 +82,11 @@ export interface GateOutcome {
   /** Smoothed landmarks (or null when the frame was invalid / no pose). For drawing; invalid raw frames are NOT smoothed. */
   smoothed: MirrorPoint[] | null;
   tracking: TrackingSnapshot;
+  /**
+   * How an attempt ended on this frame, if one did. Live-session information; never changes a count. `abandoned_tracking` is set when
+   * this frame's interruption dropped an attempt in progress; otherwise it is the engine's assessment with `tracking: 'met'`.
+   */
+  attempt: AttemptAssessment | null;
 }
 
 export interface TrackingGateOptions {
@@ -121,9 +135,11 @@ export class TrackingGate {
       this.interruptedAtTs = timestampMs;
     }
 
+    let droppedAttempt = false;
+
     // A long silence between two analysed frames is an interruption even though nothing reported "no pose".
     if (previousTs !== null && timestampMs - previousTs > cfg.maxFrameGapMs) {
-      this.beginInterruption(previousTs);
+      droppedAttempt = this.beginInterruption(previousTs) || droppedAttempt;
     }
 
     const repetitionOpen = this.mode === 'tracking' && this.lockedSide !== null && IN_CYCLE_PHASES.has(this.lastPhase);
@@ -135,8 +151,13 @@ export class TrackingGate {
       : { usable: false, side: null, problem: 'no_pose', problemJoints: [] };
 
     if (!quality.usable) {
-      this.beginInterruption(timestampMs);
-      return { result: null, smoothed: null, tracking: this.snapshot(timestampMs, false, quality) };
+      droppedAttempt = this.beginInterruption(timestampMs) || droppedAttempt;
+      return {
+        result: null,
+        smoothed: null,
+        tracking: this.snapshot(timestampMs, false, quality),
+        attempt: droppedAttempt ? abandonedAttempt() : null,
+      };
     }
 
     // Valid frame. The frame goes through the filter exactly once, here.
@@ -151,16 +172,32 @@ export class TrackingGate {
       this.validStreak += 1;
       if (this.validStreak < cfg.reacquireFrames) {
         // Counted towards the window, but the engine hears nothing yet. The filter is warmed up so its first engine frame is not a jump.
-        return { result: null, smoothed, tracking: this.snapshot(timestampMs, false, quality) };
+        return {
+          result: null,
+          smoothed,
+          tracking: this.snapshot(timestampMs, false, quality),
+          attempt: droppedAttempt ? abandonedAttempt() : null,
+        };
       }
       this.mode = 'tracking';
       this.recoveredUntilTs = timestampMs + cfg.recoveredDisplayMs;
     }
 
     this.lockedSide = this.sided ? quality.side : null;
-    const result = this.engine.processFrame(smoothed, timestampMs, this.sided && quality.side ? { side: quality.side } : undefined);
-    this.lastPhase = result.movementPhase;
-    return { result, smoothed, tracking: this.snapshot(timestampMs, true, quality) };
+    const engineResult = this.engine.processFrame(smoothed, timestampMs, this.sided && quality.side ? { side: quality.side } : undefined);
+    this.lastPhase = engineResult.movementPhase;
+    // An attempt that ended on this frame was assembled entirely from gate-approved frames: say so. A frame that dropped an attempt
+    // (a gap that was followed straight away by a usable frame) reports the drop; the engine cannot end one on the same call because
+    // the interruption left the reacquisition window ahead of it.
+    const result: EngineFrameResult = engineResult.attempt
+      ? { ...engineResult, attempt: { ...engineResult.attempt, tracking: 'met' } }
+      : engineResult;
+    return {
+      result,
+      smoothed,
+      tracking: this.snapshot(timestampMs, true, quality),
+      attempt: result.attempt ?? (droppedAttempt ? abandonedAttempt() : null),
+    };
   }
 
   /**
@@ -172,10 +209,12 @@ export class TrackingGate {
    * - enters the interrupted state, so the engine hears nothing until `reacquireFrames` consecutive valid frames have been seen;
    * - starts a new frame timeline: no gap is measured across the interruption, and the first frame after it (for a plank) adds no time.
    *
-   * Safe to call any number of times, in any state, including before the first frame. It never touches set data or manual corrections:
-   * the gate holds no reference to them.
+   * Returns true when this call dropped a repetition attempt that was under way (so the caller can tally it once). Safe to call any
+   * number of times, in any state, including before the first frame: a second call finds nothing to drop and returns false. It never
+   * touches set data or manual corrections: the gate holds no reference to them.
    */
-  interrupt(): void {
+  interrupt(): boolean {
+    const dropped = this.hasOpenAttempt();
     this.engine.invalidateCycle?.();
     this.filter.reset();
     this.lockedSide = null;
@@ -185,11 +224,19 @@ export class TrackingGate {
     this.recoveredUntilTs = 0;
     this.lastTs = null;
     this.interruptStampPending = true;
+    return dropped;
   }
 
-  /** Ends the stretch of trusted frames. Idempotent while an interruption is already open. */
-  private beginInterruption(atTs: number): void {
+  /** A repetition attempt is under way: tracking normally and the engine is between leaving the start posture and returning to it. */
+  private hasOpenAttempt(): boolean {
+    return this.mode === 'tracking' && this.exerciseId !== 'plank' && IN_CYCLE_PHASES.has(this.lastPhase);
+  }
+
+  /** Ends the stretch of trusted frames. Idempotent while an interruption is already open. Returns true when it dropped an open attempt. */
+  private beginInterruption(atTs: number): boolean {
+    let dropped = false;
     if (this.mode === 'tracking') {
+      dropped = this.hasOpenAttempt();
       this.engine.invalidateCycle?.();
       this.filter.reset();
       this.lockedSide = null;
@@ -201,6 +248,7 @@ export class TrackingGate {
     }
     this.mode = 'interrupted';
     this.validStreak = 0;
+    return dropped;
   }
 
   private snapshot(ts: number, countingActive: boolean, quality: FrameQuality): TrackingSnapshot {

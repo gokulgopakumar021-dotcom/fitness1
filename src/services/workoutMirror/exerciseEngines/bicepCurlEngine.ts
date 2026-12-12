@@ -1,6 +1,17 @@
 import { FormObservation, MirrorPoint, MovementPhase, POSE_LANDMARKS } from '../../../types/workoutMirror';
 import { calculateAngle, calculateVerticalAngle } from '../jointGeometry';
 import { EngineFrameContext, EngineFrameResult, IExerciseEngine } from './types';
+import { completedAttempt, incompleteRangeAttempt, uncertainRangeAttempt } from './attemptAssessment';
+
+/**
+ * Stage 2 attempt rules (bicep curl). All three numbers already existed in this engine; none was changed.
+ * - PEAK: elbow <= 60 is the engine's own 'inflection' (peak flexion) phase. A repetition counts only if the attempt passed through it.
+ * - BORDERLINE: the engine's existing peak-contraction cue only fires above 70, so 60..70 is a miss the camera cannot resolve.
+ * - MEANINGFUL: the engine's existing incomplete-flexion rule needs the elbow below 110; a curl that never got below it is not an attempt.
+ */
+const PEAK_ELBOW_ANGLE = 60;
+const BORDERLINE_ELBOW_ANGLE = 70;
+const MEANINGFUL_ELBOW_ANGLE = 110;
 
 export class BicepCurlEngine implements IExerciseEngine {
   readonly exerciseId = 'bicep_curl' as const;
@@ -11,6 +22,8 @@ export class BicepCurlEngine implements IExerciseEngine {
   private hadElbowDrift = false;
   private hadIncompleteExtension = false;
   private hadIncompleteFlexion = false;
+  /** True once the attempt has passed through the 'inflection' phase (elbow <= PEAK). Required for the repetition to count. */
+  private reachedPeak = false;
 
   getRepCount(): number {
     return this.repCount;
@@ -27,6 +40,7 @@ export class BicepCurlEngine implements IExerciseEngine {
     this.hadElbowDrift = false;
     this.hadIncompleteExtension = false;
     this.hadIncompleteFlexion = false;
+    this.reachedPeak = false;
   }
 
   /** Drops the cycle in progress; the count is kept. See IExerciseEngine.invalidateCycle. */
@@ -36,6 +50,7 @@ export class BicepCurlEngine implements IExerciseEngine {
     this.hadElbowDrift = false;
     this.hadIncompleteExtension = false;
     this.hadIncompleteFlexion = false;
+    this.reachedPeak = false;
   }
 
   processFrame(landmarks: MirrorPoint[], timestampMs: number, context?: EngineFrameContext): EngineFrameResult {
@@ -61,6 +76,7 @@ export class BicepCurlEngine implements IExerciseEngine {
 
     const observations: FormObservation[] = [];
     let repCompletedThisFrame = false;
+    let attempt: EngineFrameResult['attempt'];
 
     if (!shoulder || !elbow || !wrist) {
       return {
@@ -117,7 +133,9 @@ export class BicepCurlEngine implements IExerciseEngine {
           this.hadElbowDrift = false;
           this.hadIncompleteExtension = false;
           this.hadIncompleteFlexion = false;
-          if (elbowAngle <= 60) {
+          this.reachedPeak = false;
+          if (elbowAngle <= PEAK_ELBOW_ANGLE) {
+            this.reachedPeak = true;
             this.phase = 'inflection';
           } else {
             this.phase = 'concentric';
@@ -132,11 +150,18 @@ export class BicepCurlEngine implements IExerciseEngine {
         // Progress from 145° down to 55°
         progressPercent = Math.min(100, Math.max(0, ((145 - elbowAngle) / (145 - 55)) * 100));
 
-        if (elbowAngle <= 60) {
+        if (elbowAngle <= PEAK_ELBOW_ANGLE) {
+          this.reachedPeak = true;
           this.phase = 'inflection';
-        } else if (elbowAngle > this.minElbowAngle + 18 && this.minElbowAngle < 110) {
+        } else if (elbowAngle > this.minElbowAngle + 18 && this.minElbowAngle < MEANINGFUL_ELBOW_ANGLE) {
+          // Lowering before the top of the curl: a partial attempt. Classified (and NOT counted) when the arm is extended.
           this.hadIncompleteFlexion = true;
           this.phase = 'eccentric';
+        } else if (elbowAngle >= 140 && this.minElbowAngle >= MEANINGFUL_ELBOW_ANGLE) {
+          // Started to bend under the start threshold but never got below the meaningful-flexion line, and the arm is straight again.
+          this.phase = 'starting';
+          this.minElbowAngle = elbowAngle;
+          this.hadIncompleteFlexion = false;
         }
         break;
 
@@ -149,34 +174,46 @@ export class BicepCurlEngine implements IExerciseEngine {
           this.phase = 'lockout';
           repCompletedThisFrame = true;
           this.repCount += 1;
+          attempt = completedAttempt();
         } else if (elbowAngle > this.minElbowAngle + 12) {
           this.phase = 'eccentric';
         }
         break;
 
       case 'eccentric':
+        if (elbowAngle < this.minElbowAngle) {
+          this.minElbowAngle = elbowAngle;
+        }
+        // A partial attempt that curls up again and reaches the top is one continuous movement that has now reached peak flexion.
+        if (!this.reachedPeak && elbowAngle <= PEAK_ELBOW_ANGLE) {
+          this.reachedPeak = true;
+          this.phase = 'inflection';
+          progressPercent = 100;
+          break;
+        }
+
         progressPercent = Math.min(100, Math.max(0, ((elbowAngle - 55) / (145 - 55)) * 100));
         if (elbowAngle >= 142) {
           this.phase = 'lockout';
-          repCompletedThisFrame = true;
-          this.repCount += 1;
+          if (this.reachedPeak) {
+            // Rep completed: start -> peak flexion -> start.
+            repCompletedThisFrame = true;
+            this.repCount += 1;
+            attempt = completedAttempt();
 
-          if (this.hadIncompleteFlexion && this.minElbowAngle > 70) {
-            observations.push({
-              id: `curl-peak-${timestampMs}`,
-              category: 'correction',
-              severity: 'info',
-              message: 'Curl higher toward shoulders for a peak bicep contraction.',
-              timestamp: timestampMs,
-            });
-          } else if (!this.hadElbowDrift) {
-            observations.push({
-              id: `good-curl-${timestampMs}`,
-              category: 'positive',
-              severity: 'positive',
-              message: 'Strict curl form with stationary elbows!',
-              timestamp: timestampMs,
-            });
+            if (!this.hadElbowDrift) {
+              observations.push({
+                id: `good-curl-${timestampMs}`,
+                category: 'positive',
+                severity: 'positive',
+                message: 'Full curl reached.',
+                timestamp: timestampMs,
+              });
+            }
+          } else {
+            // Arm straight again without ever reaching peak flexion: NOT counted.
+            attempt =
+              this.minElbowAngle <= BORDERLINE_ELBOW_ANGLE ? uncertainRangeAttempt(this.exerciseId) : incompleteRangeAttempt(this.exerciseId);
           }
         }
         break;
@@ -195,6 +232,7 @@ export class BicepCurlEngine implements IExerciseEngine {
       repCount: this.repCount,
       formScoreThisFrame,
       observations,
+      attempt,
       progressPercent: Math.round(progressPercent),
       debugMetrics: {
         elbowAngle: Math.round(elbowAngle),

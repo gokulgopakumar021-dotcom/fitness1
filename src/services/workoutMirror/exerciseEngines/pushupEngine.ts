@@ -1,6 +1,17 @@
 import { FormObservation, MirrorPoint, MovementPhase, POSE_LANDMARKS } from '../../../types/workoutMirror';
 import { calculateAngle } from '../jointGeometry';
 import { EngineFrameContext, EngineFrameResult, IExerciseEngine } from './types';
+import { completedAttempt, incompleteRangeAttempt, uncertainRangeAttempt } from './attemptAssessment';
+
+/**
+ * Stage 2 attempt rules (push-up). All three numbers already existed in this engine; none was changed.
+ * - PEAK: elbow <= 92 is the engine's own 'inflection' (bottom) phase. A repetition counts only if the attempt passed through it.
+ * - BORDERLINE: the engine's existing depth cue only fires above 96, so 92..96 is a miss the camera cannot resolve.
+ * - MEANINGFUL: the engine's existing incomplete-depth rule needs the elbow below 130; a dip that never got below it is not an attempt.
+ */
+const PEAK_ELBOW_ANGLE = 92;
+const BORDERLINE_ELBOW_ANGLE = 96;
+const MEANINGFUL_ELBOW_ANGLE = 130;
 
 export class PushupEngine implements IExerciseEngine {
   readonly exerciseId = 'pushup' as const;
@@ -11,6 +22,8 @@ export class PushupEngine implements IExerciseEngine {
   private hadHipSag = false;
   private hadHipPike = false;
   private hadIncompleteDepth = false;
+  /** True once the attempt has passed through the 'inflection' phase (elbow <= PEAK). Required for the repetition to count. */
+  private reachedPeak = false;
 
   getRepCount(): number {
     return this.repCount;
@@ -27,6 +40,7 @@ export class PushupEngine implements IExerciseEngine {
     this.hadHipSag = false;
     this.hadHipPike = false;
     this.hadIncompleteDepth = false;
+    this.reachedPeak = false;
   }
 
   /** Drops the cycle in progress; the count is kept. See IExerciseEngine.invalidateCycle. */
@@ -36,6 +50,7 @@ export class PushupEngine implements IExerciseEngine {
     this.hadHipSag = false;
     this.hadHipPike = false;
     this.hadIncompleteDepth = false;
+    this.reachedPeak = false;
   }
 
   processFrame(landmarks: MirrorPoint[], timestampMs: number, context?: EngineFrameContext): EngineFrameResult {
@@ -64,6 +79,7 @@ export class PushupEngine implements IExerciseEngine {
 
     const observations: FormObservation[] = [];
     let repCompletedThisFrame = false;
+    let attempt: EngineFrameResult['attempt'];
 
     if (!shoulder || !elbow || !wrist) {
       return {
@@ -130,7 +146,9 @@ export class PushupEngine implements IExerciseEngine {
           this.hadHipSag = false;
           this.hadHipPike = false;
           this.hadIncompleteDepth = false;
-          if (elbowAngle <= 92) {
+          this.reachedPeak = false;
+          if (elbowAngle <= PEAK_ELBOW_ANGLE) {
+            this.reachedPeak = true;
             this.phase = 'inflection';
           } else {
             this.phase = 'eccentric';
@@ -145,11 +163,18 @@ export class PushupEngine implements IExerciseEngine {
         // Progress down to 90°
         progressPercent = Math.min(100, Math.max(0, ((155 - elbowAngle) / (155 - 90)) * 100));
 
-        if (elbowAngle <= 92) {
+        if (elbowAngle <= PEAK_ELBOW_ANGLE) {
+          this.reachedPeak = true;
           this.phase = 'inflection';
-        } else if (elbowAngle > this.minElbowAngle + 15 && this.minElbowAngle < 130) {
+        } else if (elbowAngle > this.minElbowAngle + 15 && this.minElbowAngle < MEANINGFUL_ELBOW_ANGLE) {
+          // Pressing back up before the bottom: a partial attempt. Classified (and NOT counted) when the arms straighten.
           this.hadIncompleteDepth = true;
           this.phase = 'concentric';
+        } else if (elbowAngle >= 150 && this.minElbowAngle >= MEANINGFUL_ELBOW_ANGLE) {
+          // Dipped under the start threshold but never below the meaningful-depth line, and is locked out again: not an attempt.
+          this.phase = 'starting';
+          this.minElbowAngle = elbowAngle;
+          this.hadIncompleteDepth = false;
         }
         break;
 
@@ -162,34 +187,46 @@ export class PushupEngine implements IExerciseEngine {
           this.phase = 'lockout';
           repCompletedThisFrame = true;
           this.repCount += 1;
+          attempt = completedAttempt();
         } else if (elbowAngle > this.minElbowAngle + 12) {
           this.phase = 'concentric';
         }
         break;
 
       case 'concentric':
+        if (elbowAngle < this.minElbowAngle) {
+          this.minElbowAngle = elbowAngle;
+        }
+        // A partial attempt that goes down again and reaches the bottom is one continuous movement that has now reached depth.
+        if (!this.reachedPeak && elbowAngle <= PEAK_ELBOW_ANGLE) {
+          this.reachedPeak = true;
+          this.phase = 'inflection';
+          progressPercent = 100;
+          break;
+        }
+
         progressPercent = Math.min(100, Math.max(0, ((elbowAngle - 90) / (155 - 90)) * 100));
         if (elbowAngle >= 150) {
           this.phase = 'lockout';
-          repCompletedThisFrame = true;
-          this.repCount += 1;
+          if (this.reachedPeak) {
+            // Rep completed: start -> bottom -> start.
+            repCompletedThisFrame = true;
+            this.repCount += 1;
+            attempt = completedAttempt();
 
-          if (this.hadIncompleteDepth && this.minElbowAngle > 96) {
-            observations.push({
-              id: `pushup-depth-${timestampMs}`,
-              category: 'correction',
-              severity: 'info',
-              message: 'Lower your chest deeper (aim for 90° at elbows).',
-              timestamp: timestampMs,
-            });
-          } else if (!this.hadHipSag && !this.hadHipPike) {
-            observations.push({
-              id: `good-pushup-${timestampMs}`,
-              category: 'positive',
-              severity: 'positive',
-              message: 'Strong push-up and solid plank line!',
-              timestamp: timestampMs,
-            });
+            if (!this.hadHipSag && !this.hadHipPike) {
+              observations.push({
+                id: `good-pushup-${timestampMs}`,
+                category: 'positive',
+                severity: 'positive',
+                message: 'Push-up depth reached.',
+                timestamp: timestampMs,
+              });
+            }
+          } else {
+            // Back to lockout without ever reaching the bottom phase: NOT counted.
+            attempt =
+              this.minElbowAngle <= BORDERLINE_ELBOW_ANGLE ? uncertainRangeAttempt(this.exerciseId) : incompleteRangeAttempt(this.exerciseId);
           }
         }
         break;
@@ -209,6 +246,7 @@ export class PushupEngine implements IExerciseEngine {
       repCount: this.repCount,
       formScoreThisFrame,
       observations,
+      attempt,
       progressPercent: Math.round(progressPercent),
       debugMetrics: {
         elbowAngle: Math.round(elbowAngle),

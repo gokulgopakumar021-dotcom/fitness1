@@ -5,6 +5,41 @@ import {
   WorkoutMirrorExerciseId,
 } from '../../../types/workoutMirror';
 
+/**
+ * U6-D Phase 3 Stage 2: how one movement attempt ended. An attempt runs from leaving the start posture to returning to it.
+ *
+ * - `completed`: the engine's own required phases were all passed through (start -> peak -> start). Only this outcome adds a repetition.
+ * - `incomplete_range`: the movement started clearly but never reached the engine's peak phase. NOT counted.
+ * - `uncertain_range`: the peak was missed by less than the engine's own borderline margin, which the camera cannot resolve reliably.
+ *   NOT counted, and reported as unconfirmed rather than as a shortfall.
+ * - `abandoned_tracking`: the tracking gate dropped the attempt (lost or hidden landmarks, a stall, Pause, camera switch). NOT counted.
+ *
+ * A movement too small to be a deliberate attempt (a fidget near the start posture) produces no outcome at all.
+ */
+export type AttemptOutcomeKind = 'completed' | 'incomplete_range' | 'uncertain_range' | 'abandoned_tracking';
+
+/** `unavailable` means the camera and the landmarks in use cannot support a statement either way. It is never a guess. */
+export type QualityStatus = 'met' | 'not_met' | 'unavailable';
+
+/**
+ * What can honestly be said about one attempt. Three separate dimensions, because a low-visibility frame is evidence about the
+ * camera, not about the exercise:
+ * - `rangeOfMotion`: the engine's peak phase (its documented depth / flexion / lockout / open threshold) was reached.
+ * - `movementSequence`: start -> peak -> start was passed through in order.
+ * - `tracking`: every frame of the attempt passed the tracking gate. Set by the gate; an engine called without the gate reports
+ *   `unavailable`, because the engine alone cannot know.
+ *
+ * Deliberately absent: any overall "form" grade, any safety statement, any claim about joints the engine does not read.
+ */
+export interface AttemptAssessment {
+  outcome: AttemptOutcomeKind;
+  rangeOfMotion: QualityStatus;
+  movementSequence: QualityStatus;
+  tracking: QualityStatus;
+  /** Wording for an attempt that was NOT counted. Absent for `completed`. States the rep was not counted; never claims otherwise. */
+  message?: string;
+}
+
 export interface EngineFrameResult {
   movementPhase: MovementPhase;
   currentAngle?: number;
@@ -17,6 +52,11 @@ export interface EngineFrameResult {
   goodFormDurationSec?: number;
   progressPercent: number; // 0..100 in current rep cycle
   debugMetrics?: Record<string, number | string>;
+  /**
+   * Present only on the single frame on which an attempt ends (the return to the start posture), never repeated on later frames.
+   * Live-session information only: it is not part of what is stored, and it never changes `repCount`.
+   */
+  attempt?: AttemptAssessment;
 }
 
 /** Optional per-frame hints from the tracking gate. An engine called without them behaves exactly as before Stage 1. */

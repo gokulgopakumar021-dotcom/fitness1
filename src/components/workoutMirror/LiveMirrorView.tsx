@@ -30,6 +30,7 @@ import { FeedbackEngine, ActiveFeedbackItem } from '../../services/workoutMirror
 import { globalVoiceCoach } from '../../services/workoutMirror/voiceCoach';
 import { LandmarkSmoothingFilter } from '../../services/workoutMirror/jointGeometry';
 import { TrackingGate, TrackingStatus } from '../../services/workoutMirror/trackingGate';
+import type { AttemptAssessment } from '../../services/workoutMirror/exerciseEngines/types';
 import { describeTracking } from '../../services/workoutMirror/trackingMessages';
 import { applyRepAdjustment, computeFinalReps, MirrorSetRejectedError } from '../../services/workoutMirror/repCount';
 import { Button } from '../ui/Button';
@@ -76,6 +77,10 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   const [trackingStatus, setTrackingStatus] = useState<TrackingStatus>('tracking');
   const [activeFeedback, setActiveFeedback] = useState<ActiveFeedbackItem | null>(null);
   const [repCompletedPulse, setRepCompletedPulse] = useState(false);
+  // Attempts that did NOT become a repetition (partial range, unconfirmed range, dropped by a tracking interruption). Live session only:
+  // never added to detectedReps, finalReps or a saved set, and never saved. A short notice explains the latest one.
+  const [notCountedAttempts, setNotCountedAttempts] = useState(0);
+  const [attemptNotice, setAttemptNotice] = useState<string | null>(null);
 
   const [sessionStartTime] = useState(() => Date.now());
   const [activeSeconds, setActiveSeconds] = useState(0);
@@ -99,6 +104,8 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   const prevTrackingKeyRef = useRef<string>('tracking');
   // Synchronous guard: one deliberate completion produces one set, even for two taps before React re-renders.
   const completionLockedRef = useRef(false);
+  const attemptNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastNoticeRef = useRef<{ message: string; at: number } | null>(null);
   const isHold = Boolean(exercise.isStaticHold);
 
   // Sync voice coach setting
@@ -136,8 +143,46 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   // and require reacquisition, however short the break: the gate's timestamp-gap rule only notices breaks above maxFrameGapMs.
   // Counts, hold time already earned and manual corrections are not touched (TrackingGate.interrupt).
   const interruptTracking = useCallback(() => {
-    gateRef.current?.interrupt();
+    // interrupt() reports true only when it dropped a repetition attempt that was under way, so repeated calls tally it once.
+    // The tracking banner already explains an interruption, so this adds to the tally without a second notice.
+    if (gateRef.current?.interrupt()) {
+      setNotCountedAttempts((n) => n + 1);
+    }
   }, []);
+
+  const clearAttemptNotice = useCallback(() => {
+    if (attemptNoticeTimerRef.current) clearTimeout(attemptNoticeTimerRef.current);
+    attemptNoticeTimerRef.current = null;
+    setAttemptNotice(null);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (attemptNoticeTimerRef.current) clearTimeout(attemptNoticeTimerRef.current);
+    },
+    []
+  );
+
+  // One attempt that ended without a repetition. It is tallied every time; the notice (and the voice cue) is shown once per distinct
+  // message within a short window, so a user repeating the same shortfall is not nagged on every attempt or every frame.
+  const handleNotCountedAttempt = useCallback(
+    (attempt: AttemptAssessment, timestamp: number) => {
+      setNotCountedAttempts((n) => n + 1);
+      // A dropped attempt is explained by the tracking banner, which is already on screen.
+      if (attempt.outcome === 'abandoned_tracking' || !attempt.message) return;
+      const last = lastNoticeRef.current;
+      if (last && last.message === attempt.message && timestamp - last.at < 3500) return;
+      lastNoticeRef.current = { message: attempt.message, at: timestamp };
+      setAttemptNotice(attempt.message);
+      globalVoiceCoach.speakCorrection(attempt.message);
+      if (attemptNoticeTimerRef.current) clearTimeout(attemptNoticeTimerRef.current);
+      attemptNoticeTimerRef.current = setTimeout(() => {
+        attemptNoticeTimerRef.current = null;
+        setAttemptNotice(null);
+      }, 3200);
+    },
+    []
+  );
 
   // Backstop for the same events when they do not come from this view's buttons (the camera restarting its stream, a camera
   // switched elsewhere, a failure and re-grant) and for effect cleanup/restart. Only a real change of pause state or camera stream
@@ -202,7 +247,16 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
             setTrackingStatus(outcome.tracking.status);
             setTrackingBanner(describeTracking(outcome.tracking, isHold));
             // A coaching cue from before the interruption would be stale; clear it while counting is paused.
-            if (!outcome.tracking.countingActive) setActiveFeedback(null);
+            if (!outcome.tracking.countingActive) {
+              setActiveFeedback(null);
+              clearAttemptNotice();
+            }
+          }
+
+          // How an attempt ended on this frame. Only a completed attempt changes a count, and that happens in the engine (result.repCount
+          // below). Everything else is a live notice and a tally, kept apart from detectedReps.
+          if (outcome.attempt && outcome.attempt.outcome !== 'completed') {
+            handleNotCountedAttempt(outcome.attempt, timestamp);
           }
 
           const result = outcome.result;
@@ -307,7 +361,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
       isRunning = false;
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [cameraState.status, cameraState.facing, isPaused, showSkeleton, isHold]);
+  }, [cameraState.status, cameraState.facing, isPaused, showSkeleton, isHold, clearAttemptNotice, handleNotCountedAttempt]);
 
   // Manual correction only changes the adjustment delta. The raw detected count is never modified, so later camera
   // frames can neither erase nor duplicate it. The delta is clamped so the final count cannot go below zero.
@@ -527,6 +581,13 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
               </span>
             </div>
 
+            {/* Attempts that were not counted: live only, never part of the count or of a saved set */}
+            {!isHold && notCountedAttempts > 0 && (
+              <div data-testid="mirror-not-counted" className="mt-1.5 text-label font-mono uppercase tracking-wider text-zinc-400">
+                Not counted: {notCountedAttempts}
+              </div>
+            )}
+
             {/* Movement Phase Tag */}
             <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-2/80 text-label font-semibold text-zinc-200 border border-line">
               <span className="w-2 h-2 rounded-full bg-volt-adaptive animate-pulse" />
@@ -583,6 +644,21 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
                 </span>
                 <span className="font-semibold text-sm leading-snug">{activeFeedback.message}</span>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Why the latest attempt was not counted. Triggered once per attempt, not per frame. */}
+        {attemptNotice && (
+          <div className="absolute inset-x-6 bottom-36 flex justify-center z-20">
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="mirror-attempt-notice"
+              className="px-4 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2 bg-zinc-900/90 border-accent/40 text-zinc-100"
+            >
+              <Info className="w-4 h-4 text-accent" />
+              <span>{attemptNotice}</span>
             </div>
           </div>
         )}

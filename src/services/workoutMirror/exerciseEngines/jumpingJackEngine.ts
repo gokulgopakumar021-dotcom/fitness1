@@ -1,6 +1,19 @@
 import { FormObservation, MirrorPoint, MovementPhase, POSE_LANDMARKS } from '../../../types/workoutMirror';
 import { calculateDistance2D } from '../jointGeometry';
 import { EngineFrameResult, IExerciseEngine } from './types';
+import { ShortfallDetail, completedAttempt, incompleteRangeAttempt, uncertainRangeAttempt } from './attemptAssessment';
+
+/**
+ * Stage 2 attempt rules (jumping jack). All numbers already existed in this engine; none was changed.
+ * - PEAK: arms overhead AND feet >= 1.6 shoulder widths at the same moment is the engine's own 'inflection' (open) phase. A
+ *   repetition counts only if the attempt passed through it.
+ * - BORDERLINE_FEET: the engine's existing narrow-feet rule uses 1.5, so with the arms overhead, feet between 1.5 and 1.6 is a miss the
+ *   camera cannot resolve.
+ * - MEANINGFUL: an attempt is deliberate once the feet opened to at least 1.5 (the same line) or the arms went overhead. Opening the
+ *   feet to 1.36..1.49 with the arms down is not classified.
+ */
+const PEAK_FEET_RATIO = 1.6;
+const BORDERLINE_FEET_RATIO = 1.5;
 
 export class JumpingJackEngine implements IExerciseEngine {
   readonly exerciseId = 'jumping_jack' as const;
@@ -11,6 +24,10 @@ export class JumpingJackEngine implements IExerciseEngine {
   private maxFootSpread = 0;
   private hadIncompleteArmExtension = false;
   private hadNarrowFeet = false;
+  /** True once the attempt has passed through the 'inflection' phase (arms overhead and feet wide together). Required for the repetition to count. */
+  private reachedPeak = false;
+  /** Whether the arms were overhead on any frame of this attempt (separate from the peak, which needs the feet too). */
+  private everArmsOverhead = false;
 
   getRepCount(): number {
     return this.repCount;
@@ -27,6 +44,8 @@ export class JumpingJackEngine implements IExerciseEngine {
     this.maxFootSpread = 0;
     this.hadIncompleteArmExtension = false;
     this.hadNarrowFeet = false;
+    this.reachedPeak = false;
+    this.everArmsOverhead = false;
   }
 
   /** Drops the cycle in progress; the count is kept. See IExerciseEngine.invalidateCycle. */
@@ -36,6 +55,8 @@ export class JumpingJackEngine implements IExerciseEngine {
     this.maxFootSpread = 0;
     this.hadIncompleteArmExtension = false;
     this.hadNarrowFeet = false;
+    this.reachedPeak = false;
+    this.everArmsOverhead = false;
   }
 
   processFrame(landmarks: MirrorPoint[], timestampMs: number): EngineFrameResult {
@@ -50,6 +71,7 @@ export class JumpingJackEngine implements IExerciseEngine {
 
     const observations: FormObservation[] = [];
     let repCompletedThisFrame = false;
+    let attempt: EngineFrameResult['attempt'];
 
     if (!leftWrist || !rightWrist || !leftShoulder || !rightShoulder || !leftAnkle || !rightAnkle) {
       return {
@@ -71,6 +93,18 @@ export class JumpingJackEngine implements IExerciseEngine {
     const avgShoulderY = (leftShoulder.y + rightShoulder.y) / 2;
     const armsOverhead = avgWristY < avgShoulderY - 0.08;
     const feetSpreadRatio = ankleDist / shoulderDist;
+    const closed = feetSpreadRatio <= 1.3 && avgWristY > avgShoulderY;
+
+    /** Ends an attempt that did not reach the open phase. Returns undefined when it was too small to be a deliberate attempt. */
+    const classifyMiss = (): EngineFrameResult['attempt'] => {
+      const feetWideEnough = this.maxFootSpread >= PEAK_FEET_RATIO;
+      if (this.maxFootSpread < BORDERLINE_FEET_RATIO && !this.everArmsOverhead) return undefined;
+      if (this.everArmsOverhead && this.maxFootSpread >= BORDERLINE_FEET_RATIO && !feetWideEnough) return uncertainRangeAttempt(this.exerciseId);
+      let detail: ShortfallDetail = 'arms_and_feet';
+      if (feetWideEnough && !this.everArmsOverhead) detail = 'arms';
+      else if (this.everArmsOverhead && this.maxFootSpread < BORDERLINE_FEET_RATIO) detail = 'feet';
+      return incompleteRangeAttempt(this.exerciseId, detail);
+    };
 
     // Jumping Jack States:
     // Closed (start/end): feet together (ratio < 1.3), hands down (avgWristY > avgShoulderY)
@@ -97,7 +131,10 @@ export class JumpingJackEngine implements IExerciseEngine {
           this.maxFootSpread = feetSpreadRatio;
           this.hadIncompleteArmExtension = false;
           this.hadNarrowFeet = false;
-          if (armsOverhead && feetSpreadRatio >= 1.6) {
+          this.reachedPeak = false;
+          this.everArmsOverhead = armsOverhead;
+          if (armsOverhead && feetSpreadRatio >= PEAK_FEET_RATIO) {
+            this.reachedPeak = true;
             this.phase = 'inflection';
           } else {
             this.phase = 'eccentric';
@@ -108,12 +145,18 @@ export class JumpingJackEngine implements IExerciseEngine {
       case 'eccentric': // Opening
         if (feetSpreadRatio > this.maxFootSpread) this.maxFootSpread = feetSpreadRatio;
         if (wristDist > this.maxWristSpread) this.maxWristSpread = wristDist;
+        if (armsOverhead) this.everArmsOverhead = true;
 
         progressPercent = Math.min(100, Math.max(0, ((feetSpreadRatio - 1.2) / (1.8 - 1.2)) * 100));
 
-        if (armsOverhead && feetSpreadRatio >= 1.6) {
+        if (armsOverhead && feetSpreadRatio >= PEAK_FEET_RATIO) {
+          this.reachedPeak = true;
           this.phase = 'inflection'; // Peak open
-        } else if (feetSpreadRatio < this.maxFootSpread - 0.25 && this.maxFootSpread < 1.5) {
+        } else if (closed) {
+          // Closed again without ever opening fully: NOT counted (or not an attempt at all, if it was too small).
+          this.phase = 'lockout';
+          attempt = classifyMiss();
+        } else if (feetSpreadRatio < this.maxFootSpread - 0.25 && this.maxFootSpread < BORDERLINE_FEET_RATIO) {
           this.hadNarrowFeet = true;
           this.phase = 'concentric'; // Returning prematurely
         }
@@ -121,38 +164,48 @@ export class JumpingJackEngine implements IExerciseEngine {
 
       case 'inflection':
         progressPercent = 100;
-        if (feetSpreadRatio <= 1.3 && avgWristY > avgShoulderY) {
+        if (closed) {
           this.phase = 'lockout';
           repCompletedThisFrame = true;
           this.repCount += 1;
+          attempt = completedAttempt();
         } else if (feetSpreadRatio < this.maxFootSpread - 0.15 || !armsOverhead) {
           this.phase = 'concentric'; // Closing inward
         }
         break;
 
       case 'concentric': // Closing
-        progressPercent = Math.min(100, Math.max(0, ((1.8 - feetSpreadRatio) / (1.8 - 1.2)) * 100));
-        if (feetSpreadRatio <= 1.3 && avgWristY > avgShoulderY) {
-          this.phase = 'lockout';
-          repCompletedThisFrame = true;
-          this.repCount += 1;
+        if (feetSpreadRatio > this.maxFootSpread) this.maxFootSpread = feetSpreadRatio;
+        if (armsOverhead) this.everArmsOverhead = true;
+        // A partial attempt that opens again and reaches the open position is one continuous movement that has now reached the peak.
+        if (!this.reachedPeak && armsOverhead && feetSpreadRatio >= PEAK_FEET_RATIO) {
+          this.reachedPeak = true;
+          this.phase = 'inflection';
+          progressPercent = 100;
+          break;
+        }
 
-          if (this.hadNarrowFeet) {
-            observations.push({
-              id: `jack-feet-${timestampMs}`,
-              category: 'correction',
-              severity: 'info',
-              message: 'Jump feet out wider on the opening stride.',
-              timestamp: timestampMs,
-            });
+        progressPercent = Math.min(100, Math.max(0, ((1.8 - feetSpreadRatio) / (1.8 - 1.2)) * 100));
+        if (closed) {
+          this.phase = 'lockout';
+          if (this.reachedPeak) {
+            // Rep completed: closed -> open -> closed.
+            repCompletedThisFrame = true;
+            this.repCount += 1;
+            attempt = completedAttempt();
+
+            if (!this.hadNarrowFeet) {
+              observations.push({
+                id: `good-jack-${timestampMs}`,
+                category: 'positive',
+                severity: 'positive',
+                message: 'Full open position reached.',
+                timestamp: timestampMs,
+              });
+            }
           } else {
-            observations.push({
-              id: `good-jack-${timestampMs}`,
-              category: 'positive',
-              severity: 'positive',
-              message: 'Rhythmic, high-energy jump with full reach!',
-              timestamp: timestampMs,
-            });
+            // Closed again without ever opening fully: NOT counted.
+            attempt = classifyMiss();
           }
         }
         break;
@@ -171,6 +224,7 @@ export class JumpingJackEngine implements IExerciseEngine {
       repCount: this.repCount,
       formScoreThisFrame,
       observations,
+      attempt,
       progressPercent: Math.round(progressPercent),
       debugMetrics: {
         feetSpreadRatio: feetSpreadRatio.toFixed(2),

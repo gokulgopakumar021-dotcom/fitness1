@@ -25,7 +25,7 @@
 
 import { MirrorPoint, POSE_LANDMARKS, WorkoutMirrorExerciseId } from '../../types/workoutMirror';
 import { LandmarkSmoothingFilter } from './jointGeometry';
-import { EngineFrameResult, IExerciseEngine } from './exerciseEngines/types';
+import { AttemptAssessment, EngineFrameResult, IExerciseEngine } from './exerciseEngines/types';
 import { TrackingGate, TrackingSnapshot, TrackingStatus } from './trackingGate';
 import type { TrackingConfig } from './poseQuality';
 
@@ -694,6 +694,8 @@ export interface TrackedReplayResult extends ReplayResult {
   snapshots: TrackingSnapshot[];
   statuses: TrackingStatus[];
   gate: TrackingGate;
+  /** Stage 2: every attempt outcome the gate reported (`GateOutcome.attempt`), with the input frame it was reported on. */
+  attempts: Array<{ frame: number; attempt: AttemptAssessment }>;
 }
 
 /**
@@ -712,12 +714,14 @@ export function replayTracked(engine: IExerciseEngine, frames: Frame[], options:
   const repFrames: number[] = [];
   const phases: Array<string | null> = [];
   const snapshots: TrackingSnapshot[] = [];
+  const attempts: Array<{ frame: number; attempt: AttemptAssessment }> = [];
   let engineCalls = 0;
   let last: EngineFrameResult | undefined;
 
   frames.forEach((f, i) => {
     const out = gate.processFrame(f.landmarks, f.tMs);
     snapshots.push(out.tracking);
+    if (out.attempt) attempts.push({ frame: i, attempt: out.attempt });
     results.push(out.result);
     phases.push(out.result ? out.result.movementPhase : null);
     if (out.result) {
@@ -738,6 +742,7 @@ export function replayTracked(engine: IExerciseEngine, frames: Frame[], options:
     snapshots,
     statuses: snapshots.map((x) => x.status),
     gate,
+    attempts,
   };
 }
 

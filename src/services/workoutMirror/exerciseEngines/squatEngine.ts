@@ -1,6 +1,17 @@
 import { FormObservation, MirrorPoint, MovementPhase, POSE_LANDMARKS } from '../../../types/workoutMirror';
 import { calculateAngle, calculateVerticalAngle, calculateDistance2D } from '../jointGeometry';
 import { EngineFrameContext, EngineFrameResult, IExerciseEngine } from './types';
+import { completedAttempt, incompleteRangeAttempt, uncertainRangeAttempt } from './attemptAssessment';
+
+/**
+ * Stage 2 attempt rules (squat). All three numbers already existed in this engine; none was changed.
+ * - PEAK: knee <= 98 is the engine's own 'inflection' (bottom) phase. A repetition counts only if the attempt passed through it.
+ * - BORDERLINE: the engine's existing depth cue only fires above 102, so 98..102 is treated as a miss the camera cannot resolve.
+ * - MEANINGFUL: the engine's existing shallow-depth rule needs the knee below 135; a dip that never got below it is not an attempt.
+ */
+const PEAK_KNEE_ANGLE = 98;
+const BORDERLINE_KNEE_ANGLE = 102;
+const MEANINGFUL_KNEE_ANGLE = 135;
 
 export class SquatEngine implements IExerciseEngine {
   readonly exerciseId = 'squat' as const;
@@ -12,6 +23,8 @@ export class SquatEngine implements IExerciseEngine {
   private hadKneeValgus = false;
   private hadExcessiveLean = false;
   private hadShallowDepth = false;
+  /** True once the attempt has passed through the 'inflection' phase (knee <= PEAK). Required for the repetition to count. */
+  private reachedPeak = false;
 
   getRepCount(): number {
     return this.repCount;
@@ -29,6 +42,7 @@ export class SquatEngine implements IExerciseEngine {
     this.hadKneeValgus = false;
     this.hadExcessiveLean = false;
     this.hadShallowDepth = false;
+    this.reachedPeak = false;
   }
 
   /** Drops the cycle in progress; the count is kept. See IExerciseEngine.invalidateCycle. */
@@ -39,6 +53,7 @@ export class SquatEngine implements IExerciseEngine {
     this.hadKneeValgus = false;
     this.hadExcessiveLean = false;
     this.hadShallowDepth = false;
+    this.reachedPeak = false;
   }
 
   processFrame(landmarks: MirrorPoint[], timestampMs: number, context?: EngineFrameContext): EngineFrameResult {
@@ -54,6 +69,7 @@ export class SquatEngine implements IExerciseEngine {
 
     const observations: FormObservation[] = [];
     let repCompletedThisFrame = false;
+    let attempt: EngineFrameResult['attempt'];
 
     // Use side with higher visibility or average if both visible
     const leftVis = (leftHip?.visibility ?? 0) + (leftKnee?.visibility ?? 0) + (leftAnkle?.visibility ?? 0);
@@ -148,7 +164,9 @@ export class SquatEngine implements IExerciseEngine {
           this.hadKneeValgus = false;
           this.hadExcessiveLean = false;
           this.hadShallowDepth = false;
-          if (kneeAngle <= 98) {
+          this.reachedPeak = false;
+          if (kneeAngle <= PEAK_KNEE_ANGLE) {
+            this.reachedPeak = true;
             this.phase = 'inflection';
           } else {
             this.phase = 'eccentric';
@@ -164,12 +182,19 @@ export class SquatEngine implements IExerciseEngine {
         // Calculate progress toward 90° target (160° down to 90°)
         progressPercent = Math.min(100, Math.max(0, ((160 - kneeAngle) / (160 - 90)) * 100));
 
-        if (kneeAngle <= 98) {
+        if (kneeAngle <= PEAK_KNEE_ANGLE) {
+          this.reachedPeak = true;
           this.phase = 'inflection';
-        } else if (kneeAngle > this.minKneeAngle + 15 && this.minKneeAngle < 135) {
-          // Began standing up before hitting parallel
+        } else if (kneeAngle > this.minKneeAngle + 15 && this.minKneeAngle < MEANINGFUL_KNEE_ANGLE) {
+          // Began standing up before hitting parallel: a partial attempt. It is classified (and NOT counted) when the legs straighten.
           this.hadShallowDepth = true;
           this.phase = 'concentric';
+        } else if (kneeAngle >= 150 && this.minKneeAngle >= MEANINGFUL_KNEE_ANGLE) {
+          // Dipped under the start threshold but never below the meaningful-depth line, and is standing again: not an attempt.
+          // Re-arm at the start posture instead of staying parked mid-cycle.
+          this.phase = 'starting';
+          this.minKneeAngle = kneeAngle;
+          this.hadShallowDepth = false;
         }
         break;
 
@@ -182,37 +207,48 @@ export class SquatEngine implements IExerciseEngine {
           this.phase = 'lockout';
           repCompletedThisFrame = true;
           this.repCount += 1;
+          attempt = completedAttempt();
         } else if (kneeAngle > this.minKneeAngle + 10) {
           this.phase = 'concentric';
         }
         break;
 
       case 'concentric':
+        if (kneeAngle < this.minKneeAngle) {
+          this.minKneeAngle = kneeAngle;
+        }
+        // A partial attempt that goes down again and reaches the bottom is one continuous movement that has now reached depth.
+        if (!this.reachedPeak && kneeAngle <= PEAK_KNEE_ANGLE) {
+          this.reachedPeak = true;
+          this.phase = 'inflection';
+          progressPercent = 100;
+          break;
+        }
+
         // Ascending back up from 90° to 160°
         progressPercent = Math.min(100, Math.max(0, ((kneeAngle - 90) / (160 - 90)) * 100));
 
         if (kneeAngle >= 155) {
-          // Rep completed!
           this.phase = 'lockout';
-          repCompletedThisFrame = true;
-          this.repCount += 1;
+          if (this.reachedPeak) {
+            // Rep completed: start -> bottom -> start.
+            repCompletedThisFrame = true;
+            this.repCount += 1;
+            attempt = completedAttempt();
 
-          if (this.hadShallowDepth && this.minKneeAngle > 102) {
-            observations.push({
-              id: `depth-${timestampMs}`,
-              category: 'correction',
-              severity: 'info',
-              message: 'Try squatting a little deeper to parallel thighs next rep.',
-              timestamp: timestampMs,
-            });
-          } else if (!this.hadKneeValgus && !this.hadExcessiveLean) {
-            observations.push({
-              id: `good-squat-${timestampMs}`,
-              category: 'positive',
-              severity: 'positive',
-              message: 'Great squat depth and knee path! Keep it up.',
-              timestamp: timestampMs,
-            });
+            if (!this.hadKneeValgus && !this.hadExcessiveLean) {
+              observations.push({
+                id: `good-squat-${timestampMs}`,
+                category: 'positive',
+                severity: 'positive',
+                message: 'Squat depth reached.',
+                timestamp: timestampMs,
+              });
+            }
+          } else {
+            // Back to standing without ever reaching the bottom phase: NOT counted.
+            attempt =
+              this.minKneeAngle <= BORDERLINE_KNEE_ANGLE ? uncertainRangeAttempt(this.exerciseId) : incompleteRangeAttempt(this.exerciseId);
           }
         }
         break;
@@ -233,6 +269,7 @@ export class SquatEngine implements IExerciseEngine {
       repCount: this.repCount,
       formScoreThisFrame,
       observations,
+      attempt,
       progressPercent: Math.round(progressPercent),
       debugMetrics: {
         kneeAngle: Math.round(kneeAngle),
