@@ -205,7 +205,7 @@ export class ShoulderPressEngine implements IExerciseEngine {
           this.phase = 'lockout';
           repCompletedThisFrame = true;
           this.repCount += 1;
-          attempt = completedAttempt();
+          attempt = completedAttempt(this.exerciseId, { extremeDeg: this.maxElbowAngle });
         } else if (elbowAngle < this.maxElbowAngle - 10) {
           this.phase = 'eccentric';
         }
@@ -230,21 +230,21 @@ export class ShoulderPressEngine implements IExerciseEngine {
             // Rep completed: rack -> overhead lockout -> rack.
             repCompletedThisFrame = true;
             this.repCount += 1;
-            attempt = completedAttempt();
+            attempt = completedAttempt(this.exerciseId, { extremeDeg: this.maxElbowAngle });
 
             if (!this.hadAsymmetry && !this.hadArchingBack) {
               observations.push({
                 id: `good-press-${timestampMs}`,
                 category: 'positive',
                 severity: 'positive',
-                message: 'Overhead lockout reached.',
+                message: attempt?.rom?.message ?? 'Overhead lockout target reached.',
                 timestamp: timestampMs,
               });
             }
           } else if (this.maxElbowAngle >= MEANINGFUL_MAX_ELBOW_ANGLE) {
             // Back at the rack without ever reaching lockout: NOT counted.
             attempt =
-              this.maxElbowAngle >= BORDERLINE_ELBOW_ANGLE ? uncertainRangeAttempt(this.exerciseId) : incompleteRangeAttempt(this.exerciseId);
+              this.maxElbowAngle >= BORDERLINE_ELBOW_ANGLE ? uncertainRangeAttempt(this.exerciseId, { extremeDeg: this.maxElbowAngle }) : incompleteRangeAttempt(this.exerciseId, { extremeDeg: this.maxElbowAngle });
           }
           // else: never opened the elbows beyond the meaningful line. Not an attempt, no outcome.
         }

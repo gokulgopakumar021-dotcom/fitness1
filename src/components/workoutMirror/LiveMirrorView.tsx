@@ -30,7 +30,8 @@ import { FeedbackEngine, ActiveFeedbackItem } from '../../services/workoutMirror
 import { globalVoiceCoach } from '../../services/workoutMirror/voiceCoach';
 import { LandmarkSmoothingFilter } from '../../services/workoutMirror/jointGeometry';
 import { TrackingGate, TrackingStatus } from '../../services/workoutMirror/trackingGate';
-import type { AttemptAssessment } from '../../services/workoutMirror/exerciseEngines/types';
+import { romClassLabel } from '../../services/workoutMirror/exerciseEngines/romAssessment';
+import type { AttemptAssessment, RomClassification } from '../../services/workoutMirror/exerciseEngines/types';
 import { describeTracking } from '../../services/workoutMirror/trackingMessages';
 import { applyRepAdjustment, computeFinalReps, MirrorSetRejectedError } from '../../services/workoutMirror/repCount';
 import { Button } from '../ui/Button';
@@ -80,6 +81,10 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   // Attempts that did NOT become a repetition (partial range, unconfirmed range, dropped by a tracking interruption). Live session only:
   // never added to detectedReps, finalReps or a saved set, and never saved. A short notice explains the latest one.
   const [notCountedAttempts, setNotCountedAttempts] = useState(0);
+  // Stage 3: why those attempts were not counted, split by what the range measurement could say. Same live-only rules as the tally above.
+  // `limited` = measured and short; `uncertain` = borderline, the camera could not confirm; `unavailable` = tracking was interrupted,
+  // so the range could not be assessed (this is NOT poor range).
+  const [romTally, setRomTally] = useState({ limited: 0, uncertain: 0, unavailable: 0 });
   const [attemptNotice, setAttemptNotice] = useState<string | null>(null);
 
   const [sessionStartTime] = useState(() => Date.now());
@@ -142,13 +147,18 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   // Explicit lifecycle interruption. Pause, Resume and a camera switch abandon the repetition (or plank hold stretch) in progress
   // and require reacquisition, however short the break: the gate's timestamp-gap rule only notices breaks above maxFrameGapMs.
   // Counts, hold time already earned and manual corrections are not touched (TrackingGate.interrupt).
+  const tallyRom = useCallback((c: RomClassification) => {
+    if (c === 'limited' || c === 'uncertain' || c === 'unavailable') setRomTally((t) => ({ ...t, [c]: t[c] + 1 }));
+  }, []);
+
   const interruptTracking = useCallback(() => {
     // interrupt() reports true only when it dropped a repetition attempt that was under way, so repeated calls tally it once.
     // The tracking banner already explains an interruption, so this adds to the tally without a second notice.
     if (gateRef.current?.interrupt()) {
       setNotCountedAttempts((n) => n + 1);
+      tallyRom('unavailable');
     }
-  }, []);
+  }, [tallyRom]);
 
   const clearAttemptNotice = useCallback(() => {
     if (attemptNoticeTimerRef.current) clearTimeout(attemptNoticeTimerRef.current);
@@ -168,6 +178,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   const handleNotCountedAttempt = useCallback(
     (attempt: AttemptAssessment, timestamp: number) => {
       setNotCountedAttempts((n) => n + 1);
+      tallyRom(attempt.rom?.classification ?? 'unavailable');
       // A dropped attempt is explained by the tracking banner, which is already on screen.
       if (attempt.outcome === 'abandoned_tracking' || !attempt.message) return;
       const last = lastNoticeRef.current;
@@ -181,7 +192,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
         setAttemptNotice(null);
       }, 3200);
     },
-    []
+    [tallyRom]
   );
 
   // Backstop for the same events when they do not come from this view's buttons (the camera restarting its stream, a camera
@@ -585,6 +596,18 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
             {!isHold && notCountedAttempts > 0 && (
               <div data-testid="mirror-not-counted" className="mt-1.5 text-label font-mono uppercase tracking-wider text-zinc-400">
                 Not counted: {notCountedAttempts}
+              </div>
+            )}
+            {/* Stage 3: why, by what the range measurement could say. Distinguishes a measured short range from an unconfirmed one and from a tracking gap. */}
+            {!isHold && notCountedAttempts > 0 && (romTally.limited > 0 || romTally.uncertain > 0 || romTally.unavailable > 0) && (
+              <div data-testid="mirror-rom-breakdown" className="mt-0.5 text-label font-mono tracking-wide text-zinc-500">
+                {[
+                  romTally.limited > 0 ? `${romClassLabel('limited')} ${romTally.limited}` : null,
+                  romTally.uncertain > 0 ? `${romClassLabel('uncertain')} ${romTally.uncertain}` : null,
+                  romTally.unavailable > 0 ? `${romClassLabel('unavailable')} (tracking) ${romTally.unavailable}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </div>
             )}
 

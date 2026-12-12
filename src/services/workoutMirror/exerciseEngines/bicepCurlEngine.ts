@@ -185,7 +185,7 @@ export class BicepCurlEngine implements IExerciseEngine {
           this.phase = 'lockout';
           repCompletedThisFrame = true;
           this.repCount += 1;
-          attempt = completedAttempt();
+          attempt = completedAttempt(this.exerciseId, { extremeDeg: this.minElbowAngle });
         } else if (elbowAngle > this.minElbowAngle + 12) {
           this.phase = 'eccentric';
         }
@@ -210,21 +210,21 @@ export class BicepCurlEngine implements IExerciseEngine {
             // Rep completed: start -> peak flexion -> start.
             repCompletedThisFrame = true;
             this.repCount += 1;
-            attempt = completedAttempt();
+            attempt = completedAttempt(this.exerciseId, { extremeDeg: this.minElbowAngle });
 
             if (!this.hadElbowDrift) {
               observations.push({
                 id: `good-curl-${timestampMs}`,
                 category: 'positive',
                 severity: 'positive',
-                message: 'Full curl reached.',
+                message: attempt?.rom?.message ?? 'Curl range target reached.',
                 timestamp: timestampMs,
               });
             }
           } else {
             // Arm straight again without ever reaching peak flexion: NOT counted.
             attempt =
-              this.minElbowAngle <= BORDERLINE_ELBOW_ANGLE ? uncertainRangeAttempt(this.exerciseId) : incompleteRangeAttempt(this.exerciseId);
+              this.minElbowAngle <= BORDERLINE_ELBOW_ANGLE ? uncertainRangeAttempt(this.exerciseId, { extremeDeg: this.minElbowAngle }) : incompleteRangeAttempt(this.exerciseId, { extremeDeg: this.minElbowAngle });
           }
         }
         break;

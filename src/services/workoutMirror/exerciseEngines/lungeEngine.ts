@@ -214,21 +214,21 @@ export class LungeEngine implements IExerciseEngine {
             // Rep completed: start -> bottom -> start.
             repCompletedThisFrame = true;
             this.repCount += 1;
-            attempt = completedAttempt();
+            attempt = completedAttempt(this.exerciseId, { extremeDeg: this.minLeadKneeAngle });
 
             if (!this.hadExcessiveLean) {
               observations.push({
                 id: `good-lunge-${timestampMs}`,
                 category: 'positive',
                 severity: 'positive',
-                message: 'Lunge depth reached.',
+                message: attempt?.rom?.message ?? 'Lunge depth target reached.',
                 timestamp: timestampMs,
               });
             }
           } else {
             // Upright again without ever reaching the bottom phase: NOT counted.
             attempt =
-              this.minLeadKneeAngle <= BORDERLINE_KNEE_ANGLE ? uncertainRangeAttempt(this.exerciseId) : incompleteRangeAttempt(this.exerciseId);
+              this.minLeadKneeAngle <= BORDERLINE_KNEE_ANGLE ? uncertainRangeAttempt(this.exerciseId, { extremeDeg: this.minLeadKneeAngle }) : incompleteRangeAttempt(this.exerciseId, { extremeDeg: this.minLeadKneeAngle });
           }
         }
         break;

@@ -198,7 +198,7 @@ export class PushupEngine implements IExerciseEngine {
           this.phase = 'lockout';
           repCompletedThisFrame = true;
           this.repCount += 1;
-          attempt = completedAttempt();
+          attempt = completedAttempt(this.exerciseId, { extremeDeg: this.minElbowAngle });
         } else if (elbowAngle > this.minElbowAngle + 12) {
           this.phase = 'concentric';
         }
@@ -223,21 +223,21 @@ export class PushupEngine implements IExerciseEngine {
             // Rep completed: start -> bottom -> start.
             repCompletedThisFrame = true;
             this.repCount += 1;
-            attempt = completedAttempt();
+            attempt = completedAttempt(this.exerciseId, { extremeDeg: this.minElbowAngle });
 
             if (!this.hadHipSag && !this.hadHipPike) {
               observations.push({
                 id: `good-pushup-${timestampMs}`,
                 category: 'positive',
                 severity: 'positive',
-                message: 'Push-up depth reached.',
+                message: attempt?.rom?.message ?? 'Push-up elbow range target reached.',
                 timestamp: timestampMs,
               });
             }
           } else {
             // Back to lockout without ever reaching the bottom phase: NOT counted.
             attempt =
-              this.minElbowAngle <= BORDERLINE_ELBOW_ANGLE ? uncertainRangeAttempt(this.exerciseId) : incompleteRangeAttempt(this.exerciseId);
+              this.minElbowAngle <= BORDERLINE_ELBOW_ANGLE ? uncertainRangeAttempt(this.exerciseId, { extremeDeg: this.minElbowAngle }) : incompleteRangeAttempt(this.exerciseId, { extremeDeg: this.minElbowAngle });
           }
         }
         break;

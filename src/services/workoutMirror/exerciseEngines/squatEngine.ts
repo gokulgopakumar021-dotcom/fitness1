@@ -218,7 +218,7 @@ export class SquatEngine implements IExerciseEngine {
           this.phase = 'lockout';
           repCompletedThisFrame = true;
           this.repCount += 1;
-          attempt = completedAttempt();
+          attempt = completedAttempt(this.exerciseId, { extremeDeg: this.minKneeAngle });
         } else if (kneeAngle > this.minKneeAngle + 10) {
           this.phase = 'concentric';
         }
@@ -245,21 +245,21 @@ export class SquatEngine implements IExerciseEngine {
             // Rep completed: start -> bottom -> start.
             repCompletedThisFrame = true;
             this.repCount += 1;
-            attempt = completedAttempt();
+            attempt = completedAttempt(this.exerciseId, { extremeDeg: this.minKneeAngle });
 
             if (!this.hadKneeValgus && !this.hadExcessiveLean) {
               observations.push({
                 id: `good-squat-${timestampMs}`,
                 category: 'positive',
                 severity: 'positive',
-                message: 'Squat depth reached.',
+                message: attempt?.rom?.message ?? 'Squat depth target reached.',
                 timestamp: timestampMs,
               });
             }
           } else {
             // Back to standing without ever reaching the bottom phase: NOT counted.
             attempt =
-              this.minKneeAngle <= BORDERLINE_KNEE_ANGLE ? uncertainRangeAttempt(this.exerciseId) : incompleteRangeAttempt(this.exerciseId);
+              this.minKneeAngle <= BORDERLINE_KNEE_ANGLE ? uncertainRangeAttempt(this.exerciseId, { extremeDeg: this.minKneeAngle }) : incompleteRangeAttempt(this.exerciseId, { extremeDeg: this.minKneeAngle });
           }
         }
         break;

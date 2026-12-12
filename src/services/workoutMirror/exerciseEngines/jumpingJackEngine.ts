@@ -106,15 +106,22 @@ export class JumpingJackEngine implements IExerciseEngine {
     const feetSpreadRatio = ankleDist / shoulderDist;
     const closed = feetSpreadRatio <= 1.3 && avgWristY > avgShoulderY;
 
+    /** What this attempt reached, for the ROM measurement (Stage 3). Read from the extrema the engine already keeps. */
+    const jackMeasurement = () => ({
+      maxFeetRatio: this.maxFootSpread,
+      armsOverheadSeen: this.everArmsOverhead,
+      openPositionSeen: this.reachedPeak,
+    });
+
     /** Ends an attempt that did not reach the open phase. Returns undefined when it was too small to be a deliberate attempt. */
     const classifyMiss = (): EngineFrameResult['attempt'] => {
       const feetWideEnough = this.maxFootSpread >= PEAK_FEET_RATIO;
       if (this.maxFootSpread < BORDERLINE_FEET_RATIO && !this.everArmsOverhead) return undefined;
-      if (this.everArmsOverhead && this.maxFootSpread >= BORDERLINE_FEET_RATIO && !feetWideEnough) return uncertainRangeAttempt(this.exerciseId);
+      if (this.everArmsOverhead && this.maxFootSpread >= BORDERLINE_FEET_RATIO && !feetWideEnough) return uncertainRangeAttempt(this.exerciseId, jackMeasurement());
       let detail: ShortfallDetail = 'arms_and_feet';
       if (feetWideEnough && !this.everArmsOverhead) detail = 'arms';
       else if (this.everArmsOverhead && this.maxFootSpread < BORDERLINE_FEET_RATIO) detail = 'feet';
-      return incompleteRangeAttempt(this.exerciseId, detail);
+      return incompleteRangeAttempt(this.exerciseId, jackMeasurement(), detail);
     };
 
     // Jumping Jack States:
@@ -179,7 +186,7 @@ export class JumpingJackEngine implements IExerciseEngine {
           this.phase = 'lockout';
           repCompletedThisFrame = true;
           this.repCount += 1;
-          attempt = completedAttempt();
+          attempt = completedAttempt(this.exerciseId, jackMeasurement());
         } else if (feetSpreadRatio < this.maxFootSpread - 0.15 || !armsOverhead) {
           this.phase = 'concentric'; // Closing inward
         }
@@ -203,14 +210,14 @@ export class JumpingJackEngine implements IExerciseEngine {
             // Rep completed: closed -> open -> closed.
             repCompletedThisFrame = true;
             this.repCount += 1;
-            attempt = completedAttempt();
+            attempt = completedAttempt(this.exerciseId, jackMeasurement());
 
             if (!this.hadNarrowFeet) {
               observations.push({
                 id: `good-jack-${timestampMs}`,
                 category: 'positive',
                 severity: 'positive',
-                message: 'Full open position reached.',
+                message: attempt?.rom?.message ?? 'Open position target reached.',
                 timestamp: timestampMs,
               });
             }

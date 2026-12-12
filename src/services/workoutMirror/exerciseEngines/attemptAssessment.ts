@@ -9,37 +9,51 @@
  *   knows every frame of the attempt passed the visibility check. No message: nothing is said about how good the repetition was.
  * - `incomplete_range` / `uncertain_range`: a message that says the repetition was NOT counted, and (for incomplete) the one thing
  *   that was short. Never a form grade, never a safety statement, never a number the camera cannot support.
+ *
+ * Stage 3: every assessment also carries `rom` (romAssessment.ts), classified from the MEASURED EXTREMUM the engine passes in, not from
+ * the outcome. `rangeOfMotion` is derived from it, so the two cannot disagree. The outcome (and so the count) is still decided only by
+ * the engine; nothing here changes it.
  */
 
 import { WorkoutMirrorExerciseId } from '../../../types/workoutMirror';
 import { AttemptAssessment } from './types';
+import { RomMeasurement, classifyRom, romToRangeStatus, unavailableRom } from './romAssessment';
 
 export type ShortfallDetail = 'range' | 'arms' | 'feet' | 'arms_and_feet';
 
 /** A repetition that passed through the engine's peak phase and returned to start. */
-export function completedAttempt(): AttemptAssessment {
-  return { outcome: 'completed', rangeOfMotion: 'met', movementSequence: 'met', tracking: 'unavailable' };
+export function completedAttempt(exerciseId: WorkoutMirrorExerciseId, measurement: RomMeasurement): AttemptAssessment {
+  const rom = classifyRom(exerciseId, measurement);
+  return { outcome: 'completed', rangeOfMotion: romToRangeStatus(rom.classification), movementSequence: 'met', tracking: 'unavailable', rom };
 }
 
 /** A clear attempt that did not reach the peak phase. Not counted. */
-export function incompleteRangeAttempt(exerciseId: WorkoutMirrorExerciseId, detail: ShortfallDetail = 'range'): AttemptAssessment {
+export function incompleteRangeAttempt(
+  exerciseId: WorkoutMirrorExerciseId,
+  measurement: RomMeasurement,
+  detail: ShortfallDetail = 'range'
+): AttemptAssessment {
+  const rom = classifyRom(exerciseId, measurement);
   return {
     outcome: 'incomplete_range',
-    rangeOfMotion: 'not_met',
+    rangeOfMotion: romToRangeStatus(rom.classification),
     movementSequence: 'not_met',
     tracking: 'unavailable',
     message: incompleteMessage(exerciseId, detail),
+    rom,
   };
 }
 
 /** The peak was missed by less than the engine's own borderline margin: the camera cannot tell. Not counted. */
-export function uncertainRangeAttempt(exerciseId: WorkoutMirrorExerciseId): AttemptAssessment {
+export function uncertainRangeAttempt(exerciseId: WorkoutMirrorExerciseId, measurement: RomMeasurement): AttemptAssessment {
+  const rom = classifyRom(exerciseId, measurement);
   return {
     outcome: 'uncertain_range',
-    rangeOfMotion: 'unavailable',
+    rangeOfMotion: romToRangeStatus(rom.classification),
     movementSequence: 'unavailable',
     tracking: 'unavailable',
     message: uncertainMessage(exerciseId),
+    rom,
   };
 }
 
@@ -51,6 +65,7 @@ export function abandonedAttempt(): AttemptAssessment {
     movementSequence: 'unavailable',
     tracking: 'not_met',
     message: 'Rep not counted — tracking was interrupted.',
+    rom: unavailableRom('tracking_interrupted'),
   };
 }
 

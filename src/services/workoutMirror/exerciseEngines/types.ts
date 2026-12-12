@@ -39,6 +39,41 @@ export interface AttemptAssessment {
   tracking: QualityStatus;
   /** Wording for an attempt that was NOT counted. Absent for `completed`. States the rep was not counted; never claims otherwise. */
   message?: string;
+  /**
+   * Stage 3: the exercise-specific range-of-motion measurement for this attempt, in four classes (sufficient / limited / uncertain /
+   * unavailable) with the measured extremum and the criterion it was compared with. Computed from the measured extremum by
+   * `romAssessment.ts`, never from the repetition counter, and it never changes a count. `rangeOfMotion` above is kept exactly as
+   * Stage 2 defined it and is always consistent with this (sufficient -> met, limited -> not_met, otherwise unavailable).
+   */
+  rom?: RomAssessment;
+}
+
+/** `unavailable` is not poor range: it means the measurement cannot support a statement (see RomUnavailableReason). */
+export type RomClassification = 'sufficient' | 'limited' | 'uncertain' | 'unavailable';
+
+/**
+ * - `tracking_interrupted`: the attempt was dropped by the tracking gate; no complete measurement exists.
+ * - `no_measurement`: the extremum was missing or not a finite number.
+ * - `not_applicable`: a duration-based exercise (Plank); repetition range of motion does not exist for it.
+ */
+export type RomUnavailableReason = 'tracking_interrupted' | 'no_measurement' | 'not_applicable';
+
+/** What was measured. Names the landmarks' angle (or ratio), never an anatomical position the landmarks do not represent. */
+export type RomMeasureId = 'knee_angle' | 'elbow_angle' | 'foot_spread_and_arm_height';
+
+export interface RomAssessment {
+  classification: RomClassification;
+  measure?: RomMeasureId;
+  /** The measured extremum: degrees (knee/elbow angle) or shoulder widths (jumping-jack feet). A measurement, not a score. */
+  measuredValue?: number;
+  /** The existing engine threshold the measurement was compared with (same units as measuredValue). */
+  criterionValue?: number;
+  /** Only for `unavailable`. */
+  reason?: RomUnavailableReason;
+  /** Jumping jack, `limited` only: which part of the movement fell short. */
+  shortfall?: 'arms' | 'feet' | 'arms_and_feet';
+  /** Short wording generated from this result and nothing else. */
+  message: string;
 }
 
 export interface EngineFrameResult {
