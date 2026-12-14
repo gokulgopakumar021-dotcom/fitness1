@@ -6,7 +6,15 @@
  * measurement or grade is created here.
  */
 import { MirrorSetData, WorkoutMirrorExerciseId } from '../../types/workoutMirror';
-import type { AttemptAssessment, AttemptOutcomeKind, RomAssessment, RomClassification } from './exerciseEngines/types';
+import type {
+  AttemptAssessment,
+  AttemptOutcomeKind,
+  QualityStatus,
+  RomAssessment,
+  RomClassification,
+  RomMeasureId,
+  RomUnavailableReason,
+} from './exerciseEngines/types';
 import { ANGLE_ROM_RULES, JACK_ROM_RULE } from './exerciseEngines/romAssessment';
 
 export interface StoredAttempts {
@@ -15,9 +23,6 @@ export interface StoredAttempts {
   /** True when some stored assessment data was malformed and is not shown. */
   unreadable: boolean;
 }
-
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => list.includes(v as T);
 
 export const OUTCOME_ORDER: readonly AttemptOutcomeKind[] = ['completed', 'uncertain_range', 'incomplete_range', 'abandoned_tracking'];
 
@@ -49,9 +54,51 @@ export const ROM_LABELS: Record<RomClassification, string> = {
   unavailable: 'Unavailable',
 };
 
+/*
+ * Stored assessments are untrusted: localStorage can be hand-edited, damaged or written by another build. The checks below follow
+ * the AttemptAssessment and RomAssessment types field by field, so nothing reaches the report without the type it claims to have.
+ */
+const QUALITY_STATUSES: readonly QualityStatus[] = ['met', 'not_met', 'unavailable'];
+const ROM_MEASURES: readonly RomMeasureId[] = ['knee_angle', 'elbow_angle', 'foot_spread_and_arm_height'];
+const ROM_REASONS: readonly RomUnavailableReason[] = ['tracking_interrupted', 'no_measurement', 'not_applicable'];
+const ROM_SHORTFALLS: readonly NonNullable<RomAssessment['shortfall']>[] = ['arms', 'feet', 'arms_and_feet', 'combined_position'];
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => list.includes(v as T);
+/** An absent optional field is fine; a present one must pass. `null` is not absent. */
+const optional = (v: unknown, valid: (value: unknown) => boolean) => v === undefined || valid(v);
+const isText = (v: unknown) => typeof v === 'string';
+const isFiniteNumber = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+
+/** Everything about an attempt except its range part. */
+function hasValidAttemptFields(v: unknown): v is Record<string, unknown> {
+  return (
+    isObject(v) &&
+    oneOf(OUTCOME_ORDER, v.outcome) &&
+    oneOf(QUALITY_STATUSES, v.rangeOfMotion) &&
+    oneOf(QUALITY_STATUSES, v.movementSequence) &&
+    oneOf(QUALITY_STATUSES, v.tracking) &&
+    optional(v.message, isText)
+  );
+}
+
+function isValidRom(v: unknown): v is RomAssessment {
+  return (
+    isObject(v) &&
+    oneOf(ROM_ORDER, v.classification) &&
+    isText(v.message) &&
+    optional(v.measure, (x) => oneOf(ROM_MEASURES, x)) &&
+    optional(v.measuredValue, isFiniteNumber) &&
+    optional(v.criterionValue, isFiniteNumber) &&
+    optional(v.reason, (x) => oneOf(ROM_REASONS, x)) &&
+    optional(v.shortfall, (x) => oneOf(ROM_SHORTFALLS, x))
+  );
+}
+
 /**
- * Reads a set's stored assessments for display. It never writes, repairs or invents: an entry without a known outcome is
- * skipped, and an unreadable range part is left out (so it shows as unavailable). The stored record is not touched.
+ * Reads a set's stored assessments for display. It never writes, repairs or invents. An entry whose own fields are malformed is
+ * skipped. An entry with only a malformed range part keeps its outcome and loses that part, so its range shows as unavailable.
+ * Either case marks the set as unreadable. The stored record is not touched.
  */
 export function readAttempts(set: Pick<MirrorSetData, 'attemptAssessments'>): StoredAttempts {
   const stored: unknown = set.attemptAssessments;
@@ -60,13 +107,12 @@ export function readAttempts(set: Pick<MirrorSetData, 'attemptAssessments'>): St
   let unreadable = false;
   const attempts: AttemptAssessment[] = [];
   for (const entry of stored as unknown[]) {
-    if (!isObject(entry) || !oneOf(OUTCOME_ORDER, entry.outcome)) {
+    if (!hasValidAttemptFields(entry)) {
       unreadable = true;
       continue;
     }
     const attempt = entry as unknown as AttemptAssessment;
-    const rom: unknown = entry.rom;
-    if (rom === undefined || (isObject(rom) && oneOf(ROM_ORDER, rom.classification) && typeof rom.message === 'string')) {
+    if (optional(entry.rom, isValidRom)) {
       attempts.push(attempt);
     } else {
       unreadable = true;

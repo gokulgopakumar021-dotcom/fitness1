@@ -70,7 +70,9 @@ const RepSetBody: React.FC<{ exerciseId: WorkoutMirrorExerciseId; set: MirrorSet
         <p data-testid="set-rom-summary" className="text-zinc-300">
           <span className="text-zinc-400">Range of motion: </span>
           {attempts.length === 0
-            ? legacy
+            ? !recorded && stored.unreadable
+              ? 'Unavailable. The stored assessment data could not be read.'
+              : legacy
               ? 'Not assessed. This legacy record has no range data.'
               : recorded
               ? 'Not assessed. No movement attempt was assessed in this set.'
@@ -82,7 +84,9 @@ const RepSetBody: React.FC<{ exerciseId: WorkoutMirrorExerciseId; set: MirrorSet
         <p data-testid="set-attempt-summary" className="text-zinc-300">
           <span className="text-zinc-400">Movement attempts: </span>
           {outcomes.length === 0
-            ? legacy
+            ? !recorded && stored.unreadable
+              ? 'The stored attempt history could not be read.'
+              : legacy
               ? 'Legacy record, no attempt history.'
               : recorded
               ? 'None recorded.'
