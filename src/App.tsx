@@ -118,15 +118,32 @@ export function AppShell() {
   const sync = useSync();
   const syncDataVersion = sync.state?.dataVersion ?? 0;
   const [viewKey, setViewKey] = useState(0);
+  // Latest download whose view refresh is waiting for an unsaved Mirror report to be saved or discarded.
+  const deferredViewVersionRef = useRef<number | null>(null);
+  // Never remount the workout screen underneath someone who is mid-workout on this device.
+  const refreshViews = (version: number) => {
+    const midWorkout = currentTabRef.current === 'workouts' && db.getActiveSession() !== null;
+    if (!midWorkout) setViewKey(version);
+  };
   useEffect(() => {
     if (syncDataVersion === 0) return;
     setProfile(db.getProfile());
     setActiveSession(db.getActiveSession());
-    // Never remount the workout screen underneath someone who is mid-workout on this device.
-    const midWorkout = currentTabRef.current === 'workouts' && db.getActiveSession() !== null;
-    // Nor underneath an unsaved Mirror report, which only exists in memory.
-    if (!midWorkout && !mirrorUnsavedRef.current) setViewKey(syncDataVersion);
+    // Nor underneath an unsaved Mirror report, which only exists in memory. A newer version replaces an older waiting one.
+    if (mirrorUnsavedRef.current) {
+      deferredViewVersionRef.current = syncDataVersion;
+      return;
+    }
+    deferredViewVersionRef.current = null;
+    refreshViews(syncDataVersion);
   }, [syncDataVersion]);
+  // The report has been saved or discarded: apply the waiting refresh, once.
+  useEffect(() => {
+    const version = deferredViewVersionRef.current;
+    if (mirrorUnsaved || version === null) return;
+    deferredViewVersionRef.current = null;
+    refreshViews(version);
+  }, [mirrorUnsaved]);
 
   // First-run setup: offered only to an account with no sign of prior use that has not answered or skipped it.
   // With cloud sync on, wait for the first sync cycle so an existing account on a new device is recognised from its synced data.
