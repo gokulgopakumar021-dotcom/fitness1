@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { ArrowLeft, History } from 'lucide-react';
 import {
   formatActiveTime,
-  formatSavedDate,
+  formatSessionDate,
   MirrorHistoryItem,
   readMirrorHistory,
 } from '../../services/workoutMirror/mirrorHistory';
@@ -51,7 +51,7 @@ const HistoryItem: React.FC<{ item: MirrorHistoryItem }> = ({ item }) => {
         {item.isHold && <Badge tone="info">Hold</Badge>}
       </div>
       <p data-testid="mirror-history-date" className="text-xs text-zinc-400">
-        {`Saved ${formatSavedDate(item.savedAt)}`}
+        {`Session date: ${formatSessionDate(item.sessionDate)}`}
       </p>
       <dl className="grid grid-cols-3 gap-3">
         <Figure label="Active time" value={formatActiveTime(item.activeSec)} testId="mirror-history-active" />

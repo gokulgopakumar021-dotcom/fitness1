@@ -17,8 +17,11 @@ export interface MirrorHistoryItem {
   exerciseId: string;
   /** The name stored with the session. Never re-derived from the current catalog. */
   exerciseName: string;
-  /** ISO. The saved moment (`endedAt`) when it is valid, otherwise the derived `startedAt`. */
-  savedAt: string;
+  /**
+   * ISO. The session's own date: `endedAt` when it is valid, otherwise the derived `startedAt`. It describes the
+   * session, not the moment the record was written to storage (no storage-save time is recorded).
+   */
+  sessionDate: string;
   /** Active workout time in seconds (not wall-clock length). */
   activeSec: number;
   setCount: number;
@@ -45,6 +48,26 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 const isParseableDate = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value));
 
+/** A raw stored count that can be trusted as it is: a finite number that is not negative. */
+const trustedCount = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
+
+const finiteOrNull = (value: number): number | null => (Number.isFinite(value) ? value : null);
+
+/**
+ * The trustworthy value of one set, or null. It walks the same fields in the same order as `resolveSetFinalReps`
+ * (finalReps, then the legacy userAdjustedReps total, then detectedReps) or `resolveSetHoldSeconds` (holdSeconds, then
+ * the legacy detectedReps), stops at the field those helpers would use, and trusts it only if the RAW value is valid.
+ * Zero is a valid value and stays distinct from null (unavailable).
+ */
+function trustedSetValue(set: Record<string, unknown>, hold: boolean): number | null {
+  const chain = hold ? [set.holdSeconds, set.detectedReps] : [set.finalReps, set.userAdjustedReps, set.detectedReps];
+  for (const raw of chain) {
+    if (toCount(raw) !== null) return trustedCount(raw);
+  }
+  return null;
+}
+
 /** Reads one stored entry. Returns null when it is not safe to display. Never throws, never mutates the entry. */
 function toHistoryItem(entry: unknown): MirrorHistoryItem | null {
   if (!isRecord(entry)) return null;
@@ -57,25 +80,18 @@ function toHistoryItem(entry: unknown): MirrorHistoryItem | null {
   const exerciseKnown = Object.prototype.hasOwnProperty.call(EXERCISE_CATALOG, exerciseId);
   const hold = exerciseKnown && isHoldExercise(exerciseId);
   const id_ = exerciseId as WorkoutMirrorExerciseId;
-  const savedAt = isParseableDate(endedAt) ? endedAt : startedAt;
+  const sessionDate = isParseableDate(endedAt) ? endedAt : startedAt;
 
-  // A figure is only reported when EVERY set carries a usable value for it. One unreadable set makes the total
-  // unavailable rather than silently counting it as zero.
+  // A figure is only reported when EVERY set yields a trustworthy value. `toCount` floors and clamps (a stored -4
+  // becomes 0, a stored 3.7 becomes 3), so on its own it can turn bad data into a plausible number. The check below
+  // follows the exact field the resolve helpers would use for the set, and requires THAT raw value to be a finite,
+  // non-negative number. Any other set makes the whole total unavailable instead of being counted as zero.
   let countable = exerciseKnown;
   let legacySetCount = 0;
   for (const raw of sets) {
     const set = raw as Record<string, unknown>;
-    if (hold) {
-      if (toCount(set.holdSeconds) === null) {
-        legacySetCount += 1; // older Plank records kept the seconds in detectedReps
-        if (toCount(set.detectedReps) === null) countable = false;
-      }
-    } else {
-      if (isLegacySet(set)) {
-        legacySetCount += 1;
-        if (toCount(set.userAdjustedReps) === null && toCount(set.detectedReps) === null) countable = false;
-      }
-    }
+    if (hold ? toCount(set.holdSeconds) === null : isLegacySet(set)) legacySetCount += 1;
+    if (trustedSetValue(set, hold) === null) countable = false;
   }
 
   const setList = sets as Record<string, unknown>[];
@@ -83,13 +99,13 @@ function toHistoryItem(entry: unknown): MirrorHistoryItem | null {
     id,
     exerciseId,
     exerciseName,
-    savedAt,
+    sessionDate,
     activeSec: totalDurationSec,
     setCount: sets.length,
     isHold: hold,
     exerciseKnown,
-    totalReps: countable && !hold ? setList.reduce((sum, set) => sum + resolveSetFinalReps(set, id_), 0) : null,
-    totalHoldSeconds: countable && hold ? setList.reduce((sum, set) => sum + resolveSetHoldSeconds(set, id_), 0) : null,
+    totalReps: countable && !hold ? finiteOrNull(setList.reduce((sum, set) => sum + resolveSetFinalReps(set, id_), 0)) : null,
+    totalHoldSeconds: countable && hold ? finiteOrNull(setList.reduce((sum, set) => sum + resolveSetHoldSeconds(set, id_), 0)) : null,
     legacySetCount,
   };
 }
@@ -114,7 +130,7 @@ export function readMirrorHistory(): MirrorHistoryResult {
 
 const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-export function formatSavedDate(iso: string): string {
+export function formatSessionDate(iso: string): string {
   const ms = Date.parse(iso);
   return Number.isFinite(ms) ? DATE_FORMAT.format(new Date(ms)) : 'Date unavailable';
 }

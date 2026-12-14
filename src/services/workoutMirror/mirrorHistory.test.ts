@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readMirrorHistory, formatActiveTime } from './mirrorHistory';
 import { getMirrorSessions, saveMirrorSessionChecked } from './mirrorStorage';
+import { sumFinalReps, sumHoldSeconds } from './repCount';
 import { getFormInsights } from './mirrorStorage';
 import { setStorageScope } from '../../storage/storageScope';
 import type { MirrorSetData, WorkoutMirrorSession } from '../../types/workoutMirror';
@@ -35,7 +36,7 @@ describe('readMirrorHistory', () => {
     expect(skippedCount).toBe(0);
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
-      id: 'a', exerciseName: 'Bodyweight Squat', savedAt: '2026-03-05T10:05:00.000Z', activeSec: 300, setCount: 1,
+      id: 'a', exerciseName: 'Bodyweight Squat', sessionDate: '2026-03-05T10:05:00.000Z', activeSec: 300, setCount: 1,
       isHold: false, totalReps: 10, totalHoldSeconds: null, legacySetCount: 0,
     });
   });
@@ -114,7 +115,7 @@ describe('readMirrorHistory', () => {
     expect(skippedCount).toBe(4);
     // An unusable endedAt falls back to the (valid) derived startedAt instead of showing a broken date.
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ id: 'badEnd', savedAt: '2026-03-05T10:00:00.000Z' });
+    expect(items[0]).toMatchObject({ id: 'badEnd', sessionDate: '2026-03-05T10:00:00.000Z' });
   });
 
   it('11. an unknown exercise id does not crash and shows no invented total', () => {
@@ -166,6 +167,116 @@ describe('readMirrorHistory', () => {
   it('formats active time', () => {
     expect(formatActiveTime(125.9)).toBe('2m 5s');
     expect(formatActiveTime(0)).toBe('0m 0s');
+  });
+});
+
+describe('history totals need a trustworthy value in every set (Stage 5A Correction 1)', () => {
+  beforeEach(() => { localStorage.clear(); setStorageScope(null); });
+  afterEach(() => { setStorageScope(null); vi.restoreAllMocks(); });
+  const only = () => readMirrorHistory().items[0];
+  const plank = (sets: MirrorSetData[]) => session('p', { exerciseId: 'plank', exerciseName: 'Forearm Plank', sets });
+  const hold = (holdSeconds: unknown, over: Partial<MirrorSetData> = {}) =>
+    ({ ...set({ detectedReps: 0, userAdjustedReps: 0, finalReps: 0 }), holdSeconds, ...over }) as MirrorSetData;
+
+  it('4. one invalid non-legacy repetition set makes the total unavailable (a negative count is not clamped to 0)', () => {
+    seed([session('a', { sets: [set(), set({ finalReps: -2 })] })]);
+    expect(only().totalReps).toBeNull();
+    expect(only().setCount).toBe(2);
+  });
+
+  it('4b. a non-legacy set is judged on its own finalReps, so unusable side fields do not matter', () => {
+    seed([session('a', { sets: [set({ finalReps: 6, detectedReps: 'x' as never, userAdjustedReps: null as never })] })]);
+    expect(only().totalReps).toBe(6);
+  });
+
+  it('5. one invalid legacy repetition set makes the total unavailable', () => {
+    const legacy = (over: Record<string, unknown>) => ({ ...set(), finalReps: undefined, ...over }) as unknown as MirrorSetData;
+    seed([session('neg', { sets: [set(), legacy({ userAdjustedReps: -3, detectedReps: 5 })] })]);
+    expect(only().totalReps).toBeNull(); // the old total is -3, not a trustworthy 0
+    expect(only().legacySetCount).toBe(1);
+    seed([session('none', { sets: [legacy({ userAdjustedReps: null, detectedReps: 'x' })] })]);
+    expect(only().totalReps).toBeNull();
+    seed([session('negDetected', { sets: [legacy({ userAdjustedReps: null, detectedReps: -1 })] })]);
+    expect(only().totalReps).toBeNull();
+  });
+
+  it('6. one invalid Plank hold set makes the total unavailable', () => {
+    seed([session('p', { exerciseId: 'plank', exerciseName: 'Forearm Plank', sets: [hold(45), hold(-10)] })]);
+    expect(only()).toMatchObject({ isHold: true, totalHoldSeconds: null, totalReps: null });
+    seed([plank([hold(45), hold('x', { detectedReps: 'y' as never })])]);
+    expect(only().totalHoldSeconds).toBeNull();
+    seed([plank([hold(45), hold(null, { detectedReps: -4 })])]); // legacy Plank whose old seconds are negative
+    expect(only().totalHoldSeconds).toBeNull();
+  });
+
+  it('7. valid mixed legacy and current sets keep the existing resolution rules', () => {
+    const legacyTotal = { ...set(), finalReps: undefined, userAdjustedReps: 12, detectedReps: 20 } as unknown as MirrorSetData;
+    const legacyDetectedOnly = { ...set(), finalReps: undefined, userAdjustedReps: null, detectedReps: 7 } as unknown as MirrorSetData;
+    const sets = [legacyTotal, legacyDetectedOnly, set({ finalReps: 10 })];
+    seed([session('m', { sets })]);
+    expect(only().totalReps).toBe(12 + 7 + 10);
+    expect(only().totalReps).toBe(sumFinalReps(sets, 'squat')); // identical to the single count model
+    expect(only().legacySetCount).toBe(2);
+    // detected reps and manual adjustments never replace a recorded final count
+    seed([session('d', { sets: [set({ detectedReps: 8, userAdjustedReps: -3, finalReps: 5 })] })]);
+    expect(only().totalReps).toBe(5);
+  });
+
+  it('7b. a valid legacy Plank keeps its seconds in detectedReps and matches the existing helper', () => {
+    const sets = [hold(30), hold(undefined, { detectedReps: 40 })];
+    seed([plank(sets)]);
+    expect(only().totalHoldSeconds).toBe(70);
+    expect(only().totalHoldSeconds).toBe(sumHoldSeconds(sets, 'plank'));
+    expect(only().legacySetCount).toBe(1);
+  });
+
+  it('8. a real zero stays distinct from an unavailable count', () => {
+    seed([session('zero', { sets: [set({ detectedReps: 0, userAdjustedReps: 0, finalReps: 0 })] })]);
+    expect(only().totalReps).toBe(0);
+    seed([session('legacyZero', { sets: [{ ...set(), finalReps: undefined, userAdjustedReps: 0, detectedReps: 9 } as unknown as MirrorSetData] })]);
+    expect(only().totalReps).toBe(0);
+    seed([plank([hold(0)])]);
+    expect(only().totalHoldSeconds).toBe(0);
+    seed([session('bad', { sets: [set({ finalReps: -1 })] })]);
+    expect(only().totalReps).toBeNull();
+  });
+
+  it('8b. a session with no sets has no figure to add up, so its total is zero rather than invented', () => {
+    seed([session('empty', { sets: [] })]);
+    expect(only()).toMatchObject({ setCount: 0, totalReps: 0 });
+  });
+
+  it('9. reading history with invalid sets leaves the raw stored string untouched and writes nothing', () => {
+    seed([session('a', { sets: [set({ finalReps: -2 })] }), plank([hold(-1)]), null]);
+    const raw = localStorage.getItem(KEY);
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
+    readMirrorHistory();
+    expect(localStorage.getItem(KEY)).toBe(raw);
+    expect(setItem).not.toHaveBeenCalled();
+    expect(removeItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('session date semantics (Stage 5A Correction 1)', () => {
+  beforeEach(() => { localStorage.clear(); setStorageScope(null); });
+  const date = () => readMirrorHistory().items[0].sessionDate;
+
+  it('1. uses a valid endedAt', () => {
+    seed([session('a')]);
+    expect(date()).toBe('2026-03-05T10:05:00.000Z');
+  });
+
+  it('2. falls back to a valid startedAt when endedAt is absent or invalid', () => {
+    seed([session('a', { endedAt: undefined })]);
+    expect(date()).toBe('2026-03-05T10:00:00.000Z');
+    seed([session('b', { endedAt: 'garbage' })]);
+    expect(date()).toBe('2026-03-05T10:00:00.000Z');
+  });
+
+  it('introduces no new timestamp field', () => {
+    seed([session('a')]);
+    expect(Object.keys(readMirrorHistory().items[0])).not.toContain('savedAt');
   });
 });
 

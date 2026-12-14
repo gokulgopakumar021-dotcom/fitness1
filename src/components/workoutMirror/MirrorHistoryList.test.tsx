@@ -5,7 +5,7 @@ import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MirrorHistoryList } from './MirrorHistoryList';
-import { formatActiveTime, formatSavedDate } from '../../services/workoutMirror/mirrorHistory';
+import { formatActiveTime, formatSessionDate } from '../../services/workoutMirror/mirrorHistory';
 import type { MirrorSetData, WorkoutMirrorSession } from '../../types/workoutMirror';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,18 +43,51 @@ describe('MirrorHistoryList', () => {
   const all = (id: string) => Array.from(host.querySelectorAll(`[data-testid="${id}"]`)).map((n) => n.textContent ?? '');
   const text = () => host.textContent ?? '';
 
-  it('14-19. shows the stored name, honest saved date, active time, set count and confirmed rep total', async () => {
+  it('14-19. shows the stored name, honest session date, active time, set count and confirmed rep total', async () => {
     seed([session('a')]);
     await render();
     expect(all('mirror-history-name')).toEqual(['Bodyweight Squat']);
-    expect(all('mirror-history-date')).toEqual([`Saved ${formatSavedDate('2026-03-05T10:05:00.000Z')}`]);
-    expect(all('mirror-history-date')[0]).toMatch(/^Saved 5 Mar 2026/);
+    expect(all('mirror-history-date')).toEqual([`Session date: ${formatSessionDate('2026-03-05T10:05:00.000Z')}`]);
+    expect(all('mirror-history-date')[0]).toMatch(/^Session date: 5 Mar 2026/);
     expect(all('mirror-history-active')).toEqual([formatActiveTime(205)]);
     expect(all('mirror-history-active')).toEqual(['3m 25s']);
     expect(all('mirror-history-sets')).toEqual(['2']);
     expect(all('mirror-history-total')).toEqual(['15']);
     expect(text()).toContain('Confirmed reps');
     expect(text()).not.toMatch(/camera-verified/i);
+  });
+
+  it('1. labels the date "Session date" and uses a valid endedAt', async () => {
+    seed([session('a', { startedAt: '2026-03-05T09:00:00.000Z', endedAt: '2026-03-06T18:30:00.000Z' })]);
+    await render();
+    expect(all('mirror-history-date')[0]).toMatch(/^Session date: 6 Mar 2026/);
+  });
+
+  it('2. falls back to startedAt when endedAt is absent or invalid, with the same label', async () => {
+    seed([session('a', { endedAt: undefined }), session('b', { endedAt: 'garbage' })]);
+    await render();
+    expect(all('mirror-history-date')).toEqual([
+      `Session date: ${formatSessionDate('2026-03-05T10:00:00.000Z')}`,
+      `Session date: ${formatSessionDate('2026-03-05T10:00:00.000Z')}`,
+    ]);
+  });
+
+  it('3. never claims the displayed timestamp is the actual save time', async () => {
+    seed([session('a'), session('b', { endedAt: undefined })]);
+    await render();
+    for (const label of all('mirror-history-date')) expect(label).not.toMatch(/saved/i);
+    expect(text()).not.toMatch(/saved (on|at)\b/i);
+    expect(text()).not.toMatch(/Saved \d/);
+  });
+
+  it('8. a real zero shows as 0 and an unavailable total shows as Not recorded', async () => {
+    seed([
+      session('zero', { exerciseName: 'Zero', sets: [set({ detectedReps: 0, userAdjustedReps: 0, finalReps: 0 })] }),
+      session('bad', { exerciseName: 'Bad', sets: [set(), set({ finalReps: -2 })] }),
+      session('plank', { exerciseId: 'plank', exerciseName: 'Forearm Plank', sets: [set({ finalReps: 0, holdSeconds: -5 })] }),
+    ]);
+    await render();
+    expect(all('mirror-history-total')).toEqual(['0', 'Not recorded', 'Not recorded']);
   });
 
   it('uses the stored exercise name, not a name inferred from the catalog', async () => {
