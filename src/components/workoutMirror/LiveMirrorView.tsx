@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import {
   Pause,
   Play,
@@ -46,6 +46,8 @@ interface LiveMirrorViewProps {
   targetDurationSec?: number;
   onSetCompleted: (setData: MirrorSetData) => void;
   onCancelSession: () => void;
+  /** True while a confirmation dialog covers this view: nothing is analysed, counted or completed until it closes. */
+  isHeld?: boolean;
 }
 
 export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
@@ -56,6 +58,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   targetDurationSec,
   onSetCompleted,
   onCancelSession,
+  isHeld = false,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -112,6 +115,9 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   const attemptNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastNoticeRef = useRef<{ message: string; at: number } | null>(null);
   const isHold = Boolean(exercise.isStaticHold);
+  // Read synchronously by the frame loop and the action handlers.
+  const isHeldRef = useRef(isHeld);
+  isHeldRef.current = isHeld;
 
   // Sync voice coach setting
   const toggleVoice = () => {
@@ -122,12 +128,12 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
 
   // Timer loop for workout duration
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || isHeld) return;
     const interval = setInterval(() => {
       setActiveSeconds((prev) => prev + 1);
     }, 1000);
     return () => clearInterval(interval);
-  }, [isPaused]);
+  }, [isPaused, isHeld]);
 
   // Subscribe to camera updates & video stream attachment
   useEffect(() => {
@@ -212,6 +218,15 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
     }
   }, [isPaused, cameraState.stream, cameraState.status, cameraState.facing, interruptTracking]);
 
+  // A dialog opening or closing is a lifecycle interruption, exactly like Pause and Resume: the attempt in progress is dropped on
+  // open, and after closing the gate must reacquire before the engine sees anything. Layout effect: applied before the next frame.
+  const wasHeldRef = useRef(isHeld);
+  useLayoutEffect(() => {
+    if (wasHeldRef.current === isHeld) return;
+    wasHeldRef.current = isHeld;
+    interruptTracking();
+  }, [isHeld, interruptTracking]);
+
   const handlePauseToggle = () => {
     interruptTracking();
     setIsPaused((prev) => !prev);
@@ -241,7 +256,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
       const video = videoRef.current;
       const canvas = canvasRef.current;
 
-      if (!isPaused && video && video.readyState >= 2) {
+      if (!isPaused && !isHeldRef.current && video && video.readyState >= 2) {
         if (timestamp - lastFrameTimeRef.current >= 32) {
           lastFrameTimeRef.current = timestamp;
 
@@ -377,7 +392,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   // Manual correction only changes the adjustment delta. The raw detected count is never modified, so later camera
   // frames can neither erase nor duplicate it. The delta is clamped so the final count cannot go below zero.
   const handleManualRepAdjust = (delta: number) => {
-    if (isHold || completionLockedRef.current) return;
+    if (isHold || completionLockedRef.current || isHeldRef.current) return;
     setRepAdjustment((prev) => applyRepAdjustment(prevRepCountRef.current, prev, delta));
   };
 
@@ -389,7 +404,8 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
 
   // Complete Set handler
   const handleFinishSet = useCallback(() => {
-    if (completionLockedRef.current) return;
+    // The dialog does not trap keyboard focus, so the buttons behind it must refuse too.
+    if (completionLockedRef.current || isHeldRef.current) return;
 
     const scores = frameScoresRef.current;
     if (scores.length === 0) {

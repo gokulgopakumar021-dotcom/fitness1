@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
 import {
   ExerciseDefinition,
   MirrorSetData,
@@ -36,12 +36,18 @@ interface WorkoutMirrorContainerProps {
   initialExerciseId?: WorkoutMirrorExerciseId;
   onSetLoggedToWorkout?: (exerciseName: string, reps: number) => void;
   onExit?: () => void;
+  /** Told whether completed, unsaved sets exist, so the app can hold navigation that would unmount this screen. */
+  onUnsavedChange?: (unsaved: boolean) => void;
+  /** Set while the app is holding a navigation: this screen asks the person what to do. */
+  navigationRequest?: { onStay: () => void; onDiscard: () => void };
 }
 
 export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
   initialExerciseId,
   onSetLoggedToWorkout,
   onExit,
+  onUnsavedChange,
+  navigationRequest,
 }) => {
   const cameraControllerRef = useRef<CameraController>(new CameraController());
   const cameraController = cameraControllerRef.current;
@@ -74,6 +80,12 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
   const [leaveRequest, setLeaveRequest] = useState<LeaveRequest | null>(null);
 
   const hasUnsavedSets = completedSets.length > 0;
+
+  // Layout effect so the app's guard is current before the person can interact with what was just rendered.
+  useLayoutEffect(() => {
+    onUnsavedChange?.(hasUnsavedSets);
+  }, [hasUnsavedSets, onUnsavedChange]);
+  useLayoutEffect(() => () => onUnsavedChange?.(false), [onUnsavedChange]);
 
   // Browser-level guard for reload or tab close while completed sets are unsaved (same convention as Settings).
   useEffect(() => {
@@ -173,8 +185,19 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
     cameraController.stop();
     setLeaveRequest(null);
     setSubmitLockedRef.current = false;
-    setCurrentSetNumber((prev) => Math.max(1, prev - 1));
+    // Absolute, not "previous minus one", so a repeated click cannot wind the number back twice.
+    setCurrentSetNumber(Math.max(1, completedSets.length));
     setStage('report');
+  };
+
+  // The person chose to abandon the report in order to navigate. Discard first, then let the held navigation finish.
+  const discardAndNavigate = () => {
+    if (leavingRef.current || !navigationRequest) return;
+    leavingRef.current = true;
+    cameraController.stop();
+    resetReportState();
+    setStage('select');
+    navigationRequest.onDiscard();
   };
 
   // Handler: Discard the whole report (button on the report). Completed sets exist here, so ask first.
@@ -337,6 +360,7 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
           initialSetNumber={currentSetNumber}
           onSetCompleted={handleSetCompleted}
           onCancelSession={handleCancelLive}
+          isHeld={leaveRequest === 'live' || Boolean(navigationRequest)}
         />
       )}
 
@@ -351,7 +375,29 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
         />
       )}
 
-      {leaveRequest && (
+      {navigationRequest && hasUnsavedSets && (
+        <Modal
+          open
+          onClose={navigationRequest.onStay}
+          title="Leave without saving?"
+          footer={
+            <>
+              <Button variant="ghost" onClick={navigationRequest.onStay}>
+                Stay
+              </Button>
+              <Button variant="danger" onClick={discardAndNavigate}>
+                Discard report and leave
+              </Button>
+            </>
+          }
+        >
+          <p data-testid="mirror-navigation-description" className="text-sm text-zinc-300">
+            {`${completedSets.length} completed set${completedSets.length === 1 ? ' has' : 's have'} not been saved. Leaving deletes the whole report${stage === 'live' ? ', including the set in progress,' : ''} and cannot be undone. To keep it, stay and save the form report first.`}
+          </p>
+        </Modal>
+      )}
+
+      {leaveRequest && !navigationRequest && (
         <Modal
           open
           onClose={() => setLeaveRequest(null)}

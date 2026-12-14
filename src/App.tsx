@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { PreferredUnit, UserProfile, WorkoutSession } from './types';
 import { db } from './storage/db';
 import {
@@ -57,13 +57,24 @@ export function AppShell() {
 
   // The selected tab lives in the URL hash so Back / Forward (and Android Back) move between destinations. This shell only mounts after
   // sign-in, so authentication links are never touched. Back / Forward into a locked premium tab shows the preview instead.
-  const [currentTab, goTo] = useTabHistory('home', (tab) => {
-    if (isPremiumTab(tab) && premiumLockedRef.current) {
-      requestPremiumPreview(premiumFeatureOf(tab));
-      return false;
-    }
-    return true;
-  });
+  // Workout Mirror keeps its unsaved report in component state, so anything that would unmount it must wait for the person.
+  const [mirrorUnsaved, setMirrorUnsaved] = useState(false);
+  const mirrorUnsavedRef = useRef(false);
+  const handleMirrorUnsavedChange = useCallback((unsaved: boolean) => {
+    mirrorUnsavedRef.current = unsaved;
+    setMirrorUnsaved(unsaved);
+  }, []);
+  const [currentTab, goTo, leaveGuard] = useTabHistory(
+    'home',
+    (tab) => {
+      if (isPremiumTab(tab) && premiumLockedRef.current) {
+        requestPremiumPreview(premiumFeatureOf(tab));
+        return false;
+      }
+      return true;
+    },
+    () => mirrorUnsavedRef.current
+  );
   const currentTabRef = useRef<NavTab>(currentTab);
   currentTabRef.current = currentTab;
 
@@ -75,13 +86,14 @@ export function AppShell() {
     goTo(tab);
   };
   // Access ended while the person is on a premium tab: step back to Today (replacing the entry, so Back cannot return into it) and preview.
+  // An unsaved Mirror report delays this: it runs once the report has been saved or discarded.
   useEffect(() => {
-    if (premiumLocked && isPremiumTab(currentTab)) {
+    if (premiumLocked && isPremiumTab(currentTab) && !mirrorUnsaved) {
       goTo('home', { replace: true });
       requestPremiumPreview(premiumFeatureOf(currentTab));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [premiumLocked, currentTab]);
+  }, [premiumLocked, currentTab, mirrorUnsaved]);
 
   // Premium preview sheet (shared by every locked entry point).
   const [premiumPreview, setPremiumPreview] = useState<{ featureId?: string } | null>(null);
@@ -112,7 +124,8 @@ export function AppShell() {
     setActiveSession(db.getActiveSession());
     // Never remount the workout screen underneath someone who is mid-workout on this device.
     const midWorkout = currentTabRef.current === 'workouts' && db.getActiveSession() !== null;
-    if (!midWorkout) setViewKey(syncDataVersion);
+    // Nor underneath an unsaved Mirror report, which only exists in memory.
+    if (!midWorkout && !mirrorUnsavedRef.current) setViewKey(syncDataVersion);
   }, [syncDataVersion]);
 
   // First-run setup: offered only to an account with no sign of prior use that has not answered or skipped it.
@@ -281,6 +294,10 @@ export function AppShell() {
 
             {currentTab === 'mirror' && (
               <WorkoutMirrorContainer
+                onUnsavedChange={handleMirrorUnsavedChange}
+                navigationRequest={
+                  leaveGuard.pending ? { onStay: leaveGuard.cancel, onDiscard: leaveGuard.confirm } : undefined
+                }
                 onSetLoggedToWorkout={(exerciseName, reps) => {
                   // Integrated set logged
                 }}
