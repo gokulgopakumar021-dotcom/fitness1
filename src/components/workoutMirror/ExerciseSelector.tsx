@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   RotateCcw,
   Target,
+  History,
 } from 'lucide-react';
 import { EXERCISE_CATALOG, ALL_EXERCISE_IDS } from '../../services/workoutMirror/exerciseCatalog';
 import { ExerciseCategory, ExerciseDefinition, WorkoutMirrorExerciseId } from '../../types/workoutMirror';
@@ -22,6 +23,8 @@ import { cn } from '../ui/cn';
 
 interface ExerciseSelectorProps {
   onSelectExercise: (exercise: ExerciseDefinition) => void;
+  /** When provided, a button opens the read-only saved-session history. */
+  onOpenHistory?: () => void;
 }
 
 const CATEGORIES: { id: 'all' | ExerciseCategory; label: string }[] = [
@@ -32,7 +35,7 @@ const CATEGORIES: { id: 'all' | ExerciseCategory; label: string }[] = [
   { id: 'cardio', label: 'Cardio' },
 ];
 
-export const ExerciseSelector: React.FC<ExerciseSelectorProps> = ({ onSelectExercise }) => {
+export const ExerciseSelector: React.FC<ExerciseSelectorProps> = ({ onSelectExercise, onOpenHistory }) => {
   const [selectedCategory, setSelectedCategory] = useState<'all' | ExerciseCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [detailExercise, setDetailExercise] = useState<ExerciseDefinition | null>(null);
@@ -69,6 +72,13 @@ export const ExerciseSelector: React.FC<ExerciseSelectorProps> = ({ onSelectExer
             Real-time skeletal movement tracking, repetition counting, and immediate technique coaching.
             100% on-device inference: no video or photos leave your device.
           </p>
+          {onOpenHistory && (
+            <div className="mt-4">
+              <Button variant="secondary" size="sm" icon={<History className="w-4 h-4" />} onClick={onOpenHistory}>
+                Saved history
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 

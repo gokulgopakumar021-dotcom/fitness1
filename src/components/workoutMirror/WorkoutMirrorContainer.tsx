@@ -20,11 +20,12 @@ import { ExerciseSelector } from './ExerciseSelector';
 import { PreWorkoutCalibration } from './PreWorkoutCalibration';
 import { LiveMirrorView } from './LiveMirrorView';
 import { PostWorkoutMirrorReport } from './PostWorkoutMirrorReport';
+import { MirrorHistoryList } from './MirrorHistoryList';
 import { AiNotice } from '../legal/AiNotice';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 
-type MirrorStage = 'select' | 'calibrate' | 'setup' | 'live' | 'report';
+type MirrorStage = 'select' | 'calibrate' | 'setup' | 'live' | 'report' | 'history';
 
 /** Which exit the user asked for while completed sets are still unsaved. */
 type LeaveRequest = 'report' | 'live' | 'calibrate';
@@ -340,8 +341,10 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
     <div className="w-full">
       <AiNotice kind="mirror" className="mb-3" />
       {stage === 'select' && (
-        <ExerciseSelector onSelectExercise={handleSelectExercise} />
+        <ExerciseSelector onSelectExercise={handleSelectExercise} onOpenHistory={() => setStage('history')} />
       )}
+
+      {stage === 'history' && <MirrorHistoryList onBack={() => setStage('select')} />}
 
       {(stage === 'calibrate' || stage === 'setup') && selectedExercise && (
         <PreWorkoutCalibration

@@ -1,0 +1,125 @@
+/**
+ * Workout Mirror: read-only history of saved sessions. No React, no direct storage access.
+ *
+ * Sessions are read through `getMirrorSessions()` only (same key, same account scope, same newest-saved-first order).
+ * Stored data is untrusted: an entry that is not structurally safe is SKIPPED and counted, never repaired, rewritten
+ * or deleted, and nothing is ever written back. Counts are never invented: where a figure cannot be established from
+ * the stored set values it is reported as unavailable (`null`) instead of a made-up number.
+ */
+import { WorkoutMirrorExerciseId } from '../../types/workoutMirror';
+import { EXERCISE_CATALOG } from './exerciseCatalog';
+import { getMirrorSessions } from './mirrorStorage';
+import { isLegacySet } from './reportMetrics';
+import { isHoldExercise, resolveSetFinalReps, resolveSetHoldSeconds, toCount } from './repCount';
+
+export interface MirrorHistoryItem {
+  id: string;
+  exerciseId: string;
+  /** The name stored with the session. Never re-derived from the current catalog. */
+  exerciseName: string;
+  /** ISO. The saved moment (`endedAt`) when it is valid, otherwise the derived `startedAt`. */
+  savedAt: string;
+  /** Active workout time in seconds (not wall-clock length). */
+  activeSec: number;
+  setCount: number;
+  /** True only for a known static hold (Plank). */
+  isHold: boolean;
+  /** Exercise id is not in the current catalog, so repetition vs hold cannot be told apart. */
+  exerciseKnown: boolean;
+  /** Total final repetitions. null for holds, for an unknown exercise, or when a set's count cannot be established. */
+  totalReps: number | null;
+  /** Total hold seconds. null for repetition exercises, an unknown exercise, or when a set's time cannot be established. */
+  totalHoldSeconds: number | null;
+  /** Sets saved by an earlier version of the Mirror (no final count recorded). Their counts are not camera-verified. */
+  legacySetCount: number;
+}
+
+export interface MirrorHistoryResult {
+  /** Readable sessions, in storage order (newest saved first). */
+  items: MirrorHistoryItem[];
+  /** Stored entries that could not be displayed. They are left untouched in storage. */
+  skippedCount: number;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
+const isParseableDate = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value));
+
+/** Reads one stored entry. Returns null when it is not safe to display. Never throws, never mutates the entry. */
+function toHistoryItem(entry: unknown): MirrorHistoryItem | null {
+  if (!isRecord(entry)) return null;
+  const { id, exerciseId, exerciseName, startedAt, endedAt, totalDurationSec, sets } = entry;
+  if (!isNonEmptyString(id) || !isNonEmptyString(exerciseId) || !isNonEmptyString(exerciseName)) return null;
+  if (!Array.isArray(sets) || !sets.every(isRecord)) return null;
+  if (!isParseableDate(startedAt)) return null;
+  if (typeof totalDurationSec !== 'number' || !Number.isFinite(totalDurationSec) || totalDurationSec < 0) return null;
+
+  const exerciseKnown = Object.prototype.hasOwnProperty.call(EXERCISE_CATALOG, exerciseId);
+  const hold = exerciseKnown && isHoldExercise(exerciseId);
+  const id_ = exerciseId as WorkoutMirrorExerciseId;
+  const savedAt = isParseableDate(endedAt) ? endedAt : startedAt;
+
+  // A figure is only reported when EVERY set carries a usable value for it. One unreadable set makes the total
+  // unavailable rather than silently counting it as zero.
+  let countable = exerciseKnown;
+  let legacySetCount = 0;
+  for (const raw of sets) {
+    const set = raw as Record<string, unknown>;
+    if (hold) {
+      if (toCount(set.holdSeconds) === null) {
+        legacySetCount += 1; // older Plank records kept the seconds in detectedReps
+        if (toCount(set.detectedReps) === null) countable = false;
+      }
+    } else {
+      if (isLegacySet(set)) {
+        legacySetCount += 1;
+        if (toCount(set.userAdjustedReps) === null && toCount(set.detectedReps) === null) countable = false;
+      }
+    }
+  }
+
+  const setList = sets as Record<string, unknown>[];
+  return {
+    id,
+    exerciseId,
+    exerciseName,
+    savedAt,
+    activeSec: totalDurationSec,
+    setCount: sets.length,
+    isHold: hold,
+    exerciseKnown,
+    totalReps: countable && !hold ? setList.reduce((sum, set) => sum + resolveSetFinalReps(set, id_), 0) : null,
+    totalHoldSeconds: countable && hold ? setList.reduce((sum, set) => sum + resolveSetHoldSeconds(set, id_), 0) : null,
+    legacySetCount,
+  };
+}
+
+/** Saved sessions that can be shown, plus how many stored entries had to be skipped. Read-only. */
+export function readMirrorHistory(): MirrorHistoryResult {
+  const stored: unknown[] = getMirrorSessions();
+  const items: MirrorHistoryItem[] = [];
+  let skippedCount = 0;
+  for (const entry of stored) {
+    let item: MirrorHistoryItem | null = null;
+    try {
+      item = toHistoryItem(entry);
+    } catch {
+      item = null; // a hostile value (getter, odd prototype) must never break the list
+    }
+    if (item) items.push(item);
+    else skippedCount += 1;
+  }
+  return { items, skippedCount };
+}
+
+const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+export function formatSavedDate(iso: string): string {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? DATE_FORMAT.format(new Date(ms)) : 'Date unavailable';
+}
+
+export function formatActiveTime(totalSeconds: number): string {
+  const whole = Math.max(0, Math.floor(totalSeconds));
+  return `${Math.floor(whole / 60)}m ${whole % 60}s`;
+}

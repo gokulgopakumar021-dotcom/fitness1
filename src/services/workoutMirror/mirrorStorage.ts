@@ -27,14 +27,21 @@ export function saveMirrorSessionChecked(session: WorkoutMirrorSession): MirrorS
   if (typeof window === 'undefined') return { ok: false, reason: 'unavailable' };
   try {
     const existing = getMirrorSessions();
-    const updated = [session, ...existing.filter((s) => s.id !== session.id)].slice(0, 50);
+    // Entries are untrusted: a malformed one (null, a number, an object without this id) is kept exactly as stored,
+    // never dropped or rewritten here, and can no longer make the replace-by-id filter throw.
+    const updated = [session, ...existing.filter((s) => !hasSessionId(s, session.id))].slice(0, 50);
     localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(updated));
   } catch {
     return { ok: false, reason: 'write_failed' }; // quota exceeded, private mode, storage disabled
   }
-  return getMirrorSessions().some((s) => s.id === session.id)
+  return getMirrorSessions().some((s) => hasSessionId(s, session.id))
     ? { ok: true }
     : { ok: false, reason: 'verify_failed' };
+}
+
+/** True only for a stored entry that is an object carrying exactly this id. Safe for any stored value. */
+function hasSessionId(entry: unknown, id: string): boolean {
+  return typeof entry === 'object' && entry !== null && (entry as { id?: unknown }).id === id;
 }
 
 /** Fire-and-forget form kept for compatibility. Callers that must know the outcome use saveMirrorSessionChecked. */
