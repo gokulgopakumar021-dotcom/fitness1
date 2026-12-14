@@ -66,7 +66,7 @@ describe('Workout Mirror Components', () => {
     expect(text).not.toContain('Standard Push-Up');
   });
 
-  it('renders PostWorkoutMirrorReport with metrics and consistency score', async () => {
+  it('renders PostWorkoutMirrorReport with metrics, unsaved status and no form grade', async () => {
     const squatDef = EXERCISE_CATALOG['squat'];
     const mockSession: WorkoutMirrorSession = {
       id: 'test-session',
@@ -110,8 +110,9 @@ describe('Workout Mirror Components', () => {
     });
 
     const text = container.textContent || '';
-    expect(text).toContain('Workout Mirror Session Complete');
-    expect(text).toContain('92%');
+    expect(text).toContain('Not saved yet');
+    expect(text).not.toContain('Session Complete');
+    expect(text).not.toContain('92%'); // the form score is no longer shown
     expect(text).toContain('12');
 
     const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>

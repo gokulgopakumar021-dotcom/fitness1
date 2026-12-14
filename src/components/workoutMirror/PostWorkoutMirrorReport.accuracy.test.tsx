@@ -57,15 +57,15 @@ describe('PostWorkoutMirrorReport: legacy labelling, tracking quality and target
   describe('tracking quality', () => {
     it('zero final reps with a zero camera count shows N/A, never 100%', async () => {
       await render('squat', [fresh(0, 0)]);
-      expect(q('report-tracking-value')).toBe('N/A');
-      expect(q('report-tracking-caption')).toBe('No reps to compare');
+      expect(q('report-agreement-value')).toBe('N/A');
+      expect(q('report-agreement-caption')).toBe('No reps to compare');
       expect(host.textContent).not.toContain('100%');
     });
 
     it('a stored zero stays zero and does not imply good tracking', async () => {
       await render('squat', [fresh(3, -3)]);
       expect(total()).toBe('0');
-      expect(q('report-tracking-value')).toBe('0%');
+      expect(q('report-agreement-value')).toBe('0%');
       expect(q('report-adjusted-note')).toContain('Adjusted by you (-3)');
     });
 
@@ -74,22 +74,22 @@ describe('PostWorkoutMirrorReport: legacy labelling, tracking quality and target
       expect(total()).toBe('5');
       expect(q('report-total-caption')).toBe('3 counted by camera');
       expect(q('report-adjusted-note')).toContain('Adjusted by you (+2)');
-      expect(q('report-tracking-value')).toBe('60%');
-      expect(q('report-tracking-caption')).toBe('Adjusted by you');
+      expect(q('report-agreement-value')).toBe('60%');
+      expect(q('report-agreement-caption')).toBe('Adjusted by you');
       expect(host.textContent).not.toContain('High confidence');
     });
 
     it('a final count below the raw count is not shown as 100%', async () => {
       await render('squat', [fresh(10, -2)]);
       expect(total()).toBe('8');
-      expect(q('report-tracking-value')).toBe('80%');
+      expect(q('report-agreement-value')).toBe('80%');
       expect(q('report-adjusted-note')).toContain('(-2)');
     });
 
     it('an uncorrected count shows no adjustment note', async () => {
       await render('squat', [fresh(10, 0)]);
-      expect(q('report-tracking-value')).toBe('100%');
-      expect(q('report-tracking-caption')).toBe('No manual corrections');
+      expect(q('report-agreement-value')).toBe('100%');
+      expect(q('report-agreement-caption')).toBe('No manual corrections');
       expect(q('report-adjusted-note')).toBeNull();
     });
   });
@@ -98,8 +98,8 @@ describe('PostWorkoutMirrorReport: legacy labelling, tracking quality and target
     it('opposite corrections across sets are not shown as 100% or as no corrections', async () => {
       await render('squat', [fresh(10, -2), fresh(8, 2, { setNumber: 2 })]);
       expect(total()).toBe('18');
-      expect(q('report-tracking-value')).toBe('80%');
-      expect(q('report-tracking-caption')).toBe('Adjusted in 2 of 2 sets');
+      expect(q('report-agreement-value')).toBe('80%');
+      expect(q('report-agreement-caption')).toBe('Adjusted in 2 of 2 sets');
       expect(q('report-adjusted-note')).toBe('Adjusted by you in 2 of 2 sets');
       expect(host.textContent).not.toContain('No manual corrections');
       expect(host.textContent).not.toContain('+0');
@@ -107,23 +107,23 @@ describe('PostWorkoutMirrorReport: legacy labelling, tracking quality and target
 
     it('only one of several sets adjusted: says which share, with that set\'s own change', async () => {
       await render('squat', [fresh(10, 0), fresh(8, 2, { setNumber: 2 }), fresh(12, 0, { setNumber: 3 })]);
-      expect(q('report-tracking-value')).toBe('94%');
-      expect(q('report-tracking-caption')).toBe('Adjusted in 1 of 3 sets');
+      expect(q('report-agreement-value')).toBe('94%');
+      expect(q('report-agreement-caption')).toBe('Adjusted in 1 of 3 sets');
       expect(q('report-adjusted-note')).toBe('Adjusted by you in 1 of 3 sets (+2)');
     });
 
     it('several unadjusted sets show 100% and no adjustment note', async () => {
       await render('squat', [fresh(10, 0), fresh(8, 0, { setNumber: 2 })]);
-      expect(q('report-tracking-value')).toBe('100%');
-      expect(q('report-tracking-caption')).toBe('No manual corrections');
+      expect(q('report-agreement-value')).toBe('100%');
+      expect(q('report-agreement-caption')).toBe('No manual corrections');
       expect(q('report-adjusted-note')).toBeNull();
     });
 
     it('mixed legacy and new sets: legacy is excluded from tracking and corrections, and labelled', async () => {
       await render('squat', [fresh(10, -2), legacy(99, 7, { setNumber: 2 }), fresh(8, 2, { setNumber: 3 })]);
       expect(total()).toBe('25');
-      expect(q('report-tracking-value')).toBe('80%');
-      expect(q('report-tracking-caption')).toBe('Adjusted in 2 of 2 sets • new sets only');
+      expect(q('report-agreement-value')).toBe('80%');
+      expect(q('report-agreement-caption')).toBe('Adjusted in 2 of 2 sets • new sets only');
       expect(q('report-legacy-note')).toContain('Includes 1 legacy set, not camera-verified');
     });
 
@@ -141,7 +141,7 @@ describe('PostWorkoutMirrorReport: legacy labelling, tracking quality and target
         fresh(0, 0, { setNumber: 3, holdSeconds: 20, targetDurationSec: 45 }),
       ]);
       expect(q('report-target-caption')).toBe('Hold target reached in 1 of 2 targeted sets');
-      expect(q('report-tracking-value')).toBe('N/A');
+      expect(q('report-agreement-value')).toBe('N/A');
     });
   });
 
@@ -151,8 +151,8 @@ describe('PostWorkoutMirrorReport: legacy labelling, tracking quality and target
       expect(total()).toBe('12');
       expect(q('report-total-caption')).toBe('Legacy count, not camera-verified');
       expect(host.textContent).not.toContain('counted by camera');
-      expect(q('report-tracking-value')).toBe('N/A');
-      expect(q('report-tracking-caption')).toBe('Not available for legacy records');
+      expect(q('report-agreement-value')).toBe('N/A');
+      expect(q('report-agreement-caption')).toBe('Not available for legacy records');
     });
 
     it('a legacy record with a stored zero total stays zero', async () => {
@@ -173,7 +173,7 @@ describe('PostWorkoutMirrorReport: legacy labelling, tracking quality and target
       expect(total()).toBe('12');
       expect(q('report-total-caption')).toBe('4 counted by camera');
       expect(q('report-legacy-note')).toContain('Includes 1 legacy set, not camera-verified');
-      expect(q('report-tracking-caption')).toContain('new sets only');
+      expect(q('report-agreement-caption')).toContain('new sets only');
     });
   });
 
@@ -211,8 +211,8 @@ describe('PostWorkoutMirrorReport: legacy labelling, tracking quality and target
       expect(host.textContent).toContain('50s');
       expect(host.textContent).not.toContain('Total Reps');
       expect(q('report-target-caption')).toBe('Hold target reached');
-      expect(q('report-tracking-value')).toBe('N/A');
-      expect(q('report-tracking-caption')).toBe('Not applicable to holds');
+      expect(q('report-agreement-value')).toBe('N/A');
+      expect(q('report-agreement-caption')).toBe('Not applicable to holds');
     });
 
     it('a hold shorter than its duration target is not reached', async () => {

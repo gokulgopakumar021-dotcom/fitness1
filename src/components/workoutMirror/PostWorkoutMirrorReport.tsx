@@ -10,7 +10,6 @@ import {
   ArrowRight,
   TrendingUp,
   AlertCircle,
-  ThumbsUp,
 } from 'lucide-react';
 import { ExerciseDefinition, MirrorSetData, WorkoutMirrorSession } from '../../types/workoutMirror';
 import { isHoldExercise, sumHoldSeconds } from '../../services/workoutMirror/repCount';
@@ -67,9 +66,8 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
       ? `Adjusted in ${tracking.adjustedSets} of ${tracking.comparedSets} sets`
       : 'Adjusted by you';
     if (tracking.legacyExcluded) trackingCaption += ' • new sets only';
-    trackingTone = tracking.adjusted
-      ? 'text-amber-400'
-      : 'text-emerald-400';
+    // Neutral when uncorrected: agreement with the user's own edits is not a quality verdict.
+    trackingTone = tracking.adjusted ? 'text-amber-400' : 'text-zinc-100';
   } else {
     trackingCaption =
       tracking.reason === 'hold'
@@ -96,17 +94,6 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
   const sortedCorrections = Object.entries(allCorrections).sort((a, b) => b[1] - a[1]);
   const topCorrection = sortedCorrections[0];
 
-  const consistency = session.overallConsistencyScore;
-  let scoreTone: 'success' | 'accent' | 'warning' = 'accent';
-  let scoreHeadline = 'Solid Technique!';
-  if (consistency >= 88) {
-    scoreTone = 'success';
-    scoreHeadline = 'Elite Form Consistency!';
-  } else if (consistency < 70) {
-    scoreTone = 'warning';
-    scoreHeadline = 'Room for Form Refinement';
-  }
-
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       {/* Hero Achievement Card */}
@@ -115,7 +102,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent/15 border border-accent/30 text-accent text-xs font-semibold mb-3">
               <Trophy className="w-3.5 h-3.5 text-volt-adaptive" />
-              <span>Workout Mirror Session Complete</span>
+              <span>Workout Mirror report</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
               {exercise.name}
@@ -126,17 +113,15 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
             </p>
           </div>
 
-          {/* Big Consistency Gauge */}
-          <div className="flex flex-col items-center justify-center p-4 rounded-2xl bg-black/40 border border-white/10 shrink-0">
-            <span className="text-label font-mono uppercase tracking-wider text-zinc-400">
-              Form Consistency
-            </span>
-            <div className="text-4xl sm:text-5xl font-black text-volt-adaptive mt-1">
-              {consistency}%
-            </div>
-            <Badge tone={scoreTone} className="mt-1">
-              {scoreHeadline}
-            </Badge>
+          {/* Unsaved state: nothing is stored until the save action is used. */}
+          <div
+            data-testid="report-save-status"
+            className="flex flex-col items-start sm:items-center justify-center p-4 rounded-2xl bg-black/40 border border-amber-500/30 shrink-0 max-w-[14rem]"
+          >
+            <Badge tone="warning">Not saved yet</Badge>
+            <p className="mt-2 text-xs text-zinc-300 sm:text-center">
+              Select “Save form report” to keep this report.
+            </p>
           </div>
         </div>
       </div>
@@ -188,15 +173,18 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
         </Card>
 
         <Card className="p-4 border-line">
-          <div className="text-xs text-zinc-400 font-medium">Tracking Quality</div>
+          <div className="text-xs text-zinc-400 font-medium">Count Agreement</div>
           <div
-            data-testid="report-tracking-value"
+            data-testid="report-agreement-value"
             className={cn('text-2xl font-bold mt-1', tracking.available ? trackingTone : 'text-zinc-400')}
           >
             {tracking.available ? `${tracking.percent}%` : 'N/A'}
           </div>
-          <div data-testid="report-tracking-caption" className="text-label text-zinc-400 mt-1">
+          <div data-testid="report-agreement-caption" className="text-label text-zinc-400 mt-1">
             {trackingCaption}
+          </div>
+          <div data-testid="report-agreement-explanation" className="text-label text-zinc-500 mt-1">
+            Compares the camera count with your corrected final count. It does not measure tracking or movement quality.
           </div>
         </Card>
       </div>
@@ -205,22 +193,8 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
       <Card className="p-6 border-line space-y-4">
         <h3 className="text-base font-bold text-white flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-accent" />
-          Technique Analysis & Observations
+          Camera Cues
         </h3>
-
-        {/* Positive highlights */}
-        <div className="p-4 rounded-xl bg-emerald-950/40 border border-emerald-500/30 flex items-start gap-3">
-          <ThumbsUp className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-          <div>
-            <h4 className="text-xs font-semibold text-emerald-300 uppercase tracking-wider">
-              Strong Movement Execution
-            </h4>
-            <p className="text-xs text-emerald-100/90 mt-1">
-              You maintained controlled movement through the full range of motion. Key joints remained
-              stable during transition phases.
-            </p>
-          </div>
-        </div>
 
         {/* Top correction advice if any were detected */}
         {topCorrection && (
@@ -228,23 +202,18 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
             <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
             <div>
               <h4 className="text-xs font-semibold text-amber-300 uppercase tracking-wider">
-                Primary Area for Focus ({topCorrection[1]} occurrences)
+                Most frequent camera cue ({topCorrection[1]} time{plural(topCorrection[1])})
               </h4>
               <p className="text-xs text-amber-100/90 mt-1">{topCorrection[0]}</p>
             </div>
           </div>
         )}
 
-        {/* Actionable coaching tips for next time */}
-        <div className="p-4 rounded-xl bg-surface-2 border border-line">
-          <h4 className="text-xs font-semibold text-accent uppercase tracking-wider mb-2">
-            Coach Iron Recommendation
-          </h4>
-          <p className="text-xs text-zinc-300">
-            For your next set of {exercise.name}, focus on initiating each rep smoothly. Aim to sustain
-            this {consistency}% consistency score under heavier volume.
+        {!topCorrection && (
+          <p data-testid="report-no-cues" className="text-xs text-zinc-400">
+            No camera form cues were recorded for this session.
           </p>
-        </div>
+        )}
       </Card>
 
       {/* Honest note: Mirror reps live in Mirror history, not the workout log */}
