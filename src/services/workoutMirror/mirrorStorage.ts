@@ -16,15 +16,30 @@ export function getMirrorSessions(): WorkoutMirrorSession[] {
   }
 }
 
-export function saveMirrorSession(session: WorkoutMirrorSession): void {
-  if (typeof window === 'undefined') return;
+export type MirrorSaveResult = { ok: true } | { ok: false; reason: 'unavailable' | 'write_failed' | 'verify_failed' };
+
+/**
+ * Saves a session and reports whether it was really persisted. Same storage key, same record format and same
+ * replace-by-id / newest-first / 50-record behaviour as before. After writing, the stored list is read back and
+ * must contain the session id: a write that was accepted but did not stick is reported as a failure, never as success.
+ */
+export function saveMirrorSessionChecked(session: WorkoutMirrorSession): MirrorSaveResult {
+  if (typeof window === 'undefined') return { ok: false, reason: 'unavailable' };
   try {
     const existing = getMirrorSessions();
     const updated = [session, ...existing.filter((s) => s.id !== session.id)].slice(0, 50);
     localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(updated));
   } catch {
-    // quota exceeded or private mode
+    return { ok: false, reason: 'write_failed' }; // quota exceeded, private mode, storage disabled
   }
+  return getMirrorSessions().some((s) => s.id === session.id)
+    ? { ok: true }
+    : { ok: false, reason: 'verify_failed' };
+}
+
+/** Fire-and-forget form kept for compatibility. Callers that must know the outcome use saveMirrorSessionChecked. */
+export function saveMirrorSession(session: WorkoutMirrorSession): void {
+  saveMirrorSessionChecked(session);
 }
 
 export function getMirrorSessionsForExercise(

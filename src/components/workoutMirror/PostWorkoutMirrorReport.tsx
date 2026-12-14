@@ -32,6 +32,8 @@ interface PostWorkoutMirrorReportProps {
   onLogAnotherSet: () => void;
   onSaveAndExit: () => void;
   onDiscard: () => void;
+  /** Set by the container when the last save attempt failed. The report stays on screen so the user can retry. */
+  saveError?: string | null;
 }
 
 export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = ({
@@ -40,6 +42,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
   onLogAnotherSet,
   onSaveAndExit,
   onDiscard,
+  saveError,
 }) => {
   const latestSet = session.sets[session.sets.length - 1];
   // User-facing totals use the single final count (a stored 0 stays 0); the raw camera count is shown separately.
@@ -221,6 +224,16 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
         Save form report adds this report to Workout Mirror history. These reps are not added to your
         workout log, so enter your sets there yourself.
       </p>
+
+      {saveError && (
+        <div
+          role="alert"
+          data-testid="report-save-error"
+          className="p-4 rounded-xl bg-danger/10 border border-danger/30 text-xs text-zinc-100"
+        >
+          {saveError}
+        </div>
+      )}
 
       {/* Action Buttons */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">

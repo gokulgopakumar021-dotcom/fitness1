@@ -8,7 +8,7 @@ import {
 import { EXERCISE_CATALOG } from '../../services/workoutMirror/exerciseCatalog';
 import { CameraController } from '../../services/camera';
 import { mirrorPoseService } from '../../services/workoutMirror/mirrorPoseService';
-import { saveMirrorSession } from '../../services/workoutMirror/mirrorStorage';
+import { saveMirrorSessionChecked } from '../../services/workoutMirror/mirrorStorage';
 import {
   isHoldExercise,
   MirrorSetRejectedError,
@@ -21,8 +21,16 @@ import { PreWorkoutCalibration } from './PreWorkoutCalibration';
 import { LiveMirrorView } from './LiveMirrorView';
 import { PostWorkoutMirrorReport } from './PostWorkoutMirrorReport';
 import { AiNotice } from '../legal/AiNotice';
+import { Modal } from '../ui/Modal';
+import { Button } from '../ui/Button';
 
 type MirrorStage = 'select' | 'calibrate' | 'setup' | 'live' | 'report';
+
+/** Which exit the user asked for while completed sets are still unsaved. */
+type LeaveRequest = 'report' | 'live' | 'calibrate';
+
+const SAVE_FAILED_MESSAGE =
+  'The report could not be stored on this device (storage may be full or unavailable). Nothing was lost: your sets are still here. Select “Save form report” to try again.';
 
 interface WorkoutMirrorContainerProps {
   initialExerciseId?: WorkoutMirrorExerciseId;
@@ -54,6 +62,44 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
   // the completion callback runs before React re-renders. Released whenever a new live set begins.
   const setSubmitLockedRef = useRef(false);
 
+  // Save protection. One report gets one stable record id, so a repeated or retried save replaces the same record
+  // instead of adding another. The in-flight guard stops re-entrant calls; it is released after a failure so the
+  // user can retry. The saved flag stays set until a new report begins, so a late repeat action cannot save again.
+  const reportIdRef = useRef<string | null>(null);
+  const saveInFlightRef = useRef(false);
+  const reportSavedRef = useRef(false);
+  // A confirmed save or discard leaves exactly once, however many times the confirming control is activated.
+  const leavingRef = useRef(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [leaveRequest, setLeaveRequest] = useState<LeaveRequest | null>(null);
+
+  const hasUnsavedSets = completedSets.length > 0;
+
+  // Browser-level guard for reload or tab close while completed sets are unsaved (same convention as Settings).
+  useEffect(() => {
+    if (!hasUnsavedSets) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hasUnsavedSets]);
+
+  const resetReportState = () => {
+    setCompletedSets([]);
+    setCurrentSetNumber(1);
+    setSaveError(null);
+    setLeaveRequest(null);
+    setSubmitLockedRef.current = false;
+  };
+  const startNewReport = () => {
+    reportIdRef.current = null;
+    reportSavedRef.current = false;
+    saveInFlightRef.current = false;
+    leavingRef.current = false;
+  };
+
   // Guarantee that camera stream and pose model are released on unmount
   useEffect(() => {
     return () => {
@@ -65,9 +111,8 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
   // Handler: Exercise chosen
   const handleSelectExercise = (exercise: ExerciseDefinition) => {
     setSelectedExercise(exercise);
-    setCompletedSets([]);
-    setCurrentSetNumber(1);
-    setSubmitLockedRef.current = false;
+    resetReportState();
+    startNewReport();
     setStage('calibrate');
   };
 
@@ -88,6 +133,8 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
       throw new MirrorSetRejectedError(ZERO_REP_SET_REJECTED_MESSAGE);
     }
     setSubmitLockedRef.current = true;
+    // First set of a new report: forget any previous report's save state.
+    if (completedSets.length === 0) startNewReport();
     try {
       // The reps passed on are the single final count (zero included). A static hold is time, not reps, so it is not
       // passed as a rep count. Real tracker logging is a later phase; this callback is unchanged.
@@ -105,22 +152,71 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
   // Handler: Log another set
   const handleLogAnotherSet = () => {
     setSubmitLockedRef.current = false;
+    setSaveError(null);
     setCurrentSetNumber((prev) => prev + 1);
     setStage('calibrate');
   };
 
-  // Handler: Discard
-  const handleDiscard = () => {
+  // Leave the Mirror flow with nothing kept (only reached after an explicit choice, or when nothing was completed).
+  const leaveAndClear = () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
     cameraController.stop();
-    setCompletedSets([]);
-    setCurrentSetNumber(1);
+    resetReportState();
     if (onExit) onExit();
     else setStage('select');
   };
 
-  // Handler: Save and finish
+  // Back to the unsaved report after dropping only the set that was in progress. Completed sets are untouched and
+  // nothing is recorded for the abandoned attempt. The set number is wound back so numbering has no gap.
+  const returnToReport = () => {
+    cameraController.stop();
+    setLeaveRequest(null);
+    setSubmitLockedRef.current = false;
+    setCurrentSetNumber((prev) => Math.max(1, prev - 1));
+    setStage('report');
+  };
+
+  // Handler: Discard the whole report (button on the report). Completed sets exist here, so ask first.
+  const handleDiscard = () => {
+    if (completedSets.length > 0) {
+      setLeaveRequest('report');
+      return;
+    }
+    leaveAndClear();
+  };
+
+  // Handler: Discard on the live view. Only the current set is in progress; earlier completed sets must survive it.
+  const handleCancelLive = () => {
+    if (completedSets.length > 0) {
+      setLeaveRequest('live');
+      return;
+    }
+    cameraController.stop();
+    setStage('select');
+  };
+
+  // Handler: Back to Exercises on the camera setup screen of a further set.
+  const handleCancelCalibration = () => {
+    if (completedSets.length > 0) {
+      setLeaveRequest('calibrate');
+      return;
+    }
+    cameraController.stop();
+    setStage('select');
+  };
+
+  // Handler: Save and finish. Success means the storage layer confirmed the record is really there.
   const handleSaveAndExit = () => {
-    if (selectedExercise && completedSets.length > 0) {
+    if (saveInFlightRef.current || reportSavedRef.current) return; // repeated or re-entrant action for this report
+    if (!selectedExercise || completedSets.length === 0) {
+      leaveAndClear();
+      return;
+    }
+    saveInFlightRef.current = true;
+    setSaveError(null);
+    let persisted = false;
+    try {
       const totalActiveTime = completedSets.reduce((sum, s) => sum + s.activeDurationSec, 0);
       const totalScore = completedSets.reduce((sum, s) => sum + s.averageFormScore, 0);
       const overallConsistency = Math.round(totalScore / completedSets.length);
@@ -144,8 +240,10 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
           ? primaryObservations
           : selectedExercise.techniquePoints || [];
 
+      if (!reportIdRef.current) reportIdRef.current = `mirror-${Date.now()}`;
+
       const session: WorkoutMirrorSession = {
-        id: `mirror-${Date.now()}`,
+        id: reportIdRef.current,
         userId: getStorageScope() || 'local-user',
         exerciseId: selectedExercise.id,
         exerciseName: selectedExercise.name,
@@ -158,14 +256,21 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
         feedbackNotes,
       };
 
-      saveMirrorSession(session);
+      persisted = saveMirrorSessionChecked(session).ok;
+    } catch {
+      persisted = false;
     }
 
-    cameraController.stop();
-    setCompletedSets([]);
-    setCurrentSetNumber(1);
-    if (onExit) onExit();
-    else setStage('select');
+    if (!persisted) {
+      // Keep everything: report, completed sets and stage. Release the guard so the user can retry.
+      saveInFlightRef.current = false;
+      setSaveError(SAVE_FAILED_MESSAGE);
+      return;
+    }
+
+    reportSavedRef.current = true;
+    saveInFlightRef.current = false;
+    leaveAndClear();
   };
 
   // Current session object for report
@@ -220,10 +325,7 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
           exercise={selectedExercise}
           cameraController={cameraController}
           onReadyToStart={handleReadyToStart}
-          onCancel={() => {
-            cameraController.stop();
-            setStage('select');
-          }}
+          onCancel={handleCancelCalibration}
         />
       )}
 
@@ -234,10 +336,7 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
           cameraController={cameraController}
           initialSetNumber={currentSetNumber}
           onSetCompleted={handleSetCompleted}
-          onCancelSession={() => {
-            cameraController.stop();
-            setStage('select');
-          }}
+          onCancelSession={handleCancelLive}
         />
       )}
 
@@ -248,7 +347,48 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
           onLogAnotherSet={handleLogAnotherSet}
           onSaveAndExit={handleSaveAndExit}
           onDiscard={handleDiscard}
+          saveError={saveError}
         />
+      )}
+
+      {leaveRequest && (
+        <Modal
+          open
+          onClose={() => setLeaveRequest(null)}
+          title={
+            leaveRequest === 'report'
+              ? 'Discard this unsaved report?'
+              : leaveRequest === 'live'
+              ? 'Discard the current set?'
+              : 'Leave without saving?'
+          }
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setLeaveRequest(null)}>
+                {leaveRequest === 'live' ? 'Keep recording' : leaveRequest === 'calibrate' ? 'Stay here' : 'Keep report'}
+              </Button>
+              {leaveRequest === 'live' && (
+                <Button variant="secondary" onClick={returnToReport}>
+                  Discard this set only
+                </Button>
+              )}
+              {leaveRequest === 'calibrate' && (
+                <Button variant="secondary" onClick={returnToReport}>
+                  Back to report
+                </Button>
+              )}
+              <Button variant="danger" onClick={leaveAndClear}>
+                {leaveRequest === 'report' ? 'Discard report' : leaveRequest === 'live' ? 'Discard whole report' : 'Discard report and leave'}
+              </Button>
+            </>
+          }
+        >
+          <p data-testid="mirror-leave-description" className="text-sm text-zinc-300">
+            {leaveRequest === 'live'
+              ? `Only the set in progress is discarded. Your ${completedSets.length} completed set${completedSets.length === 1 ? '' : 's'} stay in this unsaved report. “Discard whole report” deletes the in-progress set and all ${completedSets.length} completed set${completedSets.length === 1 ? '' : 's'}.`
+              : `${completedSets.length} completed set${completedSets.length === 1 ? ' has' : 's have'} not been saved. Discarding deletes the whole report and cannot be undone.`}
+          </p>
+        </Modal>
       )}
     </div>
   );
