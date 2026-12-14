@@ -32,6 +32,8 @@ import { LandmarkSmoothingFilter } from '../../services/workoutMirror/jointGeome
 import { TrackingGate, TrackingStatus } from '../../services/workoutMirror/trackingGate';
 import { romClassLabel } from '../../services/workoutMirror/exerciseEngines/romAssessment';
 import type { AttemptAssessment, RomClassification } from '../../services/workoutMirror/exerciseEngines/types';
+import { abandonedAttempt } from '../../services/workoutMirror/exerciseEngines/attemptAssessment';
+import type { SetReview } from '../../services/workoutMirror/setReview';
 import { describeTracking } from '../../services/workoutMirror/trackingMessages';
 import { applyRepAdjustment, computeFinalReps, MirrorSetRejectedError } from '../../services/workoutMirror/repCount';
 import { Button } from '../ui/Button';
@@ -44,7 +46,8 @@ interface LiveMirrorViewProps {
   initialSetNumber?: number;
   targetReps?: number;
   targetDurationSec?: number;
-  onSetCompleted: (setData: MirrorSetData) => void;
+  /** `review` carries this set's attempt assessments for the unsaved report. It is not part of the stored set. */
+  onSetCompleted: (setData: MirrorSetData, review: SetReview) => void;
   onCancelSession: () => void;
   /** True while a confirmation dialog covers this view: nothing is analysed, counted or completed until it closes. */
   isHeld?: boolean;
@@ -104,6 +107,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   }
   const repRecordsRef = useRef<RepetitionRecord[]>([]);
   const frameScoresRef = useRef<number[]>([]);
+  const attemptsRef = useRef<AttemptAssessment[]>([]);
   const animFrameRef = useRef<number | null>(null);
   const lastFrameTimeRef = useRef<number>(0);
   const prevPhaseRef = useRef<MovementPhase>('idle');
@@ -161,6 +165,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
     // interrupt() reports true only when it dropped a repetition attempt that was under way, so repeated calls tally it once.
     // The tracking banner already explains an interruption, so this adds to the tally without a second notice.
     if (gateRef.current?.interrupt()) {
+      attemptsRef.current.push(abandonedAttempt());
       setNotCountedAttempts((n) => n + 1);
       tallyRom('unavailable');
     }
@@ -281,6 +286,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
 
           // How an attempt ended on this frame. Only a completed attempt changes a count, and that happens in the engine (result.repCount
           // below). Everything else is a live notice and a tally, kept apart from detectedReps.
+          if (outcome.attempt) attemptsRef.current.push(outcome.attempt);
           if (outcome.attempt && outcome.attempt.outcome !== 'completed') {
             handleNotCountedAttempt(outcome.attempt, timestamp);
           }
@@ -459,7 +465,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
     };
 
     try {
-      onSetCompleted(setData);
+      onSetCompleted(setData, { attempts: [...attemptsRef.current] });
     } catch (error) {
       // The set was not recorded: release the guard so the user can try again instead of being stuck.
       completionLockedRef.current = false;

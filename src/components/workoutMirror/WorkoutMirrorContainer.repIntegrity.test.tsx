@@ -72,7 +72,7 @@ describe('WorkoutMirrorContainer: set collection and final counts', () => {
     await complete(set({ detectedReps: 3, userAdjustedReps: -1, finalReps: 2 }));
     expect(logged).toHaveBeenCalledWith('Bodyweight Squat', 2);
     expect(text()).toContain('1 Set Completed');
-    expect(text()).toContain('Total Reps');
+    expect(text()).toContain('Confirmed Reps');
     expect(host.querySelector('.text-2xl.font-bold')?.textContent).toBe('2');
     expect(text()).toContain('3 counted by camera');
   });
@@ -132,6 +132,7 @@ describe('WorkoutMirrorContainer: set collection and final counts', () => {
     expect(text()).toContain('Good-form Hold');
     expect(text()).toContain('45s');
     expect(text()).not.toContain('Total Reps');
+    expect(text()).not.toContain('Confirmed Reps');
   });
 });
 
@@ -292,5 +293,6 @@ describe('PostWorkoutMirrorReport with stored data', () => {
     const t = await render('plank', [legacy]);
     expect(t).toContain('30s');
     expect(t).not.toContain('Total Reps');
+    expect(t).not.toContain('Confirmed Reps');
   });
 });

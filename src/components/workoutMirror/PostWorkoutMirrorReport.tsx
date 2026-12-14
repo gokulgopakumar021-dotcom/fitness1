@@ -21,6 +21,8 @@ import {
   splitCountProvenance,
   summarizeCorrections,
 } from '../../services/workoutMirror/reportMetrics';
+import type { SetReview } from '../../services/workoutMirror/setReview';
+import { MirrorSetReviewList } from './MirrorSetReviewList';
 import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -34,6 +36,8 @@ interface PostWorkoutMirrorReportProps {
   onDiscard: () => void;
   /** Set by the container when the last save attempt failed. The report stays on screen so the user can retry. */
   saveError?: string | null;
+  /** Attempt details per set (same order as session.sets). In memory only: never part of the saved record. */
+  setReviews?: (SetReview | undefined)[];
 }
 
 export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = ({
@@ -43,8 +47,8 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
   onSaveAndExit,
   onDiscard,
   saveError,
+  setReviews,
 }) => {
-  const latestSet = session.sets[session.sets.length - 1];
   // User-facing totals use the single final count (a stored 0 stays 0); the raw camera count is shown separately.
   const isHold = Boolean(exercise.isStaticHold) || isHoldExercise(session.exerciseId);
   // Provenance: sets recorded with the final-count model have a known raw camera count. Legacy sets (no `finalReps`)
@@ -123,7 +127,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
           >
             <Badge tone="warning">Not saved yet</Badge>
             <p className="mt-2 text-xs text-zinc-300 sm:text-center">
-              Select “Save form report” to keep this report.
+              Select “Save form report” to keep its counts and camera cues.
             </p>
           </div>
         </div>
@@ -132,7 +136,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
       {/* Metrics Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card className="p-4 border-line">
-          <div className="text-xs text-zinc-400 font-medium">{isHold ? 'Good-form Hold' : 'Total Reps'}</div>
+          <div className="text-xs text-zinc-400 font-medium">{isHold ? 'Good-form Hold' : allLegacy ? 'Total Reps' : 'Confirmed Reps'}</div>
           <div className="text-2xl font-bold text-white mt-1">{isHold ? `${totalHoldSeconds}s` : totalReps}</div>
           {isHold ? (
             <div className="text-label text-zinc-400 mt-1">Timed by camera</div>
@@ -192,6 +196,14 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
         </Card>
       </div>
 
+      <MirrorSetReviewList
+        exerciseId={session.exerciseId}
+        exerciseName={session.exerciseName}
+        isHold={isHold}
+        sets={session.sets}
+        reviews={setReviews}
+      />
+
       {/* Technique Feedback Breakdown */}
       <Card className="p-6 border-line space-y-4">
         <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -217,6 +229,23 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
             No camera form cues were recorded for this session.
           </p>
         )}
+      </Card>
+
+      <Card data-testid="report-data-limitations" className="space-y-2">
+        <h3 className="text-base font-bold text-white">About this data</h3>
+        <ul className="list-disc pl-4 space-y-1 text-xs text-zinc-400">
+          <li>
+            Camera measurements come from 2D pose points seen by one camera. They cover only what is named for each set and are
+            not a complete biomechanical analysis.
+          </li>
+          {!isHold && (
+            <>
+              <li>Only interruptions that dropped a movement attempt are listed. Brief tracking pauses between reps are not recorded.</li>
+              <li>Range and attempt details are available in this unsaved report only. Saving does not keep them.</li>
+            </>
+          )}
+          {legacySetCount > 0 && <li>Legacy records have no separate camera count, range assessment or attempt history.</li>}
+        </ul>
       </Card>
 
       {/* Honest note: Mirror reps live in Mirror history, not the workout log */}

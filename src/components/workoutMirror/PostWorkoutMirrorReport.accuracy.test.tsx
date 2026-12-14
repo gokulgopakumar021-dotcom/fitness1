@@ -210,6 +210,7 @@ describe('PostWorkoutMirrorReport: legacy labelling, tracking quality and target
       await render('plank', [fresh(0, 0, { holdSeconds: 50, targetDurationSec: 45, targetReps: 99 })]);
       expect(host.textContent).toContain('50s');
       expect(host.textContent).not.toContain('Total Reps');
+      expect(host.textContent).not.toContain('Confirmed Reps');
       expect(q('report-target-caption')).toBe('Hold target reached');
       expect(q('report-agreement-value')).toBe('N/A');
       expect(q('report-agreement-caption')).toBe('Not applicable to holds');
