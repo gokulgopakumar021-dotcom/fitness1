@@ -132,6 +132,8 @@ function classifyJack(m: JackMeasurement): RomAssessment {
   let shortfall: NonNullable<RomAssessment['shortfall']> = 'arms_and_feet';
   if (feetWide && !m.armsOverheadSeen) shortfall = 'arms';
   else if (m.armsOverheadSeen && m.maxFeetRatio < JACK_ROM_RULE.borderlineFeetRatio) shortfall = 'feet';
+  // Both ranges were reached, but never in the same frame (e.g. feet wide, feet closed, THEN arms up). Neither range was limited.
+  else if (feetWide && m.armsOverheadSeen) shortfall = 'combined_position';
   return { ...base, classification: 'limited', shortfall, message: romMessage('jumping_jack', 'limited', shortfall) };
 }
 
@@ -155,6 +157,7 @@ function romMessage(id: WorkoutMirrorExerciseId, c: Exclude<RomClassification, '
     if (c === 'uncertain') return 'Open position could not be confirmed; the measurement was borderline.';
     if (shortfall === 'arms') return 'Measured arm height was limited.';
     if (shortfall === 'feet') return 'Measured foot spread was limited.';
+    if (shortfall === 'combined_position') return 'Arms and feet did not reach the open position together.';
     return 'Measured open position was limited (arms and feet).';
   }
   const noun = ANGLE_ROM_RULES[id]?.noun ?? 'range';

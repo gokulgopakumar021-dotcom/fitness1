@@ -70,8 +70,12 @@ export interface RomAssessment {
   criterionValue?: number;
   /** Only for `unavailable`. */
   reason?: RomUnavailableReason;
-  /** Jumping jack, `limited` only: which part of the movement fell short. */
-  shortfall?: 'arms' | 'feet' | 'arms_and_feet';
+  /**
+   * Jumping jack, `limited` only: which part of the movement fell short.
+   * `arms` / `feet`: that one range was not reached. `arms_and_feet`: neither range was reached.
+   * `combined_position`: each range WAS reached, but never in the same frame; neither individual range was limited.
+   */
+  shortfall?: 'arms' | 'feet' | 'arms_and_feet' | 'combined_position';
   /** Short wording generated from this result and nothing else. */
   message: string;
 }

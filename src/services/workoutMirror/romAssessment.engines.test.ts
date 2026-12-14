@@ -157,12 +157,15 @@ describe('jumping jack: ROM through the engine', () => {
     expect(a.rom?.classification).toBe('uncertain');
   });
 
-  it('feet wide first and arms up only after the feet closed is not the open position: limited (arms and feet), not counted', () => {
+  it('feet wide first and arms up only after the feet closed: not counted, limited as a COMBINATION shortfall, neither range called limited', () => {
     const rest = F.PROFILES[id].rest;
     const d: F.Descriptor[] = [rest, ...F.ramp(rest, JACK.feetOnly, 6), ...F.ramp(JACK.feetOnly, { feetRatio: 1.4, arms: 1 }, 5), ...F.ramp({ feetRatio: 1.4, arms: 1 }, rest, 8)];
     const r = run(id, d);
     expect(r.finalRepCount).toBe(0);
-    expect(only(attemptsOf(r)).rom).toMatchObject({ classification: 'limited', shortfall: 'arms_and_feet' });
+    const a = only(attemptsOf(r));
+    expect(a.outcome).toBe('incomplete_range');
+    expect(a.rom).toMatchObject({ classification: 'limited', shortfall: 'combined_position', message: 'Arms and feet did not reach the open position together.' });
+    expect(a.rom?.message).not.toMatch(/limited|arm height|foot spread/i);
   });
 
   it('a small feet-only movement is not an attempt: no assessment', () => {

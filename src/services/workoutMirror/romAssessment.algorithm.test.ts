@@ -129,8 +129,32 @@ describe('jumping jack classification', () => {
     expect(sw(1.2, false, false)).toMatchObject({ classification: 'limited', shortfall: 'arms_and_feet' });
   });
 
-  it('feet wide and arms overhead at DIFFERENT moments is not the open position: limited, not sufficient', () => {
-    expect(sw(1.9, true, false)).toMatchObject({ classification: 'limited', shortfall: 'arms_and_feet' });
+  it('feet wide and arms overhead at DIFFERENT moments: each range was reached, so the shortfall is the combination, not either range', () => {
+    const a = sw(1.9, true, false);
+    expect(a).toMatchObject({ classification: 'limited', shortfall: 'combined_position', message: 'Arms and feet did not reach the open position together.' });
+    expect(a.message).not.toMatch(/limited|arm height|foot spread/i); // never says either individual range was limited
+    expect(sw(1.6, true, false)).toMatchObject({ classification: 'limited', shortfall: 'combined_position' }); // feet exactly at the criterion
+  });
+
+  it('the five jack cases are told apart, each with its own wording', () => {
+    const cases = [
+      { got: sw(1.9, false, false), c: 'limited', s: 'arms', m: 'Measured arm height was limited.' }, // 1. feet wide, arms not overhead
+      { got: sw(1.3, true, false), c: 'limited', s: 'feet', m: 'Measured foot spread was limited.' }, // 2. arms overhead, feet not wide
+      { got: sw(1.9, true, false), c: 'limited', s: 'combined_position', m: 'Arms and feet did not reach the open position together.' }, // 3. both, never together
+      { got: sw(1.9, true, true), c: 'sufficient', s: undefined, m: 'Open position target reached.' }, // 4. together
+      { got: sw(1.55, true, false), c: 'uncertain', s: undefined, m: 'Open position could not be confirmed; the measurement was borderline.' }, // 5. borderline feet, arms up
+    ];
+    for (const x of cases) {
+      expect(x.got.classification).toBe(x.c);
+      expect(x.got.shortfall).toBe(x.s);
+      expect(x.got.message).toBe(x.m);
+    }
+    expect(new Set(cases.map((x) => x.got.message)).size).toBe(5);
+  });
+
+  it('"arms and feet" limited is kept only for when NEITHER range was reached', () => {
+    expect(sw(1.2, false, false)).toMatchObject({ shortfall: 'arms_and_feet', message: 'Measured open position was limited (arms and feet).' });
+    expect(sw(1.55, false, false)).toMatchObject({ shortfall: 'arms_and_feet' }); // feet short of 1.6, arms never overhead
   });
 
   it('missing or non-finite feet spread is unavailable, never limited', () => {
