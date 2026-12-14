@@ -5,6 +5,8 @@
  * No video, camera frames, photos, or raw landmark streams are ever sent to a server.
  */
 
+import type { AttemptAssessment } from '../services/workoutMirror/exerciseEngines/types';
+
 export type WorkoutMirrorExerciseId =
   | 'squat'
   | 'pushup'
@@ -108,6 +110,12 @@ export interface RepetitionRecord {
 }
 
 export interface MirrorSetData {
+  /**
+   * The engines' and TrackingGate's assessment of each movement attempt in this set, saved with the set.
+   * Absent on records saved before this field existed and on static holds. An empty list means no attempt was assessed.
+   * Stored data is untrusted when read back: use `readAttempts` (services/workoutMirror/setReview.ts).
+   */
+  attemptAssessments?: AttemptAssessment[];
   setNumber: number;
   targetReps?: number;
   targetDurationSec?: number;

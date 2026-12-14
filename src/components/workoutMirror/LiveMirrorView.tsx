@@ -33,7 +33,6 @@ import { TrackingGate, TrackingStatus } from '../../services/workoutMirror/track
 import { romClassLabel } from '../../services/workoutMirror/exerciseEngines/romAssessment';
 import type { AttemptAssessment, RomClassification } from '../../services/workoutMirror/exerciseEngines/types';
 import { abandonedAttempt } from '../../services/workoutMirror/exerciseEngines/attemptAssessment';
-import type { SetReview } from '../../services/workoutMirror/setReview';
 import { describeTracking } from '../../services/workoutMirror/trackingMessages';
 import { applyRepAdjustment, computeFinalReps, MirrorSetRejectedError } from '../../services/workoutMirror/repCount';
 import { Button } from '../ui/Button';
@@ -46,8 +45,7 @@ interface LiveMirrorViewProps {
   initialSetNumber?: number;
   targetReps?: number;
   targetDurationSec?: number;
-  /** `review` carries this set's attempt assessments for the unsaved report. It is not part of the stored set. */
-  onSetCompleted: (setData: MirrorSetData, review: SetReview) => void;
+  onSetCompleted: (setData: MirrorSetData) => void;
   onCancelSession: () => void;
   /** True while a confirmation dialog covers this view: nothing is analysed, counted or completed until it closes. */
   isHeld?: boolean;
@@ -84,8 +82,9 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   const [trackingStatus, setTrackingStatus] = useState<TrackingStatus>('tracking');
   const [activeFeedback, setActiveFeedback] = useState<ActiveFeedbackItem | null>(null);
   const [repCompletedPulse, setRepCompletedPulse] = useState(false);
-  // Attempts that did NOT become a repetition (partial range, unconfirmed range, dropped by a tracking interruption). Live session only:
-  // never added to detectedReps, finalReps or a saved set, and never saved. A short notice explains the latest one.
+  // Attempts that did NOT become a repetition (partial range, unconfirmed range, dropped by a tracking interruption). This tally is
+  // live only and is never added to detectedReps or finalReps. The assessments themselves are collected in attemptsRef and saved
+  // with the set. A short notice explains the latest one.
   const [notCountedAttempts, setNotCountedAttempts] = useState(0);
   // Stage 3: why those attempts were not counted, split by what the range measurement could say. Same live-only rules as the tally above.
   // `limited` = measured and short; `uncertain` = borderline, the camera could not confirm; `unavailable` = tracking was interrupted,
@@ -462,10 +461,12 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
       averageFormScore: avgScore,
       reps: repRecordsRef.current,
       observationsSummary: feedbackRef.current.getObservationsSummary(),
+      // A static hold has no movement attempts, so it carries no list at all.
+      ...(isHold ? {} : { attemptAssessments: [...attemptsRef.current] }),
     };
 
     try {
-      onSetCompleted(setData, { attempts: [...attemptsRef.current] });
+      onSetCompleted(setData);
     } catch (error) {
       // The set was not recorded: release the guard so the user can try again instead of being stuck.
       completionLockedRef.current = false;
@@ -614,7 +615,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
               </span>
             </div>
 
-            {/* Attempts that were not counted: live only, never part of the count or of a saved set */}
+            {/* Attempts that were not counted: live tally, never part of the count */}
             {!isHold && notCountedAttempts > 0 && (
               <div data-testid="mirror-not-counted" className="mt-1.5 text-label font-mono uppercase tracking-wider text-zinc-400">
                 Not counted: {notCountedAttempts}

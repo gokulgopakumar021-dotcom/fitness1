@@ -15,7 +15,6 @@ import {
   resolveSetFinalReps,
   ZERO_REP_SET_REJECTED_MESSAGE,
 } from '../../services/workoutMirror/repCount';
-import type { SetReview } from '../../services/workoutMirror/setReview';
 import { getStorageScope } from '../../storage/storageScope';
 import { ExerciseSelector } from './ExerciseSelector';
 import { PreWorkoutCalibration } from './PreWorkoutCalibration';
@@ -65,8 +64,6 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
 
   const [currentSetNumber, setCurrentSetNumber] = useState(1);
   const [completedSets, setCompletedSets] = useState<MirrorSetData[]>([]);
-  // Attempt details for the unsaved report, same order as completedSets. Never written into the session record.
-  const [setReviews, setSetReviews] = useState<(SetReview | undefined)[]>([]);
   // Synchronous guard for this container's own set collection: one completed set per live set, however many times
   // the completion callback runs before React re-renders. Released whenever a new live set begins.
   const setSubmitLockedRef = useRef(false);
@@ -103,7 +100,6 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
 
   const resetReportState = () => {
     setCompletedSets([]);
-    setSetReviews([]);
     setCurrentSetNumber(1);
     setSaveError(null);
     setLeaveRequest(null);
@@ -139,7 +135,7 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
   };
 
   // Handler: Set finished in live view
-  const handleSetCompleted = (setData: MirrorSetData, review?: SetReview) => {
+  const handleSetCompleted = (setData: MirrorSetData) => {
     if (setSubmitLockedRef.current) return; // duplicate callback for a set that is already being collected
     // Defensive validation at the container boundary (the live view already blocks this). A repetition set whose
     // resolved final count is zero is refused before anything happens: it is not appended, the workout callback is
@@ -158,7 +154,6 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
         onSetLoggedToWorkout(selectedExercise.name, resolveSetFinalReps(setData, selectedExercise.id));
       }
       setCompletedSets((prev) => [...prev, setData]);
-      setSetReviews((prev) => [...prev, review]);
       setStage('report');
     } catch (error) {
       setSubmitLockedRef.current = false; // nothing was collected: let the user try again
@@ -377,7 +372,6 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
           onSaveAndExit={handleSaveAndExit}
           onDiscard={handleDiscard}
           saveError={saveError}
-          setReviews={setReviews}
         />
       )}
 

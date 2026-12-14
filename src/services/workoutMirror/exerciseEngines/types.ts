@@ -94,7 +94,7 @@ export interface EngineFrameResult {
   debugMetrics?: Record<string, number | string>;
   /**
    * Present only on the single frame on which an attempt ends (the return to the start posture), never repeated on later frames.
-   * Live-session information only: it is not part of what is stored, and it never changes `repCount`.
+   * The live view collects these and saves them with the set. It never changes `repCount`.
    */
   attempt?: AttemptAssessment;
 }

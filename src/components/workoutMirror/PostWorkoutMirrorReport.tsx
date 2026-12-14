@@ -21,7 +21,6 @@ import {
   splitCountProvenance,
   summarizeCorrections,
 } from '../../services/workoutMirror/reportMetrics';
-import type { SetReview } from '../../services/workoutMirror/setReview';
 import { MirrorSetReviewList } from './MirrorSetReviewList';
 import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
@@ -36,8 +35,6 @@ interface PostWorkoutMirrorReportProps {
   onDiscard: () => void;
   /** Set by the container when the last save attempt failed. The report stays on screen so the user can retry. */
   saveError?: string | null;
-  /** Attempt details per set (same order as session.sets). In memory only: never part of the saved record. */
-  setReviews?: (SetReview | undefined)[];
 }
 
 export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = ({
@@ -47,7 +44,6 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
   onSaveAndExit,
   onDiscard,
   saveError,
-  setReviews,
 }) => {
   // User-facing totals use the single final count (a stored 0 stays 0); the raw camera count is shown separately.
   const isHold = Boolean(exercise.isStaticHold) || isHoldExercise(session.exerciseId);
@@ -127,7 +123,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
           >
             <Badge tone="warning">Not saved yet</Badge>
             <p className="mt-2 text-xs text-zinc-300 sm:text-center">
-              Select “Save form report” to keep its counts and camera cues.
+              Select “Save form report” to keep this report.
             </p>
           </div>
         </div>
@@ -201,7 +197,6 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
         exerciseName={session.exerciseName}
         isHold={isHold}
         sets={session.sets}
-        reviews={setReviews}
       />
 
       {/* Technique Feedback Breakdown */}
@@ -241,7 +236,7 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
           {!isHold && (
             <>
               <li>Only interruptions that dropped a movement attempt are listed. Brief tracking pauses between reps are not recorded.</li>
-              <li>Range and attempt details are available in this unsaved report only. Saving does not keep them.</li>
+              <li>Available range and attempt details are saved with each set. Records saved by earlier versions may not contain them.</li>
             </>
           )}
           {legacySetCount > 0 && <li>Legacy records have no separate camera count, range assessment or attempt history.</li>}

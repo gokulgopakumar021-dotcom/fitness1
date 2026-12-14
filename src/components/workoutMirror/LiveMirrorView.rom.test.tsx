@@ -222,7 +222,8 @@ describe('LiveMirrorView: live ROM feedback explains attempts that were not coun
       const set = onSet.mock.calls[0][0] as MirrorSetData;
       expect(set.detectedReps).toBe(0);
       expect(set.finalReps).toBe(1);
-      expect(JSON.stringify(set)).not.toMatch(/rom|limited|uncertain|unavailable/i); // live-only: nothing about ROM is saved
+      // Saved with the set (Phase 4 Stage 3 Correction 1), beside the counts it never changes.
+      expect(set.attemptAssessments?.map((a) => a.rom?.classification)).toEqual(['limited', 'uncertain']);
     });
   });
 
@@ -240,6 +241,7 @@ describe('LiveMirrorView: live ROM feedback explains attempts that were not coun
       const set = onSet.mock.calls[0][0] as MirrorSetData;
       expect(set.detectedReps).toBe(0);
       expect(set.holdSeconds).toBeGreaterThanOrEqual(2);
+      expect(set).not.toHaveProperty('attemptAssessments'); // a hold gets no repetition assessments
     });
   });
 });

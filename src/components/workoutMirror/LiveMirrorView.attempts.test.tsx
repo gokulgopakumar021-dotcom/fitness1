@@ -154,7 +154,10 @@ describe('LiveMirrorView: attempts that are not counted', () => {
     const set = onSet.mock.calls[0][0] as MirrorSetData;
     expect(set).toMatchObject({ detectedReps: 1, userAdjustedReps: 0, finalReps: 1 });
     expect(set.reps).toHaveLength(1);
-    expect(JSON.stringify(set)).not.toMatch(/not counted|incomplete|partial|uncertain|abandoned/i);
+    // Attempts that were not counted are kept only in their own field (Phase 4 Stage 3 Correction 1), never among the reps or cues.
+    const { attemptAssessments, ...countsAndCues } = set;
+    expect(attemptAssessments?.map((a) => a.outcome)).toEqual(['incomplete_range', 'completed', 'incomplete_range']);
+    expect(JSON.stringify(countsAndCues)).not.toMatch(/not counted|incomplete|partial|uncertain|abandoned/i);
     expect(Object.keys(set.observationsSummary ?? {}).some((k) => /not counted/i.test(k))).toBe(false);
   });
 

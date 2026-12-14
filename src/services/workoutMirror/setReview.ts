@@ -1,19 +1,23 @@
 /**
- * Workout Mirror: what the post-workout report can say about the movement attempts of one set.
- *
- * A SetReview lives in memory for the unsaved report only. It is deliberately NOT part of MirrorSetData or WorkoutMirrorSession,
- * so the stored record format is unchanged and a saved report does not keep these details.
+ * Workout Mirror: what the set-by-set review can say about the movement attempts of one set, read from that set's
+ * optional `attemptAssessments`.
  *
  * It only groups the assessments the engines and the TrackingGate already produced (Phase 3). No threshold, classification,
  * measurement or grade is created here.
  */
-import { WorkoutMirrorExerciseId } from '../../types/workoutMirror';
+import { MirrorSetData, WorkoutMirrorExerciseId } from '../../types/workoutMirror';
 import type { AttemptAssessment, AttemptOutcomeKind, RomAssessment, RomClassification } from './exerciseEngines/types';
 import { ANGLE_ROM_RULES, JACK_ROM_RULE } from './exerciseEngines/romAssessment';
 
-export interface SetReview {
-  attempts: AttemptAssessment[];
+export interface StoredAttempts {
+  /** null: this set has no assessment list (older record, or nothing usable was stored). */
+  attempts: AttemptAssessment[] | null;
+  /** True when some stored assessment data was malformed and is not shown. */
+  unreadable: boolean;
 }
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => list.includes(v as T);
 
 export const OUTCOME_ORDER: readonly AttemptOutcomeKind[] = ['completed', 'uncertain_range', 'incomplete_range', 'abandoned_tracking'];
 
@@ -44,6 +48,34 @@ export const ROM_LABELS: Record<RomClassification, string> = {
   uncertain: 'Uncertain',
   unavailable: 'Unavailable',
 };
+
+/**
+ * Reads a set's stored assessments for display. It never writes, repairs or invents: an entry without a known outcome is
+ * skipped, and an unreadable range part is left out (so it shows as unavailable). The stored record is not touched.
+ */
+export function readAttempts(set: Pick<MirrorSetData, 'attemptAssessments'>): StoredAttempts {
+  const stored: unknown = set.attemptAssessments;
+  if (stored === undefined) return { attempts: null, unreadable: false };
+  if (!Array.isArray(stored)) return { attempts: null, unreadable: true };
+  let unreadable = false;
+  const attempts: AttemptAssessment[] = [];
+  for (const entry of stored as unknown[]) {
+    if (!isObject(entry) || !oneOf(OUTCOME_ORDER, entry.outcome)) {
+      unreadable = true;
+      continue;
+    }
+    const attempt = entry as unknown as AttemptAssessment;
+    const rom: unknown = entry.rom;
+    if (rom === undefined || (isObject(rom) && oneOf(ROM_ORDER, rom.classification) && typeof rom.message === 'string')) {
+      attempts.push(attempt);
+    } else {
+      unreadable = true;
+      attempts.push({ ...attempt, rom: undefined });
+    }
+  }
+  // Nothing usable in a non-empty list is not the same as "no attempt was assessed".
+  return { attempts: attempts.length === 0 && unreadable ? null : attempts, unreadable };
+}
 
 export function countOutcomes(attempts: AttemptAssessment[]): { outcome: AttemptOutcomeKind; count: number }[] {
   return OUTCOME_ORDER.map((outcome) => ({ outcome, count: attempts.filter((a) => a.outcome === outcome).length })).filter(

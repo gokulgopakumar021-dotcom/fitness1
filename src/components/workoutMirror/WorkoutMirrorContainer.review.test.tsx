@@ -1,5 +1,5 @@
 /**
- * U6-D Phase 4 Stage 3: attempt details reach the report from a live set, and are not written to storage.
+ * U6-D Phase 4 Stage 3: attempt details reach the report from a live set and are saved with that set.
  * Real container, LiveMirrorView, engines, TrackingGate, report and storage. Calibration, camera, pose service and voice are stubbed.
  */
 import React, { act } from 'react';
@@ -91,7 +91,7 @@ describe('WorkoutMirrorContainer: the post-workout review of a live set', () => 
   const blocks = () => Array.from(host.querySelectorAll('[data-testid="report-set"]'));
   const q = (id: string, block = 0) => blocks()[block]?.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
 
-  it('shows each set its own attempts and correction, and saves only the existing fields', async () => {
+  it('shows each set its own attempts and correction, and saves each list with its own set', async () => {
     await feed(attempt());
     await feed(attempt(120));
     await feed(attempt(99));
@@ -121,6 +121,10 @@ describe('WorkoutMirrorContainer: the post-workout review of a live set', () => 
     await click('Save form report');
     const [saved] = getMirrorSessions();
     expect(saved.sets.map((s) => [s.detectedReps, s.userAdjustedReps, s.finalReps])).toEqual([[1, 1, 2], [1, 0, 1]]);
-    expect(JSON.stringify(saved)).not.toMatch(/attempts|rom|outcome|uncertain|abandoned/i);
+    expect(saved.sets.map((s) => s.attemptAssessments?.map((a) => a.outcome))).toEqual([
+      ['completed', 'incomplete_range', 'uncertain_range', 'abandoned_tracking'],
+      ['completed'],
+    ]);
+    expect(saved.sets[0].attemptAssessments?.map((a) => a.rom?.classification)).toEqual(['sufficient', 'limited', 'uncertain', 'unavailable']);
   });
 });

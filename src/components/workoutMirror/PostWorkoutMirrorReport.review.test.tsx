@@ -13,7 +13,7 @@ import {
   incompleteRangeAttempt,
   uncertainRangeAttempt,
 } from '../../services/workoutMirror/exerciseEngines/attemptAssessment';
-import type { SetReview } from '../../services/workoutMirror/setReview';
+import type { AttemptAssessment } from '../../services/workoutMirror/exerciseEngines/types';
 import type { MirrorSetData, WorkoutMirrorExerciseId, WorkoutMirrorSession } from '../../types/workoutMirror';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -44,16 +44,17 @@ describe('PostWorkoutMirrorReport: set-by-set review', () => {
   async function render(
     exerciseId: WorkoutMirrorExerciseId,
     sets: MirrorSetData[],
-    reviews?: (SetReview | undefined)[],
+    reviews?: ({ attempts: AttemptAssessment[] } | undefined)[],
     saveError?: string
   ) {
     const session: WorkoutMirrorSession = {
       id: 's', userId: 'u', exerciseId, exerciseName: EXERCISE_CATALOG[exerciseId].name, startedAt: new Date().toISOString(),
-      totalDurationSec: 60, overallConsistencyScore: 91, primaryObservations: [], feedbackNotes: [], sets,
+      totalDurationSec: 60, overallConsistencyScore: 91, primaryObservations: [], feedbackNotes: [],
+      sets: sets.map((s, i) => (reviews?.[i] ? { ...s, attemptAssessments: reviews[i]!.attempts } : s)),
     };
     await act(async () => {
       root.render(
-        <PostWorkoutMirrorReport exercise={EXERCISE_CATALOG[exerciseId]} session={session} setReviews={reviews} saveError={saveError}
+        <PostWorkoutMirrorReport exercise={EXERCISE_CATALOG[exerciseId]} session={session} saveError={saveError}
           onLogAnotherSet={() => {}} onSaveAndExit={() => {}} onDiscard={() => {}} />
       );
     });
@@ -173,7 +174,9 @@ describe('PostWorkoutMirrorReport: set-by-set review', () => {
     await render('squat', [fresh(2, 0)], [{ attempts: [] }], 'The report could not be stored');
     const limits = host.querySelector('[data-testid="report-data-limitations"]')!.textContent!;
     expect(limits).toContain('not a complete biomechanical analysis');
-    expect(limits).toContain('Saving does not keep them.');
+    expect(limits).toContain('Available range and attempt details are saved with each set.');
+    expect(limits).toContain('earlier versions may not contain them');
+    expect(text()).not.toMatch(/unsaved report only|does not keep/i);
     expect(host.querySelector('[data-testid="report-save-status"]')?.textContent).toContain('Not saved yet');
     expect(host.querySelector('[data-testid="report-save-error"]')?.textContent).toContain('could not be stored');
   });

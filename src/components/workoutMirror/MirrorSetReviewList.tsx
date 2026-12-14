@@ -12,8 +12,8 @@ import {
   describeRomMeasure,
   groupRomFindings,
   OUTCOME_COPY,
+  readAttempts,
   ROM_LABELS,
-  SetReview,
 } from '../../services/workoutMirror/setReview';
 import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
@@ -23,8 +23,6 @@ interface MirrorSetReviewListProps {
   exerciseName: string;
   isHold: boolean;
   sets: MirrorSetData[];
-  /** Same order as `sets`. A missing entry means no attempt details were recorded for that set. */
-  reviews?: (SetReview | undefined)[];
 }
 
 const Figure: React.FC<{ label: string; value: string; testId: string }> = ({ label, value, testId }) => (
@@ -36,17 +34,15 @@ const Figure: React.FC<{ label: string; value: string; testId: string }> = ({ la
   </div>
 );
 
-const RepSetBody: React.FC<{ exerciseId: WorkoutMirrorExerciseId; set: MirrorSetData; review?: SetReview }> = ({
-  exerciseId,
-  set,
-  review,
-}) => {
+const RepSetBody: React.FC<{ exerciseId: WorkoutMirrorExerciseId; set: MirrorSetData }> = ({ exerciseId, set }) => {
   const legacy = isLegacySet(set);
   const final = resolveSetFinalReps(set, exerciseId);
   const camera = resolveSetDetectedReps(set, exerciseId);
   const delta = final - camera;
   const signed = delta > 0 ? `+${delta}` : String(delta);
-  const attempts = review?.attempts ?? [];
+  const stored = readAttempts(set);
+  const recorded = stored.attempts !== null;
+  const attempts = stored.attempts ?? [];
   const measure = describeRomMeasure(exerciseId);
   const findings = groupRomFindings(exerciseId, attempts);
   const outcomes = countOutcomes(attempts);
@@ -76,7 +72,7 @@ const RepSetBody: React.FC<{ exerciseId: WorkoutMirrorExerciseId; set: MirrorSet
           {attempts.length === 0
             ? legacy
               ? 'Not assessed. This legacy record has no range data.'
-              : review
+              : recorded
               ? 'Not assessed. No movement attempt was assessed in this set.'
               : 'Unavailable. No assessment was recorded for this set.'
             : countRom(attempts)
@@ -88,11 +84,16 @@ const RepSetBody: React.FC<{ exerciseId: WorkoutMirrorExerciseId; set: MirrorSet
           {outcomes.length === 0
             ? legacy
               ? 'Legacy record, no attempt history.'
-              : review
+              : recorded
               ? 'None recorded.'
               : 'No attempt history was recorded for this set.'
             : outcomes.map((o) => `${OUTCOME_COPY[o.outcome].label} ${o.count}`).join(' · ')}
         </p>
+        {stored.unreadable && (
+          <p data-testid="set-unreadable" className="text-zinc-400">
+            Some stored assessment data for this set could not be read and is not shown.
+          </p>
+        )}
         {!legacy && delta > 0 && (
           <p className="text-zinc-400">Reps you added have no camera range or attempt assessment of their own.</p>
         )}
@@ -134,7 +135,6 @@ export const MirrorSetReviewList: React.FC<MirrorSetReviewListProps> = ({
   exerciseName,
   isHold,
   sets,
-  reviews,
 }) => (
   <section aria-label="Set-by-set review" className="space-y-3">
     <h3 className="text-base font-bold text-white">Set-by-set review</h3>
@@ -161,7 +161,7 @@ export const MirrorSetReviewList: React.FC<MirrorSetReviewListProps> = ({
             </p>
           </>
         ) : (
-          <RepSetBody exerciseId={exerciseId} set={set} review={reviews?.[index]} />
+          <RepSetBody exerciseId={exerciseId} set={set} />
         )}
       </Card>
     ))}
