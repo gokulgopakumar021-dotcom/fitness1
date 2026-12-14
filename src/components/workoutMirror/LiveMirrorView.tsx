@@ -75,6 +75,9 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
   const [repAdjustment, setRepAdjustment] = useState(0);
   const [completionNotice, setCompletionNotice] = useState<string | null>(null);
   const [zeroConfirmed, setZeroConfirmed] = useState(false);
+  // True from the moment the set is handed to the container until it is rejected. It only disables the correction buttons
+  // visually; the real guard is completionLockedRef, which every handler checks first.
+  const [setLocked, setSetLocked] = useState(false);
   const [phase, setPhase] = useState<MovementPhase>('idle');
   const [formScore, setFormScore] = useState(95);
   // Tracking state from the TrackingGate: normal / pose partly hidden or unstable / lost / just recovered. No confidence number is shown.
@@ -401,6 +404,14 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
     setRepAdjustment((prev) => applyRepAdjustment(prevRepCountRef.current, prev, delta));
   };
 
+  // Reset puts the adjustment back to zero, so the final count equals the camera count again. It touches nothing else:
+  // not the detected count, not the engine, not the collected attempt assessments or ROM results, not the observations.
+  // Setting an absolute 0 (not a delta) makes it idempotent, so a double tap or a rapid burst cannot over-correct.
+  const handleResetAdjustment = () => {
+    if (isHold || completionLockedRef.current || isHeldRef.current) return;
+    setRepAdjustment(0);
+  };
+
   // Any change to what the user sees clears the notice and any pending hold confirmation.
   useEffect(() => {
     setZeroConfirmed(false);
@@ -445,6 +456,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
     }
 
     completionLockedRef.current = true;
+    setSetLocked(true);
     globalVoiceCoach.stop();
 
     const avgScore = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
@@ -470,6 +482,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
     } catch (error) {
       // The set was not recorded: release the guard so the user can try again instead of being stuck.
       completionLockedRef.current = false;
+      setSetLocked(false);
       setCompletionNotice(
         error instanceof MirrorSetRejectedError ? error.message : 'The set could not be recorded. Please try again.'
       );
@@ -492,6 +505,8 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
 
   // The displayed count is always the final count. For a static hold it is the good-form hold in seconds.
   const currentCount = isHold ? detectedReps : computeFinalReps(detectedReps, repAdjustment);
+
+  const formatAdjustment = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `-${Math.abs(n)}` : '0');
 
   const formatTimer = (totalSeconds: number) => {
     const mins = Math.floor(totalSeconds / 60);
@@ -605,7 +620,7 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
         <div className="absolute right-4 sm:right-6 top-24 z-20 flex flex-col items-end">
           <div className="p-3 sm:p-4 rounded-2xl bg-black/60 backdrop-blur-md border border-white/15 text-right shadow-2xl">
             <div className="text-label uppercase font-mono tracking-wider text-zinc-400">
-              {exercise.isStaticHold ? 'Good Form Hold' : 'Reps Completed'}
+              {exercise.isStaticHold ? 'Good Form Hold' : 'Final Reps'}
             </div>
             <div className="text-4xl sm:text-5xl font-black text-volt-adaptive drop-shadow-[0_0_20px_rgba(204,255,0,0.4)]">
               <span data-testid="mirror-final-count">{currentCount}</span>
@@ -614,6 +629,27 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
                 {exercise.isStaticHold && 's'}
               </span>
             </div>
+
+            {/* Stage 4: the three values kept apart. Camera count and the user's correction are separate; the big number is their sum. */}
+            {!isHold && (
+              <div data-testid="mirror-count-breakdown" className="mt-2 pt-2 border-t border-white/10 text-label font-mono tracking-wide space-y-0.5">
+                <div className="flex justify-between gap-4 text-zinc-300">
+                  <span className="text-zinc-400">Camera detected</span>
+                  <span data-testid="mirror-camera-count">{detectedReps}</span>
+                </div>
+                <div className="flex justify-between gap-4 text-zinc-300">
+                  <span className="text-zinc-400">Your adjustment</span>
+                  <span data-testid="mirror-adjustment">{formatAdjustment(repAdjustment)}</span>
+                </div>
+                {repAdjustment !== 0 && (
+                  <div data-testid="mirror-adjustment-note" className="text-zinc-400 normal-case">
+                    {repAdjustment > 0
+                      ? `${repAdjustment} added by you, not detected by the camera`
+                      : `${Math.abs(repAdjustment)} removed by you from the camera count`}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Attempts that were not counted: live tally, never part of the count */}
             {!isHold && notCountedAttempts > 0 && (
@@ -643,22 +679,34 @@ export const LiveMirrorView: React.FC<LiveMirrorViewProps> = ({
 
           {/* Manual rep adjust buttons (repetition exercises only; a hold is time, not reps) */}
           {!isHold && (
-          <div className="flex items-center gap-1.5 mt-2">
+          <div className="flex flex-wrap items-center justify-end gap-1.5 mt-2">
             <button
               onClick={() => handleManualRepAdjust(-1)}
-              className="p-2 rounded-xl bg-black/60 backdrop-blur-md text-zinc-300 hover:text-white border border-white/10"
-              title="Decrement rep"
+              disabled={setLocked || currentCount === 0}
+              className="p-2 rounded-xl bg-black/60 backdrop-blur-md text-zinc-300 hover:text-white border border-white/10 disabled:opacity-40"
+              title="Remove 1 rep from the count"
               aria-label="Subtract 1 rep"
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={() => handleManualRepAdjust(1)}
-              className="p-2 rounded-xl bg-black/60 backdrop-blur-md text-zinc-300 hover:text-white border border-white/10"
-              title="Increment rep"
+              disabled={setLocked}
+              className="p-2 rounded-xl bg-black/60 backdrop-blur-md text-zinc-300 hover:text-white border border-white/10 disabled:opacity-40"
+              title="Add 1 rep to the count"
               aria-label="Add 1 rep"
             >
               <Plus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={handleResetAdjustment}
+              disabled={setLocked || repAdjustment === 0}
+              className="px-2.5 py-2 rounded-xl bg-black/60 backdrop-blur-md text-zinc-300 hover:text-white border border-white/10 disabled:opacity-40 inline-flex items-center gap-1 text-label font-mono uppercase tracking-wider"
+              title={repAdjustment === 0 ? 'No correction to reset' : 'Remove your correction and use the camera count'}
+              aria-label="Reset to camera count"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
             </button>
           </div>
           )}
