@@ -198,13 +198,13 @@ export const PostWorkoutMirrorReport: React.FC<PostWorkoutMirrorReportProps> = (
 
         {/* Top correction advice if any were detected */}
         {topCorrection && (
-          <div className="p-4 rounded-xl bg-amber-950/40 border border-amber-500/30 flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          <div data-testid="report-camera-cue-card" className="p-4 rounded-xl bg-surface-2 border border-line flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-zinc-400 shrink-0 mt-0.5" />
             <div>
-              <h4 className="text-xs font-semibold text-amber-300 uppercase tracking-wider">
+              <h4 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">
                 Most frequent camera cue ({topCorrection[1]} time{plural(topCorrection[1])})
               </h4>
-              <p className="text-xs text-amber-100/90 mt-1">{topCorrection[0]}</p>
+              <p className="text-xs text-zinc-100 mt-1">{topCorrection[0]}</p>
             </div>
           </div>
         )}

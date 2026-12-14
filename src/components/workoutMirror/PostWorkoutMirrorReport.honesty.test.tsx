@@ -154,4 +154,62 @@ describe('PostWorkoutMirrorReport: honest copy and labels', () => {
       expect(q('report-agreement-caption')).toContain('new sets only');
     });
   });
+
+  describe('camera cue card is neutral', () => {
+    const POS = 'Squat depth target reached.';
+    const NEG = 'Keep your chest up.';
+    const card = () => host.querySelector('[data-testid="report-camera-cue-card"]');
+    const heading = () => card()?.querySelector('h4')?.textContent ?? null;
+    const message = () => card()?.querySelector('p')?.textContent ?? null;
+    const AMBER_OR_WARNING = /amber|yellow|orange|red-|rose-|warning|danger/;
+    /** Every class on the card and all its descendants, plus the icon's SVG classes. */
+    const classesOf = () =>
+      [card(), ...Array.from(card()?.querySelectorAll('*') ?? [])]
+        .map((el) => el?.getAttribute('class') ?? '')
+        .join(' ');
+
+    it('renders a positive observation in the neutral card', async () => {
+      await render('squat', [fresh(10, 0, { observationsSummary: { [POS]: 4 } })]);
+      expect(card()).not.toBeNull();
+      expect(message()).toBe(POS);
+      expect(heading()).toBe('Most frequent camera cue (4 times)');
+      expect(classesOf()).not.toMatch(AMBER_OR_WARNING);
+      expect(card()?.className).toContain('bg-surface-2');
+      expect(card()?.className).toContain('border-line');
+    });
+
+    it('renders a negative observation in the same neutral card', async () => {
+      await render('squat', [fresh(10, 0, { observationsSummary: { [NEG]: 1 } })]);
+      expect(card()).not.toBeNull();
+      expect(message()).toBe(NEG);
+      expect(heading()).toBe('Most frequent camera cue (1 time)');
+      expect(classesOf()).not.toMatch(AMBER_OR_WARNING);
+      expect(card()?.className).toContain('bg-surface-2');
+      expect(card()?.className).toContain('border-line');
+    });
+
+    it('uses identical styling for positive and negative observations', async () => {
+      await render('squat', [fresh(10, 0, { observationsSummary: { [POS]: 2 } })]);
+      const positiveClasses = classesOf();
+      await render('squat', [fresh(10, 0, { observationsSummary: { [NEG]: 2 } })]);
+      expect(classesOf()).toBe(positiveClasses);
+    });
+
+    it('keeps selection, frequency and wording: the most frequent message across sets wins, counts are summed', async () => {
+      await render('squat', [
+        fresh(5, 0, { observationsSummary: { [POS]: 2, [NEG]: 1 } }),
+        fresh(5, 0, { observationsSummary: { [NEG]: 2 } }),
+      ]);
+      expect(message()).toBe(NEG);
+      expect(heading()).toBe('Most frequent camera cue (3 times)');
+      expect(host.querySelectorAll('[data-testid="report-camera-cue-card"]').length).toBe(1);
+    });
+
+    it('keeps the no-cues state unchanged and renders no cue card', async () => {
+      await render('squat', [fresh(10, 0)]);
+      expect(card()).toBeNull();
+      expect(q('report-no-cues')).toBe('No camera form cues were recorded for this session.');
+      expect(host.querySelector('[data-testid="report-no-cues"]')?.className).toBe('text-xs text-zinc-400');
+    });
+  });
 });
