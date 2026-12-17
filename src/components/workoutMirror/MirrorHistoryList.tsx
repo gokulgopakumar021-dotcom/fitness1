@@ -14,6 +14,8 @@ import { PageHeader } from '../ui/PageHeader';
 
 interface MirrorHistoryListProps {
   onBack: () => void;
+  /** When provided, each session offers a read-only detail view. */
+  onOpenSession?: (item: MirrorHistoryItem) => void;
 }
 
 const Figure: React.FC<{ label: string; value: string; testId: string }> = ({ label, value, testId }) => (
@@ -40,7 +42,7 @@ function totalFigure(item: MirrorHistoryItem): { label: string; value: string } 
   };
 }
 
-const HistoryItem: React.FC<{ item: MirrorHistoryItem }> = ({ item }) => {
+const HistoryItem: React.FC<{ item: MirrorHistoryItem; onOpen?: (item: MirrorHistoryItem) => void }> = ({ item, onOpen }) => {
   const total = totalFigure(item);
   return (
     <Card data-testid="mirror-history-item" className="space-y-3">
@@ -70,12 +72,22 @@ const HistoryItem: React.FC<{ item: MirrorHistoryItem }> = ({ item }) => {
           This exercise is no longer in the exercise list, so its total is not shown.
         </p>
       )}
+      {onOpen && (
+        <Button
+          variant="secondary"
+          size="sm"
+          aria-label={`View review of ${item.exerciseName}, ${formatSessionDate(item.sessionDate)}`}
+          onClick={() => onOpen(item)}
+        >
+          View review
+        </Button>
+      )}
     </Card>
   );
 };
 
 /** Read-only list of saved Workout Mirror sessions. Reads once on open and never writes. */
-export const MirrorHistoryList: React.FC<MirrorHistoryListProps> = ({ onBack }) => {
+export const MirrorHistoryList: React.FC<MirrorHistoryListProps> = ({ onBack, onOpenSession }) => {
   const { items, skippedCount } = useMemo(() => readMirrorHistory(), []);
 
   return (
@@ -111,7 +123,7 @@ export const MirrorHistoryList: React.FC<MirrorHistoryListProps> = ({ onBack }) 
       ) : (
         <div className="space-y-3">
           {items.map((item, index) => (
-            <HistoryItem key={`${item.id}-${index}`} item={item} />
+            <HistoryItem key={`${item.id}-${index}`} item={item} onOpen={onOpenSession} />
           ))}
         </div>
       )}

@@ -130,4 +130,59 @@ describe('WorkoutMirrorContainer: saved history', () => {
     expect(q('calibration')).not.toBeNull();
     expect(h.calMounts).toBeGreaterThan(0);
   });
+
+  describe('saved-session detail (Stage 5B)', () => {
+    const second: WorkoutMirrorSession = { ...stored, id: 'b', exerciseName: 'Push-up', exerciseId: 'pushup', endedAt: '2026-03-04T08:00:00.000Z' };
+    const names = () => Array.from(host.querySelectorAll('[data-testid="mirror-history-name"]')).map((n) => n.textContent);
+    const viewButtons = () => Array.from(host.querySelectorAll('button')).filter((b) => b.textContent?.trim() === 'View review') as HTMLButtonElement[];
+
+    it('1, 12. opens the chosen session, goes back to the same list, and back again to the landing screen', async () => {
+      localStorage.setItem(KEY, JSON.stringify([stored, second]));
+      await open();
+      await click('Saved history');
+      expect(names()).toEqual(['Bodyweight Squat', 'Push-up']);
+      await act(async () => viewButtons()[1]?.click());
+      expect(q('mirror-history-detail')).not.toBeNull();
+      expect(q('mirror-history')).toBeNull();
+      expect(host.querySelector('h1,h2')?.textContent).toBe('Push-up');
+      expect(host.querySelectorAll('[data-testid="report-set"]')).toHaveLength(1);
+      await click('Back to history');
+      expect(q('mirror-history-detail')).toBeNull();
+      expect(q('mirror-history')).not.toBeNull();
+      expect(names()).toEqual(['Bodyweight Squat', 'Push-up']); // same order and contents
+      await click('Back to exercises');
+      expect(host.textContent).toContain('AI Workout Mirror');
+    });
+
+    it('14. opening and closing history and detail never mounts the live view or calibration and never touches camera or pose', async () => {
+      localStorage.setItem(KEY, JSON.stringify([stored, second]));
+      await open();
+      await click('Saved history');
+      await act(async () => viewButtons()[0]?.click());
+      await click('Back to history');
+      await act(async () => viewButtons()[1]?.click());
+      await click('Back to history');
+      await click('Back to exercises');
+      expect(h.liveMounts).toBe(0);
+      expect(h.calMounts).toBe(0);
+      expect(h.cameraStart).not.toHaveBeenCalled();
+      expect(h.poseInit).not.toHaveBeenCalled();
+      expect(h.poseDetect).not.toHaveBeenCalled();
+    });
+
+    it('13. nothing is written while history and detail are opened, browsed and closed', async () => {
+      localStorage.setItem(KEY, JSON.stringify([null, stored, { id: 'bad', sets: 4 }, second]));
+      const raw = localStorage.getItem(KEY);
+      const setItem = vi.spyOn(Storage.prototype, 'setItem');
+      const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
+      await open();
+      await click('Saved history');
+      await act(async () => viewButtons()[0]?.click());
+      await click('Back to history');
+      await click('Back to exercises');
+      expect(localStorage.getItem(KEY)).toBe(raw);
+      expect(setItem).not.toHaveBeenCalled();
+      expect(removeItem).not.toHaveBeenCalled();
+    });
+  });
 });

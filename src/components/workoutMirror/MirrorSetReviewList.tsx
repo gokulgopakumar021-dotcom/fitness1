@@ -6,11 +6,14 @@ import {
   resolveSetHoldSeconds,
 } from '../../services/workoutMirror/repCount';
 import { isLegacySet } from '../../services/workoutMirror/reportMetrics';
+import type { SavedSetFigures } from '../../services/workoutMirror/mirrorHistory';
 import {
   countOutcomes,
   countRom,
   describeRomMeasure,
+  describeSavedRomMeasure,
   groupRomFindings,
+  groupSavedRomFindings,
   OUTCOME_COPY,
   readAttempts,
   ROM_LABELS,
@@ -23,6 +26,12 @@ interface MirrorSetReviewListProps {
   exerciseName: string;
   isHold: boolean;
   sets: MirrorSetData[];
+  /**
+   * Saved-session mode (read-only history). When given, every figure comes from the validated saved figures and every
+   * ROM line is worded from the stored assessment alone, so nothing is clamped to zero or read from the current rules.
+   * Without it (the live report) behaviour is exactly as before.
+   */
+  savedFigures?: (set: MirrorSetData) => SavedSetFigures;
 }
 
 const Figure: React.FC<{ label: string; value: string; testId: string }> = ({ label, value, testId }) => (
@@ -34,33 +43,42 @@ const Figure: React.FC<{ label: string; value: string; testId: string }> = ({ la
   </div>
 );
 
-const RepSetBody: React.FC<{ exerciseId: WorkoutMirrorExerciseId; set: MirrorSetData }> = ({ exerciseId, set }) => {
-  const legacy = isLegacySet(set);
-  const final = resolveSetFinalReps(set, exerciseId);
-  const camera = resolveSetDetectedReps(set, exerciseId);
-  const delta = final - camera;
-  const signed = delta > 0 ? `+${delta}` : String(delta);
+const RepSetBody: React.FC<{
+  exerciseId: WorkoutMirrorExerciseId;
+  set: MirrorSetData;
+  saved?: SavedSetFigures;
+}> = ({ exerciseId, set, saved }) => {
+  const legacy = saved ? saved.legacy : isLegacySet(set);
+  const final: number | null = saved ? saved.final : resolveSetFinalReps(set, exerciseId);
+  const camera: number | null = saved ? saved.camera : resolveSetDetectedReps(set, exerciseId);
+  const delta: number | null = saved ? saved.adjustment : (final as number) - (camera as number);
+  const signed = delta !== null && delta > 0 ? `+${delta}` : String(delta);
   const stored = readAttempts(set);
   const recorded = stored.attempts !== null;
   const attempts = stored.attempts ?? [];
-  const measure = describeRomMeasure(exerciseId);
-  const findings = groupRomFindings(exerciseId, attempts);
+  const measure = saved ? describeSavedRomMeasure(attempts) : describeRomMeasure(exerciseId);
+  const findings = saved ? groupSavedRomFindings(attempts) : groupRomFindings(exerciseId, attempts);
   const outcomes = countOutcomes(attempts);
+  const countsUnreadable = camera === null || final === null || delta === null;
 
   return (
     <>
       <dl className="grid grid-cols-3 gap-2">
-        <Figure testId="set-camera-count" label="Camera counted" value={legacy ? 'Not recorded' : String(camera)} />
+        <Figure testId="set-camera-count" label="Camera counted" value={legacy || camera === null ? 'Not recorded' : String(camera)} />
         <Figure
           testId="set-adjustment"
           label="Your adjustment"
-          value={legacy ? 'Not recorded' : delta === 0 ? 'None' : signed}
+          value={legacy || delta === null ? 'Not recorded' : delta === 0 ? 'None' : signed}
         />
-        <Figure testId="set-final-count" label="Final reps" value={String(final)} />
+        <Figure testId="set-final-count" label="Final reps" value={final === null ? 'Not recorded' : String(final)} />
       </dl>
       <p data-testid="set-count-explanation" className="text-xs text-zinc-400">
-        {legacy
+        {saved?.kind === 'unknown'
+          ? 'This exercise is no longer in the exercise list, so the counts for this set are not shown.'
+          : legacy
           ? 'Legacy record: only a total was stored. It is unverified, with no separate camera count.'
+          : countsUnreadable
+          ? 'Some counts for this set are missing or could not be read, so no comparison is shown.'
           : delta === 0
           ? `${camera} from camera, no adjustment = ${final} final.`
           : `${camera} from camera ${delta > 0 ? '+' : '−'} ${Math.abs(delta)} ${delta > 0 ? 'added' : 'removed'} by you = ${final} final.`}
@@ -98,7 +116,7 @@ const RepSetBody: React.FC<{ exerciseId: WorkoutMirrorExerciseId; set: MirrorSet
             Some stored assessment data for this set could not be read and is not shown.
           </p>
         )}
-        {!legacy && delta > 0 && (
+        {!legacy && delta !== null && delta > 0 && (
           <p className="text-zinc-400">Reps you added have no camera range or attempt assessment of their own.</p>
         )}
       </div>
@@ -139,35 +157,40 @@ export const MirrorSetReviewList: React.FC<MirrorSetReviewListProps> = ({
   exerciseName,
   isHold,
   sets,
+  savedFigures,
 }) => (
   <section aria-label="Set-by-set review" className="space-y-3">
     <h3 className="text-base font-bold text-white">Set-by-set review</h3>
-    {sets.map((set, index) => (
-      <Card key={`${set.setNumber}-${index}`} data-testid="report-set" tone="outline" className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h4 className="text-sm font-semibold text-white">
-            {exerciseName} · Set {set.setNumber}
-          </h4>
-          {isLegacySet(set) && <Badge>Legacy record</Badge>}
-        </div>
-        {isHold ? (
-          <>
-            <dl>
-              <Figure
-                testId="set-hold"
-                label={isLegacySet(set) ? 'Recorded hold (legacy, unverified)' : 'Good-form hold, timed by camera'}
-                value={`${resolveSetHoldSeconds(set, exerciseId)}s`}
-              />
-            </dl>
-            <p data-testid="set-rom-summary" className="text-xs text-zinc-300">
-              Plank is timed, so repetition counts and range of motion are not assessed. Tracking interruptions during a hold are
-              not recorded.
-            </p>
-          </>
-        ) : (
-          <RepSetBody exerciseId={exerciseId} set={set} />
-        )}
-      </Card>
-    ))}
+    {sets.map((set, index) => {
+      const saved = savedFigures?.(set);
+      const legacy = saved ? saved.legacy : isLegacySet(set);
+      return (
+        <Card key={`${set.setNumber}-${index}`} data-testid="report-set" tone="outline" className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-sm font-semibold text-white">
+              {exerciseName} · Set {set.setNumber}
+            </h4>
+            {legacy && <Badge>Legacy record</Badge>}
+          </div>
+          {isHold ? (
+            <>
+              <dl>
+                <Figure
+                  testId="set-hold"
+                  label={legacy ? 'Recorded hold (legacy, unverified)' : 'Good-form hold, timed by camera'}
+                  value={saved ? (saved.holdSeconds === null ? 'Not recorded' : `${saved.holdSeconds}s`) : `${resolveSetHoldSeconds(set, exerciseId)}s`}
+                />
+              </dl>
+              <p data-testid="set-rom-summary" className="text-xs text-zinc-300">
+                Plank is timed, so repetition counts and range of motion are not assessed. Tracking interruptions during a hold are
+                not recorded.
+              </p>
+            </>
+          ) : (
+            <RepSetBody exerciseId={exerciseId} set={set} saved={saved} />
+          )}
+        </Card>
+      );
+    })}
   </section>
 );

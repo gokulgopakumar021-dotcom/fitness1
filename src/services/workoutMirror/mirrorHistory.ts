@@ -6,7 +6,7 @@
  * or deleted, and nothing is ever written back. Counts are never invented: where a figure cannot be established from
  * the stored set values it is reported as unavailable (`null`) instead of a made-up number.
  */
-import { WorkoutMirrorExerciseId } from '../../types/workoutMirror';
+import { MirrorSetData, WorkoutMirrorExerciseId } from '../../types/workoutMirror';
 import { EXERCISE_CATALOG } from './exerciseCatalog';
 import { getMirrorSessions } from './mirrorStorage';
 import { isLegacySet } from './reportMetrics';
@@ -35,6 +35,11 @@ export interface MirrorHistoryItem {
   totalHoldSeconds: number | null;
   /** Sets saved by an earlier version of the Mirror (no final count recorded). Their counts are not camera-verified. */
   legacySetCount: number;
+  /**
+   * The stored sets of this session, exactly as read (structurally checked, never copied or edited). Only for the
+   * read-only detail view, which must read set figures through `readSavedSetFigures` and `readAttempts`.
+   */
+  sets: readonly MirrorSetData[];
 }
 
 export interface MirrorHistoryResult {
@@ -49,7 +54,7 @@ const isNonEmptyString = (value: unknown): value is string => typeof value === '
 const isParseableDate = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value));
 
 /** A raw stored count that can be trusted as it is: a finite number that is not negative. */
-const trustedCount = (value: unknown): number | null =>
+export const trustedCount = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
 
 const finiteOrNull = (value: number): number | null => (Number.isFinite(value) ? value : null);
@@ -60,7 +65,7 @@ const finiteOrNull = (value: number): number | null => (Number.isFinite(value) ?
  * the legacy detectedReps), stops at the field those helpers would use, and trusts it only if the RAW value is valid.
  * Zero is a valid value and stays distinct from null (unavailable).
  */
-function trustedSetValue(set: Record<string, unknown>, hold: boolean): number | null {
+export function trustedSetValue(set: Record<string, unknown>, hold: boolean): number | null {
   const chain = hold ? [set.holdSeconds, set.detectedReps] : [set.finalReps, set.userAdjustedReps, set.detectedReps];
   for (const raw of chain) {
     if (toCount(raw) !== null) return trustedCount(raw);
@@ -107,6 +112,7 @@ function toHistoryItem(entry: unknown): MirrorHistoryItem | null {
     totalReps: countable && !hold ? finiteOrNull(setList.reduce((sum, set) => sum + resolveSetFinalReps(set, id_), 0)) : null,
     totalHoldSeconds: countable && hold ? finiteOrNull(setList.reduce((sum, set) => sum + resolveSetHoldSeconds(set, id_), 0)) : null,
     legacySetCount,
+    sets: setList as unknown as MirrorSetData[],
   };
 }
 
@@ -138,4 +144,51 @@ export function formatSessionDate(iso: string): string {
 export function formatActiveTime(totalSeconds: number): string {
   const whole = Math.max(0, Math.floor(totalSeconds));
   return `${Math.floor(whole / 60)}m ${whole % 60}s`;
+}
+
+export interface SavedSetFigures {
+  /** `unknown`: the exercise is not in the current catalog, so a count cannot be told from a hold. */
+  kind: 'reps' | 'hold' | 'unknown';
+  /** Saved by an earlier version: no separate camera count (reps) or no stored hold time (holds). */
+  legacy: boolean;
+  /** Raw camera count. null for legacy sets, unknown exercises and unusable values. */
+  camera: number | null;
+  /** Final minus camera, as the live report shows it. null unless both are trustworthy. */
+  adjustment: number | null;
+  /** Final repetitions. null when the stored value cannot be trusted. */
+  final: number | null;
+  /** Hold seconds for a static hold. null when the stored value cannot be trusted. */
+  holdSeconds: number | null;
+}
+
+/**
+ * One saved set's figures for display. Follows the same resolution order as the existing count helpers, but a value
+ * that is missing, negative or not finite is reported as null ("Not recorded") and never clamped or turned into zero.
+ */
+export function readSavedSetFigures(
+  set: MirrorSetData,
+  item: Pick<MirrorHistoryItem, 'exerciseKnown' | 'isHold'>
+): SavedSetFigures {
+  if (!item.exerciseKnown) return { kind: 'unknown', legacy: false, camera: null, adjustment: null, final: null, holdSeconds: null };
+  if (item.isHold) {
+    return {
+      kind: 'hold',
+      legacy: toCount(set.holdSeconds) === null,
+      camera: null,
+      adjustment: null,
+      final: null,
+      holdSeconds: trustedSetValue(set as unknown as Record<string, unknown>, true),
+    };
+  }
+  const legacy = isLegacySet(set);
+  const final = trustedSetValue(set as unknown as Record<string, unknown>, false);
+  const camera = legacy ? null : trustedCount(set.detectedReps);
+  return {
+    kind: 'reps',
+    legacy,
+    camera,
+    adjustment: camera !== null && final !== null ? final - camera : null,
+    final,
+    holdSeconds: null,
+  };
 }

@@ -3,7 +3,7 @@
  * Real reader, real mirrorStorage, real localStorage (jsdom). Nothing here proves real-device behaviour.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { readMirrorHistory, formatActiveTime } from './mirrorHistory';
+import { readMirrorHistory, formatActiveTime, readSavedSetFigures } from './mirrorHistory';
 import { getMirrorSessions, saveMirrorSessionChecked } from './mirrorStorage';
 import { sumFinalReps, sumHoldSeconds } from './repCount';
 import { getFormInsights } from './mirrorStorage';
@@ -280,6 +280,57 @@ describe('session date semantics (Stage 5A Correction 1)', () => {
   });
 });
 
+describe('readSavedSetFigures (Stage 5B)', () => {
+  beforeEach(() => { localStorage.clear(); setStorageScope(null); });
+  const rep = { exerciseKnown: true, isHold: false };
+  const holdItem = { exerciseKnown: true, isHold: true };
+  const legacySet = (over: Record<string, unknown> = {}) => ({ ...set(), finalReps: undefined, ...over }) as unknown as MirrorSetData;
+
+  it('current rep sets: camera, adjustment and final stay separate', () => {
+    expect(readSavedSetFigures(set({ detectedReps: 8, userAdjustedReps: 2, finalReps: 10 }), rep)).toEqual({
+      kind: 'reps', legacy: false, camera: 8, adjustment: 2, final: 10, holdSeconds: null,
+    });
+    expect(readSavedSetFigures(set({ detectedReps: 5, userAdjustedReps: -1, finalReps: 4 }), rep)).toMatchObject({ camera: 5, adjustment: -1, final: 4 });
+    expect(readSavedSetFigures(set({ detectedReps: 0, userAdjustedReps: 0, finalReps: 0 }), rep)).toMatchObject({ camera: 0, adjustment: 0, final: 0 });
+  });
+
+  it('legacy rep sets have no camera count or adjustment and keep the existing resolution', () => {
+    expect(readSavedSetFigures(legacySet({ userAdjustedReps: 12, detectedReps: 20 }), rep)).toEqual({
+      kind: 'reps', legacy: true, camera: null, adjustment: null, final: 12, holdSeconds: null,
+    });
+    expect(readSavedSetFigures(legacySet({ userAdjustedReps: null, detectedReps: 7 }), rep).final).toBe(7);
+  });
+
+  it('untrusted values are null, never clamped or turned into zero', () => {
+    expect(readSavedSetFigures(set({ finalReps: -2 }), rep)).toMatchObject({ final: null, adjustment: null });
+    expect(readSavedSetFigures(set({ finalReps: 6, detectedReps: -1 }), rep)).toMatchObject({ final: 6, camera: null, adjustment: null });
+    expect(readSavedSetFigures(set({ finalReps: 6, detectedReps: 'x' as never }), rep)).toMatchObject({ final: 6, camera: null });
+    expect(readSavedSetFigures(legacySet({ userAdjustedReps: -3, detectedReps: 5 }), rep).final).toBeNull();
+  });
+
+  it('holds use holdSeconds, flag legacy holds and never invent a time', () => {
+    expect(readSavedSetFigures(set({ holdSeconds: 45 }), holdItem)).toMatchObject({ kind: 'hold', legacy: false, holdSeconds: 45, final: null, camera: null });
+    expect(readSavedSetFigures(set({ holdSeconds: undefined, detectedReps: 40 }), holdItem)).toMatchObject({ legacy: true, holdSeconds: 40 });
+    expect(readSavedSetFigures(set({ holdSeconds: -5 }), holdItem).holdSeconds).toBeNull();
+    expect(readSavedSetFigures(set({ holdSeconds: 0 }), holdItem).holdSeconds).toBe(0);
+  });
+
+  it('an unknown exercise exposes no counts', () => {
+    expect(readSavedSetFigures(set(), { exerciseKnown: false, isHold: false })).toEqual({
+      kind: 'unknown', legacy: false, camera: null, adjustment: null, final: null, holdSeconds: null,
+    });
+  });
+
+  it('readMirrorHistory exposes the stored sets without copying or changing them', () => {
+    seed([session('a', { sets: [set({ attemptAssessments: 'nope' as never })] })]);
+    const raw = localStorage.getItem(KEY);
+    const [item] = readMirrorHistory().items;
+    expect(item.sets).toHaveLength(1);
+    expect((item.sets[0] as { attemptAssessments: unknown }).attemptAssessments).toBe('nope');
+    expect(localStorage.getItem(KEY)).toBe(raw);
+  });
+});
+
 describe('saveMirrorSessionChecked with malformed stored entries', () => {
   beforeEach(() => { localStorage.clear(); setStorageScope(null); });
   afterEach(() => vi.restoreAllMocks());
@@ -321,10 +372,10 @@ describe('saveMirrorSessionChecked with malformed stored entries', () => {
 });
 
 describe('history sources stay clear of the camera, pose and engine code', () => {
-  it('25-27. neither history file imports the live view, calibration, engines, pose service or camera', async () => {
+  it('25-27. none of the history files imports the live view, calibration, engines, pose service or camera', async () => {
     const { readFileSync } = await import('node:fs');
     const forbidden = /LiveMirrorView|PreWorkoutCalibration|exerciseEngines|mirrorPoseService|services\/camera|CameraController|getUserMedia|@mediapipe/;
-    for (const file of ['src/services/workoutMirror/mirrorHistory.ts', 'src/components/workoutMirror/MirrorHistoryList.tsx']) {
+    for (const file of ['src/services/workoutMirror/mirrorHistory.ts', 'src/components/workoutMirror/MirrorHistoryList.tsx', 'src/components/workoutMirror/MirrorHistoryDetail.tsx']) {
       const imports = readFileSync(file, 'utf8').split('\n').filter((l) => /^\s*(import|export)\b.*from|import\(/.test(l)).join('\n');
       expect(imports, file).not.toMatch(forbidden);
       expect(readFileSync(file, 'utf8'), file).not.toMatch(/getUserMedia|localStorage|setItem|removeItem/);

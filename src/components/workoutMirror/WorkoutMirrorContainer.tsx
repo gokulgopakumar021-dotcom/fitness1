@@ -21,11 +21,13 @@ import { PreWorkoutCalibration } from './PreWorkoutCalibration';
 import { LiveMirrorView } from './LiveMirrorView';
 import { PostWorkoutMirrorReport } from './PostWorkoutMirrorReport';
 import { MirrorHistoryList } from './MirrorHistoryList';
+import { MirrorHistoryDetail } from './MirrorHistoryDetail';
+import type { MirrorHistoryItem } from '../../services/workoutMirror/mirrorHistory';
 import { AiNotice } from '../legal/AiNotice';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 
-type MirrorStage = 'select' | 'calibrate' | 'setup' | 'live' | 'report' | 'history';
+type MirrorStage = 'select' | 'calibrate' | 'setup' | 'live' | 'report' | 'history' | 'historyDetail';
 
 /** Which exit the user asked for while completed sets are still unsaved. */
 type LeaveRequest = 'report' | 'live' | 'calibrate';
@@ -62,6 +64,9 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
       ? EXERCISE_CATALOG[initialExerciseId]
       : null
   );
+
+  // The saved session shown in the read-only detail view. Display state only: never written anywhere.
+  const [historyItem, setHistoryItem] = useState<MirrorHistoryItem | null>(null);
 
   const [currentSetNumber, setCurrentSetNumber] = useState(1);
   const [completedSets, setCompletedSets] = useState<MirrorSetData[]>([]);
@@ -344,7 +349,25 @@ export const WorkoutMirrorContainer: React.FC<WorkoutMirrorContainerProps> = ({
         <ExerciseSelector onSelectExercise={handleSelectExercise} onOpenHistory={() => setStage('history')} />
       )}
 
-      {stage === 'history' && <MirrorHistoryList onBack={() => setStage('select')} />}
+      {stage === 'history' && (
+        <MirrorHistoryList
+          onBack={() => setStage('select')}
+          onOpenSession={(item) => {
+            setHistoryItem(item);
+            setStage('historyDetail');
+          }}
+        />
+      )}
+
+      {stage === 'historyDetail' && historyItem && (
+        <MirrorHistoryDetail
+          item={historyItem}
+          onBack={() => {
+            setHistoryItem(null);
+            setStage('history');
+          }}
+        />
+      )}
 
       {(stage === 'calibrate' || stage === 'setup') && selectedExercise && (
         <PreWorkoutCalibration

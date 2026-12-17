@@ -176,19 +176,79 @@ export interface RomFinding {
 }
 
 /** Attempts with the same recorded explanation, grouped. */
-export function groupRomFindings(exerciseId: WorkoutMirrorExerciseId, attempts: AttemptAssessment[]): RomFinding[] {
+function groupRomAssessments(attempts: AttemptAssessment[]): RomAssessment[][] {
   const groups = new Map<string, RomAssessment[]>();
   for (const { rom } of attempts) {
     if (!rom) continue;
     const key = `${rom.classification}|${rom.message}`;
     groups.set(key, [...(groups.get(key) ?? []), rom]);
   }
-  return Array.from(groups.values())
+  return Array.from(groups.values());
+}
+
+const byRomOrder = (a: RomFinding, b: RomFinding) => ROM_ORDER.indexOf(a.classification) - ROM_ORDER.indexOf(b.classification);
+
+export function groupRomFindings(exerciseId: WorkoutMirrorExerciseId, attempts: AttemptAssessment[]): RomFinding[] {
+  return groupRomAssessments(attempts)
     .map((roms) => ({
       classification: roms[0].classification,
       count: roms.length,
       message: roms[0].message,
       measured: measuredText(exerciseId, roms),
     }))
-    .sort((a, b) => ROM_ORDER.indexOf(a.classification) - ROM_ORDER.indexOf(b.classification));
+    .sort(byRomOrder);
+}
+
+/*
+ * SAVED SESSIONS (Stage 5B). Everything below is worded from the stored assessment alone: its own measure, measured value,
+ * criterion and message. Nothing is looked up in the CURRENT ROM rules, so a later threshold change can never rewrite what an
+ * old session says. What a record does not contain is labelled as not recorded. The live report keeps using the functions above.
+ */
+
+const MEASURE_NAMES: Record<RomMeasureId, string> = {
+  knee_angle: 'knee angle',
+  elbow_angle: 'elbow angle',
+  foot_spread_and_arm_height: 'foot spread and wrist height',
+};
+
+/** The measurement the stored classifications are about, taken from the stored records. null when they do not say. */
+export function describeSavedRomMeasure(attempts: AttemptAssessment[]): string | null {
+  const measures = new Set(attempts.map((a) => a.rom?.measure).filter((m): m is RomMeasureId => m !== undefined));
+  if (measures.size !== 1) return null;
+  const [measure] = Array.from(measures);
+  return `Assessed, as recorded: ${MEASURE_NAMES[measure]}.`;
+}
+
+function savedMeasuredText(roms: RomAssessment[]): string | null {
+  const first = roms[0];
+  if (first.classification !== 'limited' && first.classification !== 'uncertain') return null;
+  if (first.shortfall === 'arms' || first.shortfall === 'combined_position') return null; // not a number
+  const values = roms.map((r) => r.measuredValue).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  if (values.length === 0) return 'Measured value not recorded.';
+  const measure = first.measure;
+  if (!measure) return 'The measurement type was not recorded, so the measured value is not shown.';
+  const feet = measure === 'foot_spread_and_arm_height';
+  const unit = feet ? '' : '°';
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const range = low === high ? `${low}${unit}` : `${low}${unit} to ${high}${unit}`;
+  const label = feet ? 'Widest foot spread measured' : `Measured ${measure === 'knee_angle' ? 'knee' : 'elbow'} angle`;
+  const suffix = feet ? ' shoulder widths' : '';
+  const target = first.criterionValue;
+  if (typeof target !== 'number' || !Number.isFinite(target)) return `${label}: ${range}${suffix} (the original target was not recorded).`;
+  // The rule's direction is not stored, but a result that fell short lies on the far side of its own stored target.
+  const direction = values.every((v) => v > target) ? ' or less' : values.every((v) => v < target) ? ' or more' : '';
+  return `${label}: ${range}${suffix} (recorded target ${target}${unit}${direction}).`;
+}
+
+/** Same grouping as `groupRomFindings`, with the measured line built from the stored record only. */
+export function groupSavedRomFindings(attempts: AttemptAssessment[]): RomFinding[] {
+  return groupRomAssessments(attempts)
+    .map((roms) => ({
+      classification: roms[0].classification,
+      count: roms.length,
+      message: roms[0].message,
+      measured: savedMeasuredText(roms),
+    }))
+    .sort(byRomOrder);
 }
